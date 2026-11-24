@@ -141,6 +141,8 @@ public enum MsgType : byte
     VoiceMuted = 26,
     /// <summary>Client → server, reliable (protocol 20): the players this client does not want to hear on the CB (<see cref="VoiceIgnore"/>); the server stops relaying their voice to it.</summary>
     VoiceIgnore = 27,
+    /// <summary>Client → server, reliable (protocol 27): in the co-op lobby, the player's new name (<see cref="LobbyName"/>).</summary>
+    LobbyName = 28,
     // host migration (protocol 13, HostMigration.cs); numbered apart so that other new messages do not meet them
     /// <summary>Client → host, reliable: this client can take over as host, and its own addresses (<see cref="HostCandidate"/>).</summary>
     HostCandidate = 40,

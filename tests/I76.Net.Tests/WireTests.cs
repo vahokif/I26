@@ -14,7 +14,7 @@ public class WireTests
     [Fact]
     public void TheProtocolIs27()
     {
-        Assert.Equal(27, Protocol.Version);   // 27: the sim's portable maths (DetMath), whose games part from 26's
+        Assert.Equal(27, Protocol.Version);   // 27: the co-op lobby's rename, and the sim's portable maths (DetMath), whose games part from 26's
         Assert.Equal(18, I76.Sim.Save.SnapshotHeader.CurrentVersion);
     }
 

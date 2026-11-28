@@ -4,7 +4,9 @@
 // ground, its floor curving down with the Earth's radius so distant clouds meet the horizon. The cover is the flat sky's own
 // cloud density laid flat over the world (cover_map, CloudNoise.Cover: the mission's sky texture ramped as the flat sky
 // ramps it, moved by the same lumps and frayed by the same fine noise), a repeat every cover_tile metres, carried by a wind
-// as fast overhead as the dome's texture scrolls and in its direction, on the mission's clock (cloud_time), so every player sees the
+// as fast overhead as the dome's texture scrolls and in its direction, on the mission's clock (cloud_time) at Graphic Detail's
+// Cloud Speed (i76_cloud_speed, the same global the dome's own scroll is scaled by, so the clouds and the shade under them
+// drift together and at the speed the player asked for), so every player sees the
 // same clouds in the same place. Each cloud is as dense as lets through, looking straight up, what the flat sky's cover lets
 // through, and as deep as it is dense: veils at the edges, lumpy cores whose roofs and floors the noise moves; tiling 3D
 // noise (CloudNoise: Perlin-Worley lumps, Worley fibres), drawn out a little along the wind, the layer sheared downwind with height
@@ -79,7 +81,7 @@ vec2 wind_dir() { return dot(wind, wind) > 1e-6 ? normalize(wind) : vec2(-0.7071
 float cover_at_uv(vec3 e, vec3 p, float lod, bool push_it, out float hf, out vec3 q, out float broad, out vec2 cuv) {
 	hf = floor_height(e, p) / cloud_depth;
 	// carried by the wind: the cover and the noise together
-	vec2 w = e.xz + p.xz - wind * cloud_time;
+	vec2 w = e.xz + p.xz - wind * cloud_time * i76_cloud_speed;
 	vec2 wd = wind_dir();
 	vec2 ws = w - wd * dot(w, wd) * (1.0 - 1.0 / stretch);
 	q = vec3(ws.x, hf * cloud_depth, ws.y);
@@ -312,7 +314,7 @@ vec4 clouds_light(vec3 eyedir, vec3 cam, vec4 v) {
 		float th = (cloud_floor - 1500.0 + high_rise - e.y) / g.y;
 		if (th > 0.0) {
 			float rep = high_rise * 5.0;
-			vec2 uv2 = (e.xz + g.xz * th) / rep + scroll_per_second * cloud_time * vec2(0.4, -0.25) + vec2(0.37, 0.61);
+			vec2 uv2 = (e.xz + g.xz * th) / rep + scroll_per_second * i76_cloud_speed * cloud_time * vec2(0.4, -0.25) + vec2(0.37, 0.61);
 			float fp = pix * th / max(g.y, 0.03) / rep;   // a pixel's footprint, a share of a repeat
 			float soft = clamp(fp * 60.0, 0.0, 0.45);
 			float high = smoothstep(0.3 - soft, 0.9 + soft, density(uv2, 3)) * 0.35 * exp(-th / high_fade);

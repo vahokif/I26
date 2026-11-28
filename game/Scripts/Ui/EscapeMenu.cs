@@ -485,12 +485,16 @@ public sealed partial class EscapeMenu : Control
             case GraphicsRow.MaxFps: return Setting(Cycle, "Max FPS", 0, I76.Sim.Views.FrameLimit.Names.Length, I76.Sim.Views.FrameLimit.Names, s => s.MaxFps, (s, v) => s.MaxFps = v, apply: live);
             // the modern look's plants, live
             case GraphicsRow.Vegetation: return Setting(Cycle, "Vegetation", 0, 3, offLowHigh, s => s.Vegetation, (s, v) => s.Vegetation = v, apply: live);
+            // the modern look's clouds: volumetric (the default) or the flat layer (Forward+ and Mobile), live
+            case GraphicsRow.Clouds: return Setting(Cycle, "Clouds", 0, 2, I76.Formats.Imaging.CloudNoise.Names, s => Math.Clamp(s.Clouds, 0, 1), (s, v) => s.Clouds = v, apply: live);
             // the main 3D views' field of view (the original's 90 across 4:3, or 80, 100, 110), live
             case GraphicsRow.FieldOfView: return Setting(Cycle, "Field of View", 0, I76.Sim.Views.ViewFov.Names.Length, I76.Sim.Views.ViewFov.Names, s => Math.Clamp(s.FieldOfView, 0, I76.Sim.Views.ViewFov.Names.Length - 1), (s, v) => s.FieldOfView = v, apply: live);
             // the modern look's palette grade (SoftwareLook), live
             case GraphicsRow.PaletteGrade: return Setting(Cycle, "Palette Grade", 0, 2, offOn, s => s.PaletteGrade ? 1 : 0, (s, v) => s.PaletteGrade = v != 0, apply: live);
             // the software renderer's double image on a big cockpit hit (the original's in the 1997 look, smooth in the modern look), live
             case GraphicsRow.CrashBlur: return Setting(Cycle, "Crash Blur", 0, 2, I76.Sim.Views.CrashBlurMode.Names, s => Math.Clamp(s.CrashBlur, 0, 1), (s, v) => s.CrashBlur = v, apply: live);
+            // the modern look's motion blur (Forward+ only), live
+            case GraphicsRow.MotionBlur: return Setting(Cycle, "Motion Blur", 0, 2, offOn, s => s.MotionBlur ? 1 : 0, (s, v) => s.MotionBlur = v != 0, apply: live);
             // Renderer, Log, HD Menu Art, HD Textures, Car Interiors, 3D Garage: the shell's alone
             default: return null;
         }

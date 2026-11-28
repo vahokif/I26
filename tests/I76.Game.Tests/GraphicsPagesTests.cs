@@ -30,11 +30,13 @@ public class GraphicsPagesTests
         GraphicsRow.HdMenuArt => s.HdMenuArt,
         GraphicsRow.HdTextures => s.HdTextures,
         GraphicsRow.Vegetation => s.Vegetation,
+        GraphicsRow.Clouds => s.Clouds,
         GraphicsRow.FieldOfView => s.FieldOfView,
         GraphicsRow.CarInteriors => s.CarInteriors,
         GraphicsRow.Garage3D => s.Garage3D,
         GraphicsRow.PaletteGrade => s.PaletteGrade,
         GraphicsRow.CrashBlur => s.CrashBlur,
+        GraphicsRow.MotionBlur => s.MotionBlur,
         GraphicsRow.Quality => null,   // derived from the rows (QualityPreset)
         _ => throw new ArgumentOutOfRangeException(nameof(r)),
     };
@@ -48,6 +50,7 @@ public class GraphicsPagesTests
         s.Look1997 = true; s.SoftwareRenderer = true; s.RenderScale = 2; s.VSync = false; s.MaxFps = 1;
         s.Renderer = I76.Game.Boot.RendererChoice.OpenGL; s.LogFile = true; s.HdMenuArt = false; s.HdTextures = false;
         s.Vegetation = 2; s.FieldOfView = 3; s.CarInteriors = false; s.Garage3D = false; s.PaletteGrade = true; s.CrashBlur = I76.Sim.Views.CrashBlurMode.Off;
+        s.Clouds = I76.Formats.Imaging.CloudNoise.Flat; s.MotionBlur = true;
         return s;
     }
 
@@ -89,11 +92,11 @@ public class GraphicsPagesTests
     {
         Assert.Equal([GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt],
             GraphicsPages.Rows[GraphicsPages.Display]);
-        Assert.Equal([GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation],
+        Assert.Equal([GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.Clouds],
             GraphicsPages.Rows[GraphicsPages.World]);
         Assert.Equal([GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
             GraphicsPages.Rows[GraphicsPages.CarCockpit]);
-        Assert.Equal([GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur], GraphicsPages.Rows[GraphicsPages.Effects]);
+        Assert.Equal([GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur], GraphicsPages.Rows[GraphicsPages.Effects]);
     }
 
     /// <summary>The shell's sheet: 1997 Mode and Quality on its first lines, a blank line, the four entries; every page's rows from line 1 inside the fourteen lines.</summary>
@@ -161,6 +164,8 @@ public class GraphicsPagesTests
         Assert.Equal("", s.Resolution);
         Assert.Equal(I76.Game.Boot.RendererChoice.OpenGL, s.Renderer);
         Assert.Equal(I76.Sim.Views.CrashBlurMode.On, GraphicsPages.Defaults().CrashBlur);
+        Assert.Equal(I76.Formats.Imaging.CloudNoise.Volumetric, s.Clouds);   // the modern sky's default
+        Assert.False(s.MotionBlur);
     }
 
     /// <summary>Every byte of the graphics block is one row's or the sheet's: Copy and Reset touch each from one page.</summary>

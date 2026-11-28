@@ -608,6 +608,10 @@ public sealed class GraphicsScreen : OverlayScreen
                 string[] veg = ["Off", "Low", "High"];
                 Row(line, "Vegetation", () => veg[Math.Clamp(st.Vegetation, 0, 2)], () => st.Vegetation = (st.Vegetation + 1) % 3);
                 break;
+            // the modern look's clouds: volumetric (the default) or the flat layer (Forward+ and Mobile)
+            case GraphicsRow.Clouds:
+                Row(line, "Clouds", () => I76.Formats.Imaging.CloudNoise.Names[Math.Clamp(st.Clouds, 0, 1)], () => st.Clouds = 1 - Math.Clamp(st.Clouds, 0, 1));
+                break;
             // the main 3D views' field of view, degrees across a 4:3 view (the original's is 90); the mirror and binoculars keep their own, live
             case GraphicsRow.FieldOfView:
                 Row(line, "Field of View", () => I76.Sim.Views.ViewFov.Names[Math.Clamp(st.FieldOfView, 0, I76.Sim.Views.ViewFov.Names.Length - 1)], () => { st.FieldOfView = (st.FieldOfView + 1) % I76.Sim.Views.ViewFov.Names.Length; I76.Sim.Views.ViewFov.Apply(st.FieldOfView); });
@@ -624,6 +628,8 @@ public sealed class GraphicsScreen : OverlayScreen
             case GraphicsRow.CrashBlur:
                 Row(line, "Crash Blur", () => I76.Sim.Views.CrashBlurMode.Names[Math.Clamp(st.CrashBlur, 0, 1)], () => st.CrashBlur = 1 - Math.Clamp(st.CrashBlur, 0, 1));
                 break;
+            // the modern look's motion blur (Forward+ only)
+            case GraphicsRow.MotionBlur: Row(line, "Motion Blur", () => st.MotionBlur ? "On" : "Off", () => st.MotionBlur = !st.MotionBlur); break;
         }
         return true;
     }

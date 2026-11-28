@@ -96,4 +96,20 @@ public class QualityPresetTests
         QualityPreset.Step(u);
         Assert.Equal(QualityPreset.Original, QualityPreset.Match(u));
     }
+
+    /// <summary>The sky is a look, not a cost row: no column changes Clouds (a first start's Volumetric, or a chosen Flat, is kept) or Motion Blur.</summary>
+    [Theory]
+    [InlineData(I76.Formats.Imaging.CloudNoise.Volumetric)]
+    [InlineData(I76.Formats.Imaging.CloudNoise.Flat)]
+    public void NoColumnTouchesCloudsOrMotionBlur(int clouds)
+    {
+        Assert.Equal(I76.Formats.Imaging.CloudNoise.Volumetric, new ShellSettings().Clouds);
+        for (int c = 0; c < QualityPreset.Names.Length; c++)
+        {
+            var s = new ShellSettings { Clouds = clouds, MotionBlur = true };
+            QualityPreset.Apply(s, c);
+            Assert.Equal((clouds, true), (s.Clouds, s.MotionBlur));
+            Assert.Equal(c, QualityPreset.Match(s));
+        }
+    }
 }

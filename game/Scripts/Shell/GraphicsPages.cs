@@ -5,9 +5,9 @@ public enum GraphicsRow
 {
     Resolution, MonitorBrightness, DrawDistance, TerrainDetail, ShadowDetail, ExtInstruments, RearMirror,
     Look1997, AntiAliasing, RenderScale, VSync, MaxFps, Renderer, LogFile, HdMenuArt,
-    HdTextures, Vegetation,
+    HdTextures, Vegetation, Clouds,
     FieldOfView, CarInteriors, Garage3D,
-    PaletteGrade, CrashBlur,
+    PaletteGrade, CrashBlur, MotionBlur,
     /// <summary>The preset over the costly rows (QualityPreset): nothing of its own, read back from the rows.</summary>
     Quality,
 }
@@ -17,7 +17,7 @@ public enum GraphicsRow
 /// Terrain Detail, ..., Shadow Detail, Ext. Instrum. Disp., Rear Mirror; the 1997 renderer's own detail rows are gone, Screen
 /// Resolution is the port's window and Visibility Range its Draw Distance). Here the sheet holds only an entry for each page, and
 /// every row, the original's too, is on the page it belongs to, by what it changes: Display (the window, the look and the frame),
-/// World (how far and in what detail the world is drawn, its textures and plants), Car &amp; Cockpit (the view, the instruments, the
+/// World (how far and in what detail the world is drawn, its textures, plants and clouds), Car &amp; Cockpit (the view, the instruments, the
 /// mirror, the cars, the garage) and Effects (the modern look's grade and effects). The sheet keeps two rows over the entries: 1997
 /// Mode, the switch between the two looks, which decides which pages' rows apply, and Quality, a preset over the costly rows
 /// (<see cref="QualityPreset"/>). The original's rows lead their pages in the
@@ -38,9 +38,9 @@ public static class GraphicsPages
     [
         [GraphicsRow.Look1997, GraphicsRow.Quality],
         [GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt],
-        [GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation],
+        [GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.Clouds],
         [GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
-        [GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur],
+        [GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur],
     ];
 
     /// <summary>Rows a page shows only with a pack installed (HD Menu Art with the menu art pack, HD Textures with a texture pack).</summary>
@@ -141,11 +141,13 @@ public static class GraphicsPages
             case GraphicsRow.HdMenuArt: t.HdMenuArt = f.HdMenuArt; break;
             case GraphicsRow.HdTextures: t.HdTextures = f.HdTextures; break;
             case GraphicsRow.Vegetation: t.Vegetation = f.Vegetation; break;
+            case GraphicsRow.Clouds: t.Clouds = f.Clouds; break;
             case GraphicsRow.FieldOfView: t.FieldOfView = f.FieldOfView; break;
             case GraphicsRow.CarInteriors: t.CarInteriors = f.CarInteriors; break;
             case GraphicsRow.Garage3D: t.Garage3D = f.Garage3D; break;
             case GraphicsRow.PaletteGrade: t.PaletteGrade = f.PaletteGrade; break;
             case GraphicsRow.CrashBlur: t.CrashBlur = f.CrashBlur; break;
+            case GraphicsRow.MotionBlur: t.MotionBlur = f.MotionBlur; break;
             // derived from its rows, each copied by its own page (QualityPreset.Copy copies them for the pad's row)
             case GraphicsRow.Quality: break;
         }

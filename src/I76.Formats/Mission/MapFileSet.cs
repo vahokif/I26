@@ -75,7 +75,7 @@ public sealed record MapFileSet(string Mission, IReadOnlyList<MapFile> Files, by
     }
 
     /// <summary>
-    /// Whether this mission file is one a stock game ships: in miss16 or miss8 (the 1997 CDs' missions), I76's a01, m, s and t missions and the Nitro Pack's
+    /// Whether this mission file is one a stock game ships: in miss16, miss8 or missions (the 1997 CDs' one folder), I76's a01, m, s and t missions and the Nitro Pack's
     /// b01 and p ones as .msn, the Nitro Pack's n arenas as any mission file (n35 is both a .rac and a .msn). Not what a player added
     /// beside them, even under a stock name: community packs put melee versions of the campaign's maps there (t01.cbt, a01.cbt).
     /// </summary>

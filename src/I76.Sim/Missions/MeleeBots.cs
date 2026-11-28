@@ -317,15 +317,17 @@ public sealed partial class MeleeGame
         if (ahead is not null) Host.FireAt(p.Entity, ahead);
         if (p.Car.Armory is not { } a) return;
         bool rear = false, drop = false;
+        // component by component: a vector's negation leaves the sign of a zero to the processor
+        var back = new Vector3(-fwd.X, -fwd.Y, -fwd.Z);
         foreach (var w in a.Weapons)
         {
             if (w.Hp <= 0 || w.Ammo <= 0) continue;
             if (w.Def.Class == 6) drop = true;
             else if (FacesBack(w)) rear = true;
         }
-        if (rear && NearestInArc(p, -fwd, range, RearCone) is { } behind && behind != ahead)
+        if (rear && NearestInArc(p, back, range, RearCone) is { } behind && behind != ahead)
             Host.FireAt(p.Entity, behind, w => w.Def.Class != 6 && FacesBack(w), radar: ahead is null);
-        if (drop && NearestInArc(p, -fwd, range, 0f) is { } chaser && chaser != ahead)
+        if (drop && NearestInArc(p, back, range, 0f) is { } chaser && chaser != ahead)
             Host.FireAt(p.Entity, chaser, w => w.Def.Class == 6, radar: false);
     }
 

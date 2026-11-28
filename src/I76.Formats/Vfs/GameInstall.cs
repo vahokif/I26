@@ -130,7 +130,7 @@ public sealed class GameInstall
         foreach (var n in names)
             if (InMapDir(n) is { } dl) return dl;
         foreach (var n in names)
-            if ((Resolve("addon", n) ?? Resolve("miss16", n)) is { } p) return p;
+            if ((Resolve("addon", n) ?? InMissionDir(n)) is { } p) return p;
         foreach (var n in names)
             if (InAddonFolders(n) is { } p) return p;
         return null;
@@ -141,7 +141,7 @@ public sealed class GameInstall
     /// (the Nitro Pack): addon\NAME if it exists, else miss16\NAME. Null if neither has it. A downloaded map's
     /// folder (<see cref="MapDir"/>) comes first.
     /// </summary>
-    public string? FindTerrain(string name) => InMapDir(name) ?? Resolve("addon", name) ?? Resolve("miss16", name);
+    public string? FindTerrain(string name) => InMapDir(name) ?? Resolve("addon", name) ?? InMissionDir(name);
 
     /// <summary>The folders directly inside addon\, in name order (where a map zip unpacked into its own folder lands).</summary>
     public IEnumerable<string> AddonFolders() =>
@@ -178,8 +178,22 @@ public sealed class GameInstall
         return o;
     }
 
-    /// <summary>The 16-bit-colour mission directory, which the game plays from.</summary>
-    public string? MissionDir => FindDir("miss16");
+    /// <summary>
+    /// The mission directory, which the game plays from: miss16, the 16-bit-colour one of the 1998 build (GOG's, the Nitro
+    /// Pack's), else the 1997 CD build's missions\ (its only one, 8-bit: I76.EXE opens "missions\%s").
+    /// </summary>
+    public string? MissionDir => FindDir("miss16") ?? FindDir("missions");
+
+    /// <summary>The 8-bit-colour mission directory, the software renderer's: miss8, else the 1997 CD build's missions\.</summary>
+    public string? Mission8Dir => FindDir("miss8") ?? (FindDir("miss16") is null ? FindDir("missions") : null);
+
+    private string? InMissionDir(string name) => MissionDir is { } d ? Resolve(Path.GetFileName(d), name) : null;
+
+    /// <summary>
+    /// The movies' directory: smk (GOG's), else cutscene, the 1997 CDs' (disc 2's, and disc 1's with the intro and
+    /// the credits: I76.EXE plays "&lt;cd&gt;:\cutscene\" from the volume I76_CD2).
+    /// </summary>
+    public string? MovieDir => FindDir("smk") ?? FindDir("cutscene");
 
     public string ZfsPath => (FindFile("I76.ZFS") ?? FindFile("nitro.zfs"))!;
 

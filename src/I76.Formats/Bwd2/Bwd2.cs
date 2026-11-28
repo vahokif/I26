@@ -95,6 +95,16 @@ public sealed class Bwd2File
         ["VDFC"] = 77, ["GDFC"] = 164, ["XDFC"] = 40,
     };
 
+    /// <summary>
+    /// The two the 1997 CD build has shorter, each the 1998 struct's start: VDFC without the dashboard layout's name
+    /// (+0x40, 13 bytes), GDFC without the sound mode (+0x80) and the two plate names (+0x84, +0x94).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, int> TypeChunkSize1997 = new Dictionary<string, int> { ["VDFC"] = 64, ["GDFC"] = 128 };
+
+    /// <summary>Whether a type chunk's payload has the size its struct has in either build (true for any other chunk).</summary>
+    public static bool TypeChunkSizeOk(Chunk c) =>
+        !TypeChunkSize.TryGetValue(c.Tag, out var want) || c.PayloadSize == want || (TypeChunkSize1997.TryGetValue(c.Tag, out var old) && c.PayloadSize == old);
+
     public static readonly IReadOnlyDictionary<string, int> TransformAt = new Dictionary<string, int> { ["VLOC"] = 4, ["HLOC"] = 28 };
     public const int WlocStride = 56;
     public const int WlocSlots = 6;

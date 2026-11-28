@@ -61,6 +61,9 @@ public sealed record MapFileSet(string Mission, IReadOnlyList<MapFile> Files, by
     // addon\ in the stock installs (the files a map could share a name with: the rest are pictures and cars)
     private static readonly HashSet<string> StockAddon = new(StringComparer.OrdinalIgnoreCase) { "i2ayj_13.map", "fullres.lst", "scenario.dat" };
 
+    // the mission directories of the stock installs: the 1998 build's two, and the 1997 CD build's one
+    private static readonly string[] StockFolders = ["miss16", "miss8", "missions"];
+
     private static HashSet<string> MakeStockStems()
     {
         var s = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "a01", "b01" };
@@ -72,14 +75,14 @@ public sealed record MapFileSet(string Mission, IReadOnlyList<MapFile> Files, by
     }
 
     /// <summary>
-    /// Whether this mission file is one a stock game ships: in miss16 or miss8, I76's a01, m, s and t missions and the Nitro Pack's
+    /// Whether this mission file is one a stock game ships: in miss16 or miss8 (the 1997 CDs' missions), I76's a01, m, s and t missions and the Nitro Pack's
     /// b01 and p ones as .msn, the Nitro Pack's n arenas as any mission file (n35 is both a .rac and a .msn). Not what a player added
     /// beside them, even under a stock name: community packs put melee versions of the campaign's maps there (t01.cbt, a01.cbt).
     /// </summary>
     public static bool IsStockMission(string path)
     {
         var folder = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(path));
-        if (!"miss16".Equals(folder, StringComparison.OrdinalIgnoreCase) && !"miss8".Equals(folder, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!StockFolders.Contains(folder, StringComparer.OrdinalIgnoreCase)) return false;
         var stem = System.IO.Path.GetFileNameWithoutExtension(path);
         return StockStems.Contains(stem) && GameInstall.IsMissionFile(path)
             && (stem[0] is 'n' or 'N' || System.IO.Path.GetExtension(path).Equals(".msn", StringComparison.OrdinalIgnoreCase));

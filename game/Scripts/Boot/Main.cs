@@ -1496,11 +1496,11 @@ public partial class Main : Node3D
                 needle = needleMesh;
             }
         }
-        // the live dashboard: the layout the car's VDF names at VDFC +0x40, vpit_1.elt for every car
+        // the live dashboard: the layout the car's VDF names at VDFC +0x40, vpit_1.elt for every car (the 1997 CD's VDFC ends before it)
         string eltName = "vpit_1.elt";
         if (builder.Vfs.TryRead(carDef) is { } vcfData && new I76.Formats.Bwd2.Bwd2File(vcfData).First("VCFC") is { } vc
             && builder.Vfs.TryRead(I76.Formats.Bin.CStr(vcfData, vc.PayloadOffset + 0x10, 13)) is { } vdfData
-            && new I76.Formats.Bwd2.Bwd2File(vdfData).First("VDFC") is { } vd && I76.Formats.Bin.CStr(vdfData, vd.PayloadOffset + 0x40, 13) is { Length: > 0 } named)
+            && new I76.Formats.Bwd2.Bwd2File(vdfData).First("VDFC") is { } vd && vd.PayloadSize >= 0x4d && I76.Formats.Bin.CStr(vdfData, vd.PayloadOffset + 0x40, 13) is { Length: > 0 } named)
             eltName = named;
         var layout = builder.Vfs.TryRead(eltName.Length > 0 ? eltName : "vpit_1.elt") is { } eltData ? I76.Formats.Cockpit.EltLayout.Parse(System.Text.Encoding.Latin1.GetString(eltData)) : null;
         return new PlayerCarParts(carDef, model, interior, eye, cab, ring1, ring6, needle, layout, cabRotors, cabRotorSpecs);

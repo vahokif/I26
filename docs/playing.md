@@ -31,6 +31,9 @@ how a car flies off a ramp and lands (T05's canyon worked through).
      and GOG Galaxy files are left out; the game's own executable is kept, as I26 reads the computer drivers' tactics
      from it). You can also choose **Use a GOG installer...** on the "could not find" screen, or run
      `i26 -- --from-installer setup_interstate76_2.1.0.17.exe [--to DIR]`.
+   - **The original CDs (the 1997 release):** copy everything on disc 1 into the I26 folder as `i76`, then copy the
+     `.smk` files in disc 2's `CUTSCENE` folder into `i76/CUTSCENE` (disc 1 has only the intro and the credits there).
+     Nothing needs renaming or installing; the music is a separate step (below, "From the original CDs").
    - **Anywhere else:** a shortcut with `-- --install "C:\path\to\game"`.
    - **Updating I26:** move your `i76` and `nitro` folders into the new version's folder (or keep them in the local user
      folder, which every version checks).
@@ -55,6 +58,16 @@ The install is looked for in this order: `--install DIR`, the `I76_INSTALL` envi
 folder and its parent, `i76` and `nitro` inside the executable's folder, `i76` and `nitro` in the local user folder, then
 GOG offline installers (in the executable's folder, its parent and the local user folder). I26 remembers no install
 location between runs; an old `[install]` entry in `settings.cfg` is ignored.
+
+**From the original CDs.** The 1997 discs hold the game's files as they are, so a copy of them is an install: I26 reads
+the CDs' own folders, `MISSIONS` for the missions (GOG's are `miss16` and `miss8`) and `CUTSCENE` for the movies (GOG's
+is `smk`). Disc 2 is the play disc: its `CUTSCENE` folder has the briefings and the other movies, and its audio tracks 2
+to 17 are the soundtrack, which a file copy does not bring. Rip them to MP3 into `i76/music`, named as GOG names them:
+`N.mp3` for disc track N, except four that GOG's numbering swaps: disc track 3 is `16.mp3`, 15 is `17.mp3`, 16 is
+`15.mp3` and 17 is `3.mp3`. A mission whose track is missing plays without music. The CDs' data is the 1997 build's,
+not the 1998 build's that GOG sells and I26 is measured against: the trip, the melee, the movies and both looks run from
+it, but it has had far less play. It has no cockpit layout file, so the cockpit shows without the live dashboard, and
+whether a network game works between a CD copy and a GOG install is not known (joining compares the arena's files).
 
 **Settings and saves** live in your user folder, never in the game folder: `~/.local/share/I26/` on Linux,
 `%APPDATA%\I26\` on Windows. Delete it to start from scratch. The first run copies

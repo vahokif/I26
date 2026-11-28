@@ -54,7 +54,7 @@ public partial class SoftwareLook : Node
     {
         _gogHorizon = install.IsNitro;
         WorldSettings? ws = null;
-        if (install.Resolve("miss8", mission + ".msn") is { } p8)
+        if (install.Mission8Dir is { } d8 && install.Resolve(System.IO.Path.GetFileName(d8), mission + ".msn") is { } p8)
             try { ws = WorldSettings.Read(new MissionFile(p8)); } catch (Exception e) { GD.Print($"software look: {p8}: {e.Message}"); }
         string? pal = ws?.Palette is { Length: > 0 } a ? a
             : fallbackPalette?.Replace("_16.", ".", StringComparison.OrdinalIgnoreCase);

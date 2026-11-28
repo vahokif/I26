@@ -99,6 +99,9 @@ public static class ShadowDrape
         return done;
     }
 
+    /// <summary>How far off the ground a corner's fallback point may lie (<see cref="Drape"/>), metres.</summary>
+    public const float FallbackOff = 2.5f;
+
     /// <summary>
     /// The shadow points (<see cref="Of"/>) of a triangle's three corners, or null when what is drawn of it would hang across a drop: each edge,
     /// over the part of it that is drawn, must keep to the ground (<see cref="Connected"/>) where its ends are more than a metre apart. A corner
@@ -109,9 +112,6 @@ public static class ShadowDrape
     /// canyon floor); beside a drop it is in the air, at the height of the ground under the corner (a bridge's end on a canyon's rim at a low
     /// sun, T15 and M09).
     /// </summary>
-    /// <summary>How far off the ground a corner's fallback point may lie (<see cref="Drape"/>), metres.</summary>
-    public const float FallbackOff = 2.5f;
-
     public static (Vector3 P, float H)[]? Drape(Vector3 a, Vector3 b, Vector3 c, Vector3 toLight, Func<float, float, float> ground)
     {
         var hits = new (Vector3 P, float H)[3];

@@ -56,6 +56,13 @@ public sealed class GeoMesh
     public GeoFace[] Faces { get; init; } = [];
     public int Consumed { get; init; }
 
+    /// <summary>
+    /// A car face's texture slot as the 1998 build's models name it: the 1997 CD build's .geo files leave the extension off
+    /// ("V1 FT TP" for "V1 FT TP.MAP"), which the slot lookups (TextureResolver, DamageTextures) expect.
+    /// </summary>
+    public static string SlotWithExtension(string texture) =>
+        texture.Length == 8 && texture[0] is 'V' or 'v' && texture[2] == ' ' && texture[5] == ' ' ? texture + ".MAP" : texture;
+
     public static GeoMesh Parse(byte[] d)
     {
         if (d.Length < HeaderSize) throw new InvalidDataException("too short for a .GEO header");
@@ -94,7 +101,7 @@ public sealed class GeoMesh
                 Plane = new Vector4(Bin.F32(d, p + 0x0B), Bin.F32(d, p + 0x0F), Bin.F32(d, p + 0x13), Bin.F32(d, p + 0x17)),
                 Unk_0x1B = Bin.U32(d, p + 0x1B),
                 Unk_0x1F = d[p + 0x1F], Unk_0x20 = d[p + 0x20], Unk_0x21 = d[p + 0x21],
-                Texture = Bin.CStr(d, p + 0x22, 16),
+                Texture = SlotWithExtension(Bin.CStr(d, p + 0x22, 16)),
                 Unk_0x32 = d.AsSpan(p + 0x32, 5).ToArray(),
                 Vertices = fv,
             };

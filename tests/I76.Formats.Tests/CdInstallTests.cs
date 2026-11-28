@@ -112,4 +112,13 @@ public class CdInstallTests : IDisposable
     [InlineData("GPOF", 192, true)]    // not a type chunk
     public void TypeChunkSizesOfBothBuilds(string tag, int payload, bool ok) =>
         Assert.Equal(ok, Bwd2File.TypeChunkSizeOk(new Chunk(tag, 0, payload + Bwd2File.HeaderSize)));
+
+    [Theory]
+    [InlineData("V1 FT TP", "V1 FT TP.MAP")]      // the 1997 CD build's car slot
+    [InlineData("V1 FT TP.MAP", "V1 FT TP.MAP")]  // the 1998 build's
+    [InlineData("v5 ft tp", "v5 ft tp.MAP")]
+    [InlineData("VQSKY01", "VQSKY01")]
+    [InlineData("WA11LS01.TMT", "WA11LS01.TMT")]
+    public void A1997CarSlotGetsItsExtension(string stored, string read) =>
+        Assert.Equal(read, I76.Formats.Geo.GeoMesh.SlotWithExtension(stored));
 }

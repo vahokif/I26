@@ -65,7 +65,7 @@ switch (argv[0])
     case "isect": return I76.Cli.IsectSurvey.Run(install, argv);
     case "verify":
     {
-        var dirs = new[] { "miss16", "miss8" }.Select(d => install.FindDir(d)).OfType<string>();
+        var dirs = new[] { "miss16", "miss8", "missions" }.Select(d => install.FindDir(d)).OfType<string>();
         var results = VerifyAll.Run(install.ZfsPath, dirs);
         Console.Write(VerifyAll.Format(results));
         return results.All(r => r.Ok) ? 0 : 1;
@@ -90,7 +90,7 @@ switch (argv[0])
     {
         // i76 smk FILE [--dump N,N,..] [--out DIR] [--wav PATH]: decode every frame and check the streams end where
         // they should; dump frames as PPM and track 0's audio as WAV
-        var path = install.FindDir("smk") is { } sd && !File.Exists(Arg(1)) ? Path.Combine(sd, Arg(1)) : Arg(1);
+        var path = install.MovieDir is { } sd && !File.Exists(Arg(1)) ? Path.Combine(sd, Arg(1)) : Arg(1);
         using var m = I76.Formats.Video.Smacker.Open(path);
         string? Opt(string name) => args.SkipWhile(a => a != name).Skip(1).FirstOrDefault();
         var dump = Opt("--dump")?.Split(',').Select(int.Parse).ToHashSet() ?? [];

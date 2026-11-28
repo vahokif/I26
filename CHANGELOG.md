@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### New
+- The game runs from a copy of the original 1997 CDs as well as from GOG's release: it reads the CDs' own `MISSIONS` and `CUTSCENE` folders and the 1997 data's shorter weapon and car records. docs/playing.md ("From the original CDs") says what to copy from each disc and how to bring the music over.
+
 ## 0.13.0 (21 November 2026)
 
 Network games use protocol 26: 0.13.0 does not play with 0.12.1 or earlier, so everyone in a game needs 0.13.0.

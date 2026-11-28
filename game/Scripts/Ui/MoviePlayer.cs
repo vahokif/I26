@@ -417,10 +417,10 @@ public partial class MoviePlayer : CanvasLayer
         _thread?.Join(1000);
     }
 
-    /// <summary>The install's smk/ file of that name (any case), or null.</summary>
+    /// <summary>The file of that name (any case) in the install's movie directory (smk/, or the 1997 CDs' cutscene/), or null.</summary>
     public static string? Find(I76.Formats.Vfs.GameInstall install, string name)
     {
-        if (install.FindDir("smk") is not { } dir) return null;
+        if (install.MovieDir is not { } dir) return null;
         return System.IO.Directory.EnumerateFiles(dir).FirstOrDefault(f => System.IO.Path.GetFileName(f).Equals(name, StringComparison.OrdinalIgnoreCase));
     }
 }

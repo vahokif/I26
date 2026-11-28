@@ -184,6 +184,8 @@ public class MapTransferTests(ITestOutputHelper output)
     [InlineData("miss16/p19.msn", true)]
     [InlineData("miss16/N05.CBT", true)]
     [InlineData("miss8/n35.msn", true)]           // the Nitro Pack ships n35 as a .rac and a .msn
+    [InlineData("MISSIONS/T01.MSN", true)]        // the 1997 CDs' one mission directory
+    [InlineData("missions/t01.cbt", false)]
     [InlineData("miss16/t01.cbt", false)]         // a community melee version of a campaign map
     [InlineData("miss16/A01.cbt", false)]
     [InlineData("miss16/narrowed.rac", false)]

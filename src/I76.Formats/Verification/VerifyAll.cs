@@ -104,7 +104,7 @@ public static class VerifyAll
             catch (Exception) { badfile++; continue; }
             ok++;
             foreach (var c in f.Chunks)
-                if (Bwd2File.TypeChunkSize.TryGetValue(c.Tag, out var want) && c.PayloadSize != want) badfile++;
+                if (!Bwd2File.TypeChunkSizeOk(c)) badfile++;
             foreach (var w in f.WeaponMounts())
             {
                 mounts++;

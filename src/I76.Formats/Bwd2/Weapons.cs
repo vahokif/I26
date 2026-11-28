@@ -55,7 +55,7 @@ public sealed record GizmoDef(
     float Spread,          // P+0x62, degrees
     string MuzzleFlash,    // P+0x66 .xdf
     string FireSound,      // P+0x73 .wav
-    uint SoundMode,        // P+0x80
+    uint SoundMode,        // P+0x80; 0 from the 1997 CD's 128-byte GDFC, which ends before it
     Transform?[] GunPoints,// GPOF: style 1, 2, 3, 5 blocks; style 4 identity
     List<SceneNode> Geometry,
     OrdnanceDef? Ordnance,
@@ -63,7 +63,7 @@ public sealed record GizmoDef(
 {
     /// <summary>
     /// GDFC +0x84 / +0x94: the cockpit weapons panel's plate sprites (zdue.map),
-    /// lit and unlit, with the low-resolution '3' prefix (C2 §3.9).
+    /// lit and unlit, with the low-resolution '3' prefix (C2 §3.9). Empty from the 1997 CD's GDFC.
     /// </summary>
     public string PlateOn { get; init; } = "";
     public string PlateOff { get; init; } = "";
@@ -124,7 +124,7 @@ public sealed record GizmoDef(
         return new GizmoDef(file, Bin.CStr(d, p, 16), Bin.U32(d, p + 0x10), Bin.U32(d, p + 0x14),
             Bin.U32(d, p + 0x2c), Bin.U32(d, p + 0x30), Bin.F32(d, p + 0x34), Bin.F32(d, p + 0x46), Bin.F32(d, p + 0x4a),
             Bin.F32(d, p + 0x4e), Bin.U32(d, p + 0x52), Bin.F32(d, p + 0x56), Bin.U32(d, p + 0x5a), Bin.U32(d, p + 0x5e),
-            Bin.F32(d, p + 0x62), Bin.CStr(d, p + 0x66, 13), Bin.CStr(d, p + 0x73, 13), Bin.U32(d, p + 0x80), points,
+            Bin.F32(d, p + 0x62), Bin.CStr(d, p + 0x66, 13), Bin.CStr(d, p + 0x73, 13), g.PayloadSize >= 0x84 ? Bin.U32(d, p + 0x80) : 0, points,
             nodes.Where(t => t.Tag == "GGEO").SelectMany(t => t.Nodes).ToList(), ord,
             nodes.Where(t => t.Tag == "OGEO").SelectMany(t => t.Nodes).ToList())
         {

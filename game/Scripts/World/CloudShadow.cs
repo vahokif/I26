@@ -76,13 +76,15 @@ public static class CloudShadow
         ObjectLight.Set("i76_cloud_shine", Shine);
         _sceneOff = false;    // a mission's own sky: whatever scene was up before this is gone
         ObjectLight.Set("i76_cloud_speed", Speeds[_speed]);
-        // the sheet's open-sky and cloud levels, measured per mission by MissionBuilder.MeasureSky, with the
-        // capture hook over them: I76_CLOUD_SPAN=0,0.05 reads the whole sheet as cloud, which is how a shade
-        // is looked at without waiting for one to blow over the car
+        // the sheet's open-sky and cloud colours, measured per mission (SkyColours.Measure), read as the sky reads
+        // them; the cover ramp over that cloudiness is the sky's, with the capture hook over it: I76_CLOUD_SPAN=0,0.05
+        // reads the whole sheet as cloud, which is how a shade is looked at without waiting for one to blow over the car
+        RenderingServer.GlobalShaderParameterSet("i76_cloud_sky_ref", sky.GetShaderParameter("sky_ref").VariantType == Variant.Type.Vector3 ? sky.GetShaderParameter("sky_ref").AsVector3() : new Vector3(0.05f, 0.12f, 0.45f));
+        RenderingServer.GlobalShaderParameterSet("i76_cloud_ref", sky.GetShaderParameter("cloud_ref").VariantType == Variant.Type.Vector3 ? sky.GetShaderParameter("cloud_ref").AsVector3() : new Vector3(0.8f, 0.8f, 0.8f));
         var span = System.Environment.GetEnvironmentVariable("I76_CLOUD_SPAN")?.Split(',') is [var lo, var hi]
             && float.TryParse(lo, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var l)
             && float.TryParse(hi, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var h)
-            ? new Vector2(l, h) : new Vector2(Param(sky, "sky_lum", 0.15f), Param(sky, "cloud_lum", 0.8f));
+            ? new Vector2(l, h) : new Vector2(0.03f, 0.75f);
         ObjectLight.Set("i76_cloud_span", span);
         var mean = skyMean.SrgbToLinear();   // the shader works in linear, the measured colours are stored sRGB
         _fill = new Vector3(mean.R, mean.G, mean.B) * FillGain;

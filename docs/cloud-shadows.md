@@ -49,8 +49,9 @@ near it are behind the horizon rather than above it.
 `sun` is the direction to the sun in Godot's frame, as `i76_light_dir` has it, and `TIME * scroll_per_second`
 is the sky's own scroll, so a shadow is under its cloud and moves with it. The sheet's and the dome's numbers
 are read off the modern sky's material by `CloudShadow.Configure` rather than written again here, and the
-threshold between open sky and cloud is the mission's measured `sky_lum` and `cloud_lum`
-(`MissionBuilder.MeasureSky`), so the shade agrees with what the sky shows instead of with a guess. The crossing
+threshold between open sky and cloud is the sky's own: a texel's place on the line from the mission's measured
+`sky_ref` to its `cloud_ref` (`SkyColours.Measure`), ramped as the sky ramps its cover, so the shade agrees with
+what the flat sky shows instead of with a guess. The crossing
 and its fade are also `CloudShadow.SheetHit` and `SheetShows`, which is where
 `tests/I76.Game.Tests/CloudShadowSheetTests.cs` can reach them: which ground has a sheet over it, and how much
 of that sheet the sky shows, are geometry rather than taste.

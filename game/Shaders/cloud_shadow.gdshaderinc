@@ -25,7 +25,9 @@ global uniform vec3 i76_cloud_anchor = vec3(0.0);   // Coords.ToGodot of the ori
 global uniform vec2 i76_cloud_dome = vec2(6000.0, 5400.0);   // the sky's radius and drop, so the pattern is its pattern
 global uniform float i76_cloud_scroll = 0.02997;   // and its scroll per second, so the two drift together
 global uniform float i76_cloud_speed = 1.0;   // Graphic Detail's Cloud Speed: the sky multiplies its own scroll by it too
-global uniform vec2 i76_cloud_span = vec2(0.15, 0.8);   // the sheet's open-sky and cloud levels (MissionBuilder.SkyPalette)
+global uniform vec3 i76_cloud_sky_ref = vec3(0.05, 0.12, 0.45);   // the open sky's colour and the clouds' (linear), the sky's own
+global uniform vec3 i76_cloud_ref = vec3(0.8);                     // sky_ref and cloud_ref (SkyColours.Measure)
+global uniform vec2 i76_cloud_span = vec2(0.03, 0.75);   // the sky's cover ramp over that cloudiness (I76_CLOUD_SPAN over it)
 global uniform float i76_cloud_shine = 0.6;   // how much of a paint's mirror the thickest cloud takes
 global uniform sampler2D i76_cloud_tex : source_color, filter_linear, repeat_enable;
 
@@ -35,9 +37,13 @@ float i76_cloud_cover(vec2 uv) {
 	// one fetch a mip down: the sheet's texels are tens of metres of cloud, and a shadow's edge is soft.
 	// i76_tex, because the sheet is made at run time and Compatibility would hand it over undecoded, which
 	// would read as cloud where the sky shows open blue (docs/compatibility-renderer.md).
-	float luma = dot(i76_tex(textureLod(i76_cloud_tex, uv, 1.0)).rgb, vec3(0.299, 0.587, 0.114));
-	float span = i76_cloud_span.y - i76_cloud_span.x;
-	return smoothstep(i76_cloud_span.x - span * 0.1, i76_cloud_span.y + span * 0.15, luma);
+	// A texel's cloudiness is its place on the line from the sky's colour to the clouds', as the sky reads it
+	// (sky_modern.gdshaderinc's density_col), so a sunset's clouds darker than their sky are cloud here too; the
+	// cover is the sky's own smoothstep(0.03, 0.75) of that
+	vec3 c = i76_tex(textureLod(i76_cloud_tex, uv, 1.0)).rgb;
+	vec3 axis = i76_cloud_ref - i76_cloud_sky_ref;
+	float den = smoothstep(-0.1, 1.15, dot(c - i76_cloud_sky_ref, axis) / max(dot(axis, axis), 1e-6));
+	return smoothstep(i76_cloud_span.x, i76_cloud_span.y, den);
 }
 
 // how much of the sun reaches a point of the world (Godot frame, so the eye is at the origin): 1 in the open

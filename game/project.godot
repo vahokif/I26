@@ -272,7 +272,15 @@ i76_cloud_speed={
 }
 i76_cloud_span={
 "type": "vec2",
-"value": Vector2(0.15, 0.8)
+"value": Vector2(0.03, 0.75)
+}
+i76_cloud_sky_ref={
+"type": "vec3",
+"value": Vector3(0.05, 0.12, 0.45)
+}
+i76_cloud_ref={
+"type": "vec3",
+"value": Vector3(0.8, 0.8, 0.8)
 }
 i76_cloud_shine={
 "type": "float",

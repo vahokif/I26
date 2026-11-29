@@ -135,23 +135,29 @@ public class CliffFaceTests(ITestOutputHelper log)
         Assert.True(worst < 2.0, $"the face jogs {worst:0.00} m off its line");
     }
 
-    /// <summary>The drivable floor beside the cliffs is drawn on the simulation's ground within the tolerance, as before.</summary>
+    /// <summary>The drivable floor beside the cliffs: about the spawn on the simulation's ground within the tolerance, as before, the rest within the bound.</summary>
     [Fact]
     public void TheFloorAtTheirFootStaysOnTheSimulationsGround()
     {
         var (surf, ox, oz) = Map((x, z) => z - 64 >= 0.5 * (x - 64) || (x - 30) * (x - 30) + (z - 30) * (z - 30) <= 100);
-        double worst = 0; int cells = 0;
+        double worst = 0, worstFree = 0; int cells = 0, held = 0;
         for (int z = 0; z < 127; z++)
             for (int x = 0; x < 127; x++)
             {
                 if (!surf.Open(ox + x, oz + z)) continue;
                 cells++;
+                bool strict = surf.Strict(ox + x, oz + z);
+                if (strict) held++;
                 for (double v = 0; v <= 1; v += 0.25)
                     for (double u = 0; u <= 1; u += 0.25)
-                        worst = Math.Max(worst, Math.Abs(surf.Point(ox + x + u, oz + z + v, out _).Y - surf.Bilinear(ox + x + u, oz + z + v)));
+                    {
+                        double d = Math.Abs(surf.Point(ox + x + u, oz + z + v, out _).Y - surf.Bilinear(ox + x + u, oz + z + v));
+                        if (strict) worst = Math.Max(worst, d); else worstFree = Math.Max(worstFree, d);
+                    }
             }
-        log.WriteLine($"{cells} open cells, worst {worst:0.0000} m");
-        Assert.True(cells > 5000);
+        log.WriteLine($"{cells} open cells, {held} held: worst {worst:0.0000} m; the rest worst {worstFree:0.000} m");
+        Assert.True(cells > 5000 && held > 10);
         Assert.True(worst <= TerrainSurface.Tolerance + 1e-6, $"{worst}");
+        Assert.True(worstFree <= TerrainSurface.Gap + 1e-4, $"{worstFree}");
     }
 }

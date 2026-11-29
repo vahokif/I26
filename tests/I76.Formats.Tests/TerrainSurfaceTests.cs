@@ -21,8 +21,8 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
     }
 
     /// <summary>
-    /// The modern look's ground against the simulation's on every open cell (where a
-    /// car can be) and every cell under a placed object: the drawn triangles at each level of detail, read at 9×9 points a
+    /// The modern look's ground against the simulation's on every cell of the cars' ground (drivable cells about the roads, the
+    /// script's paths and the spawns) and every cell under a placed object: the drawn triangles at each level of detail, read at 9×9 points a
     /// cell, against the original's bilinear on the raw samples. The 5 m level is what
     /// the old mesh drew too (its error is the same bilinear-against-two-triangles twist). Folding each cell along its
     /// own diagonal (TerrainSplit) leaves these as they were with one diagonal everywhere: a bilinear cell's twist is
@@ -55,7 +55,7 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
                 // the simulation reads 0 past the terrain's edge; no car stands within a cell of it
                 if (w.Terrain.Sample(sx - 1, sz - 1) is null || w.Terrain.Sample(sx + 2, sz - 1) is null || w.Terrain.Sample(sx - 1, sz + 2) is null || w.Terrain.Sample(sx + 2, sz + 2) is null) continue;
                 cells++;
-                if (!surf.Open(sx, sz) && !surf.Pinned(sx, sz)) continue;
+                if (!surf.Strict(sx, sz)) continue;
                 gentle++;
                 // every cell would take minutes; a fixed random tenth, and all of them near the spawn
                 if (rng.Next(10) != 0) continue;
@@ -73,7 +73,7 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
                 oldAll.Add(od);
                 oldWorst = Math.Max(oldWorst, od);
             }
-        log.WriteLine($"{mission}: {gentle}/{cells} cells open or pinned; max |drawn - sim| on them: " +
+        log.WriteLine($"{mission}: {gentle}/{cells} cells held; max |drawn - sim| on them: " +
             $"1.25 m {worst[0]:0.000} ({where[0]}), 2.5 m {worst[1]:0.000} ({where[1]}), 5 m {worst[2]:0.000} ({where[2]}); old mesh {oldWorst:0.000}");
         static double Q(List<double> v, double q) { v.Sort(); return v[(int)(q * (v.Count - 1))]; }
         log.WriteLine($"  per cell, 99% / 99.9% / median: 1.25 m {Q(all[0], 0.99):0.000} / {Q(all[0], 0.999):0.000} / {Q(all[0], 0.5):0.000}; " +
@@ -101,7 +101,8 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
         var blobs = surf.ToBlobs();
         static string H(byte[] d) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(d))[..12];
         // _ht, _hb, _open, _anchor, _cone, _coneBase, _under
-        string[] serial = ["FC3C558174ED", "DE4AEAD0B3EC", "BFF9DCB88C4D", "1C83D94DEC1B", "0BF20A1078AE", "63FB6BB0DF7A", "688C61CA9EE9"];
+        // (the anchors, the cone, its base and the rims since version 7: from the cars' ground only)
+        string[] serial = ["FC3C558174ED", "DE4AEAD0B3EC", "BFF9DCB88C4D", "D425089C5178", "1CD4A3BD5B6B", "84D06C7E9247", "4B29FC6A8FA4"];
         Assert.Equal(serial, blobs.Skip(1).Take(7).Select(b => H(b.Data)).ToArray());
         Assert.All(blobs[8].Data, b => Assert.Equal(0, b));   // _pin: no objects pin a surface built from seeds alone
         Assert.Equal("3781BE0B42FD", H(blobs[9].Data));       // _rest: the ground the cars come down onto
@@ -121,6 +122,52 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
         Assert.Equal(TerrainSurface.CacheKey(w.Terrain, seeds), TerrainSurface.CacheKey(w.Terrain, [.. seeds]));
         Assert.NotEqual(TerrainSurface.CacheKey(w.Terrain, seeds), TerrainSurface.CacheKey(w.Terrain, [.. seeds, new System.Numerics.Vector2(1, 1)]));
         Assert.Null(TerrainSurface.FromBlobs(blobs.Take(7).ToList()));
+    }
+
+    /// <summary>
+    /// The roads are drawn as before the drivable ground off them was given its freedom (I76_TERRAIN_GAP): every drivable cell under a
+    /// road's ribbon and RoadMargin beside it is held, its points the smooth surface within Tolerance of the bilinear one, exactly as
+    /// the held ground always was, wherever the shaping about it would put the rest.
+    /// </summary>
+    [InstallTheory]
+    [InlineData("t02")]
+    [InlineData("m13")]
+    [InlineData("t01")]
+    public void RoadsStayWhereTheyWere(string mission)
+    {
+        var vfs = TestInstall.Vfs;
+        var w = new MissionWorld(vfs, new ModelAssembler(vfs), TestInstall.Install.Resolve("miss16", mission + ".msn")!);
+        var roads = TerrainSurface.Roads(w);
+        var surf = new TerrainSurface(w.Terrain, TerrainSurface.Seeds(w), w.Outside, w.Footprints(), TerrainSurface.Links(w), roads);
+        int cells = 0, held = 0;
+        var seen = new HashSet<(int, int)>();
+        foreach (var rs in roads)
+        {
+            var ab = rs.B - rs.A;
+            int n = (int)Math.Ceiling(ab.Length() * 2) + 1;
+            for (int i = 0; i <= n; i++)
+            {
+                var c = rs.A + ab * (i / (float)n);
+                int h = (int)Math.Ceiling(rs.Half + TerrainSurface.RoadMargin - 0.75);
+                for (int dz = -h; dz <= h; dz++)
+                    for (int dx = -h; dx <= h; dx++)
+                    {
+                        int sx = (int)Math.Floor(c.X) + dx, sz = (int)Math.Floor(c.Y) + dz;
+                        if (Math.Sqrt(dx * dx + dz * dz) > rs.Half + TerrainSurface.RoadMargin - 0.75 || !seen.Add((sx, sz)) || !surf.Open(sx, sz)) continue;
+                        cells++;
+                        if (surf.Strict(sx, sz)) held++;
+                        for (double v = 0; v <= 1; v += 0.25)
+                            for (double u = 0; u <= 1; u += 0.25)
+                            {
+                                double fx = sx + u, fz = sz + v, b = surf.Bilinear(fx, fz);
+                                double want = b + TerrainSurface.Tolerance * Math.Tanh((surf.SmoothHeight(fx, fz) - b) / TerrainSurface.Tolerance);
+                                Assert.Equal((float)want, surf.Point(fx, fz, out _).Y);
+                            }
+                    }
+            }
+        }
+        log.WriteLine($"{mission}: {cells} drivable cells under the roads, {held} held");
+        Assert.True(cells > 500 && held == cells);
     }
 
     private static double Sim(MissionWorld w, double fx, double fz) => w.BilinearHeight(fx * 5, fz * 5);

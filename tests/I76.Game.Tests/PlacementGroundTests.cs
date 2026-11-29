@@ -121,8 +121,9 @@ public class PlacementGroundTests(ITestOutputHelper log) : IDisposable
 
     /// <summary>
     /// Under every placed object's ground-standing parts (points a metre apart over each outline, and each object's own origin) and on
-    /// every cell a car can reach (its corners and middle, the map's last cells included, where the ground runs on into the outside
-    /// ground), the modern look's surface is the simulation's ground within <see cref="Near"/>.
+    /// every cell a car can reach on the cars' ground (its corners and middle, the map's last cells included, where the ground runs on into
+    /// the outside ground), the modern look's surface is the simulation's ground within <see cref="Near"/>; on the other drivable cells within
+    /// <see cref="TerrainSurface.Gap"/>.
     /// </summary>
     [InstallFact]
     public void TheModernGroundIsTheSimulationsUnderObjectsAndWhereCarsDrive()
@@ -191,8 +192,10 @@ public class PlacementGroundTests(ITestOutputHelper log) : IDisposable
                     {
                         double x = (sx + a) * 5, z = (sz + c) * 5;
                         double d = Math.Abs(surf.Point(x / 5, z / 5, out _).Y - ground.Height(x, z));
-                        rowWorst[r] = Math.Max(rowWorst[r], d);
-                        if (d > Near) off.Add($"{label}: drivable ground at {x:0.0},{z:0.0}: drawn {d:0.00} m off the simulation's");
+                        // on the cars' ground (roads, paths, spawns) as close as under objects; elsewhere within the drivable ground's bound
+                        bool strict = surf.Strict(sx, sz);
+                        if (strict) rowWorst[r] = Math.Max(rowWorst[r], d);
+                        if (d > (strict ? Near : TerrainSurface.Gap + 0.01)) off.Add($"{label}: drivable ground at {x:0.0},{z:0.0}: drawn {d:0.00} m off the simulation's");
                     }
                 }
             });

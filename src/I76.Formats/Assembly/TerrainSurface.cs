@@ -10,11 +10,13 @@ namespace I76.Formats.Assembly;
 /// detail) meets its neighbours exactly.
 ///
 /// <list type="bullet">
-/// <item>Ground a car can be on is drawn on a smooth surface through the samples (separable monotone cubic,
+/// <item>The cars' ground (drivable cells under the roads and beside them, about the script's paths, the spawns and the drive-on
+/// structures' ends) is drawn on a smooth surface through the samples (separable monotone cubic,
 /// no overshoot), pulled back to within <see cref="Tolerance"/> of the
 /// bilinear surface the cars ride on: the cells it reaches (<see cref="Open"/>: nowhere steeper than
 /// <see cref="WallGradient"/>, connected to a car, road or script path over such cells, or over a bridge or a
 /// ramp from them), and the gentle cells it comes down onto from those (off a drop, down a step).</item>
+/// <item>The rest of the drivable ground is shaped as free ground below, held within <see cref="Gap"/> of the simulation's.</item>
 /// <item>Cells under a placed object's ground-standing parts (<see cref="GroundFootprints"/>, the pins) are drawn so
 /// too, wherever they lie, so every object stands on the drawn ground as it stands on the simulation's.</item>
 /// <item>Points with no such cell about them (cliff faces, plateaus no car
@@ -33,6 +35,40 @@ public sealed class TerrainSurface : ITerrainSurface
 {
     /// <summary>The most the drawn ground may stand off the simulation's on open cells, metres.</summary>
     public const double Tolerance = 0.04;
+
+    /// <summary>
+    /// I76_TERRAIN_FREE=1 (a dev hook, for A/B): the drawn ground ignores the drivable, pinned and come-down-onto cells, every point
+    /// is shaped as free ground (no cell held on the simulation's ground, no lean-back from it, no freedom limit above it). Rendering
+    /// only; the simulation's ground and the 1997 look are unchanged.
+    /// </summary>
+    public static readonly bool FreeAll = Environment.GetEnvironmentVariable("I76_TERRAIN_FREE") == "1";
+
+    /// <summary>
+    /// I76_TERRAIN_LEAN=1: walls under ground no car reaches lean back from the held ground at their foot (<see cref="LeanSlope"/>), as
+    /// they did before the drivable ground off the cars' ground was freed. Off by default: measured from the held cells, which now end
+    /// short of most walls, the lean cut their rims into steps.
+    /// </summary>
+    public static readonly bool LeanBack = Environment.GetEnvironmentVariable("I76_TERRAIN_LEAN") == "1" && !FreeAll;
+
+    /// <summary>A stretch of road between two of its points: their middles (sample coordinates) and its half width (samples).</summary>
+    public readonly record struct RoadSpan(Vector2 A, Vector2 B, float Half);
+
+    /// <summary>Samples beside a road's ribbon within which its drivable cells stay on the simulation's ground with it.</summary>
+    public const double RoadMargin = 1.5;
+
+    /// <summary>
+    /// How far drivable ground away from where cars spend their time may stand off the simulation's (metres): it is shaped as free
+    /// ground (cliffs and rims smooth, the floor at their feet with them), held within this of the simulation's ground. Roads, script
+    /// paths and spawns (<see cref="StrictReach"/> about them), placed objects and the drive-on structures' ends stay within
+    /// <see cref="Tolerance"/>, and the bound grows from that over <see cref="GapEase"/> samples. I76_TERRAIN_GAP=m sets it.
+    /// </summary>
+    public static readonly double Gap = double.TryParse(Environment.GetEnvironmentVariable("I76_TERRAIN_GAP"), System.Globalization.NumberStyles.Float,
+        System.Globalization.CultureInfo.InvariantCulture, out double gapEnv) ? Math.Max(Tolerance, gapEnv) : DefaultGap;
+    public const double DefaultGap = 0.35;
+    /// <summary>Drivable cells within this many samples of a road, script path or spawn point are held on the simulation's ground.</summary>
+    public const double StrictReach = 2.5;
+    /// <summary>Samples from a held cell over which the drivable ground's bound grows from <see cref="Tolerance"/> to <see cref="Gap"/>.</summary>
+    public const double GapEase = 3;
     /// <summary>
     /// A cell steeper than this anywhere (rise per unit run, 36°) is no ground a car
     /// reaches. Measured in the simulation (a Piranha on a plane, full throttle): it
@@ -85,6 +121,12 @@ public sealed class TerrainSurface : ITerrainSurface
     // per sample, derived from _cone and _coneBase: how far (samples) the lean-back cone stands out from the drivable ground at its
     // foot, blurred isotropically like the faces' fields (Lean reads it back as a distance through Unblur, smooth in plan)
     private readonly float[] _lean;
+    // per cell: within StrictReach of a road, script path or spawn (the cars' ground: drivable cells there stay on the simulation's)
+    private readonly bool[] _near;
+    // per cell, derived: held on the simulation's ground (a drivable cell near the cars' ground, a pinned one; every drivable one on a
+    // seedless surface); per sample: how far (samples) from such a cell, up to GapEase (the bound eases in over it)
+    private readonly bool[] _strict;
+    private readonly float[] _sd;
     private int _openCount;
 
     public int OpenCells => _openCount;
@@ -96,22 +138,24 @@ public sealed class TerrainSurface : ITerrainSurface
     public string? Key { get; set; }
 
     /// <summary>Changes with anything that changes the surface's arrays: cached surfaces (<see cref="CacheKey"/>) are keyed by it.</summary>
-    public const int Version = 6;
+    public const int Version = 7;
 
     /// <summary>Samples of the outside ground the surface holds round the map's bounds (<see cref="OutsideGround"/>): the cubic and the filters reach this far.</summary>
     public const int OutsidePad = 8;
 
     /// <summary>The bake cache's key for the surface of these tiles from these seeds (and the ground outside them, the objects pinning it and the drive-on links): everything the arrays are made from.</summary>
     public static string CacheKey(TerrainTiles tiles, IReadOnlyList<Vector2> seeds, OutsideGround? outside = null, IReadOnlyList<GroundBox>? pins = null,
-        IReadOnlyList<(Vector3 A, Vector3 B)>? links = null)
+        IReadOnlyList<(Vector3 A, Vector3 B)>? links = null, IReadOnlyList<RoadSpan>? roads = null)
     {
         using var k = new BakeCache.Key("terrain-surface");
         k.Add(Version).Add(tiles.TileCount).Add<byte>(tiles.Grid);
         for (int t = 0; t < tiles.TileCount; t++) k.Add(tiles.TileSamples(t));
         k.Add<Vector2>(seeds.ToArray());
         k.Add(outside?.Key ?? "-");
+        if (FreeAll) k.Add("free");
         k.Add<GroundBox>((pins ?? []).ToArray());
         k.Add<Vector3>((links ?? []).SelectMany(l => new[] { l.A, l.B }).ToArray());
+        k.Add<RoadSpan>((roads ?? []).ToArray());
         return k.Finish();
     }
 
@@ -121,29 +165,33 @@ public sealed class TerrainSurface : ITerrainSurface
         static byte[] B<T>(T[] a) where T : unmanaged => System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan()).ToArray();
         var head = new int[] { _sx0, _sz0, _w, _h, _openCount };
         return [new(0, 0, B(head)), new(1, 0, B(_ht)), new(2, 0, B(_hb)), new(3, 0, B(_open)), new(4, 0, B(_anchor)),
-            new(5, 0, B(_cone)), new(6, 0, B(_coneBase)), new(7, 0, B(_under)), new(8, 0, B(_pin)), new(9, 0, B(_rest)), new(10, 0, B(_hold))];
+            new(5, 0, B(_cone)), new(6, 0, B(_coneBase)), new(7, 0, B(_under)), new(8, 0, B(_pin)), new(9, 0, B(_rest)), new(10, 0, B(_hold)),
+            new(11, 0, B(_near))];
     }
 
     /// <summary>A surface from <see cref="ToBlobs"/>' blobs, or null if they do not fit together.</summary>
     public static TerrainSurface? FromBlobs(IReadOnlyList<BakeCache.Blob> b)
     {
-        if (b.Count != 11 || b[0].Data.Length != 20) return null;
+        if (b.Count != 12 || b[0].Data.Length != 20) return null;
         static T[] A<T>(byte[] d) where T : unmanaged => System.Runtime.InteropServices.MemoryMarshal.Cast<byte, T>(d).ToArray();
         var head = A<int>(b[0].Data);
         long n = (long)head[2] * head[3];
         if (head[2] <= 0 || head[3] <= 0 || b[1].Data.Length != n * 4 || b[2].Data.Length != n * 4 || b[3].Data.Length != n || b[4].Data.Length != n
             || b[5].Data.Length != n * 4 || b[6].Data.Length != n * 4 || b[7].Data.Length != n * 4 || b[8].Data.Length != n
-            || b[9].Data.Length != n || b[10].Data.Length != n) return null;
+            || b[9].Data.Length != n || b[10].Data.Length != n || b[11].Data.Length != n) return null;
         return new TerrainSurface(head, A<float>(b[1].Data), A<float>(b[2].Data), A<bool>(b[3].Data), A<bool>(b[4].Data),
-            A<float>(b[5].Data), A<float>(b[6].Data), A<float>(b[7].Data), A<bool>(b[8].Data), A<bool>(b[9].Data), A<bool>(b[10].Data));
+            A<float>(b[5].Data), A<float>(b[6].Data), A<float>(b[7].Data), A<bool>(b[8].Data), A<bool>(b[9].Data), A<bool>(b[10].Data),
+            A<bool>(b[11].Data));
     }
 
     private TerrainSurface(int[] head, float[] ht, float[] hb, bool[] open, bool[] anchor, float[] cone, float[] coneBase, float[] under, bool[] pin,
-        bool[] rest, bool[] hold)
+        bool[] rest, bool[] hold, bool[] near)
     {
         (_sx0, _sz0, _w, _h, _openCount) = (head[0], head[1], head[2], head[3], head[4]);
-        (_ht, _hb, _open, _anchor, _cone, _coneBase, _under, _pin, _rest, _hold) = (ht, hb, open, anchor, cone, coneBase, under, pin, rest, hold);
+        (_ht, _hb, _open, _anchor, _cone, _coneBase, _under, _pin, _rest, _hold, _near) = (ht, hb, open, anchor, cone, coneBase, under, pin, rest, hold, near);
         int n = _w * _h;
+        (_strict, _sd) = (new bool[n], new float[n]);
+        Strictness();
         (_fg, _flo, _fhi, _lean) = (new float[n], new float[n], new float[n], new float[n]);
         Faces(0, 0, _w - 1, _h - 1);
         LeanField(0, 0, _w - 1, _h - 1);
@@ -160,11 +208,11 @@ public sealed class TerrainSurface : ITerrainSurface
     /// <param name="links">The ends of the drive-on structures (<see cref="Links"/>): X and Z in sample coordinates, Y the structure's height there in
     /// metres; a car that reaches the ground at one end (within <see cref="LinkDrop"/> under that height or <see cref="LinkRise"/> over it) reaches the other's.</param>
     public TerrainSurface(TerrainTiles tiles, IEnumerable<Vector2>? seeds = null, OutsideGround? outside = null, IReadOnlyList<GroundBox>? pins = null,
-        IReadOnlyList<(Vector3 A, Vector3 B)>? links = null)
+        IReadOnlyList<(Vector3 A, Vector3 B)>? links = null, IReadOnlyList<RoadSpan>? roads = null)
         : this(tiles, seeds, tiles.Bounds() is var (r0, r1, c0, c1)
             ? outside is null ? (c0 * TerrainTiles.Tile, r0 * TerrainTiles.Tile, (c1 - c0 + 1) * TerrainTiles.Tile, (r1 - r0 + 1) * TerrainTiles.Tile)
                 : (c0 * TerrainTiles.Tile - OutsidePad, r0 * TerrainTiles.Tile - OutsidePad, (c1 - c0 + 1) * TerrainTiles.Tile + 2 * OutsidePad, (r1 - r0 + 1) * TerrainTiles.Tile + 2 * OutsidePad)
-            : default, outside, pins, links)
+            : default, outside, pins, links, roads)
     {
     }
 
@@ -172,10 +220,10 @@ public sealed class TerrainSurface : ITerrainSurface
     /// The surface over a window of samples (a block of <see cref="BlockedSurface"/>): <paramref name="rect"/> is its corner and size in
     /// sample coordinates; seedless, so every gentle cell is open. <paramref name="pins"/> as for the whole map's.
     /// </summary>
-    public TerrainSurface(TerrainTiles tiles, (int X0, int Z0, int W, int H) rect, IReadOnlyList<GroundBox>? pins = null) : this(tiles, null, rect, null, pins, null) { }
+    public TerrainSurface(TerrainTiles tiles, (int X0, int Z0, int W, int H) rect, IReadOnlyList<GroundBox>? pins = null) : this(tiles, null, rect, null, pins, null, null) { }
 
     private TerrainSurface(TerrainTiles tiles, IEnumerable<Vector2>? seeds, (int X0, int Z0, int W, int H) rect, OutsideGround? outside, IReadOnlyList<GroundBox>? pins,
-        IReadOnlyList<(Vector3 A, Vector3 B)>? links)
+        IReadOnlyList<(Vector3 A, Vector3 B)>? links, IReadOnlyList<RoadSpan>? roads)
     {
         (_sx0, _sz0, _w, _h) = rect;
         int n = _w * _h;
@@ -395,6 +443,47 @@ public sealed class TerrainSurface : ITerrainSurface
                     if (tiles.Sample(_sx0 + x, _sz0 + z) is null || tiles.Sample(_sx0 + x + 1, _sz0 + z) is null
                         || tiles.Sample(_sx0 + x, _sz0 + z + 1) is null || tiles.Sample(_sx0 + x + 1, _sz0 + z + 1) is null)
                         _pin[z * _w + x] = true;
+        // the cars' ground: cells about the roads, the script's paths, the spawns and the drive-on structures' ends; with no seeds,
+        // every drivable cell (a seedless surface cannot tell the roads)
+        _near = new bool[n];
+        if (seedList is null || seedList.Count == 0) Array.Fill(_near, true);
+        else
+        {
+            void Mark(Vector2 q)
+            {
+                int r = (int)Math.Ceiling(StrictReach);
+                for (int z = (int)Math.Floor(q.Y - r) - _sz0; z <= (int)Math.Floor(q.Y + r) - _sz0; z++)
+                    for (int x = (int)Math.Floor(q.X - r) - _sx0; x <= (int)Math.Floor(q.X + r) - _sx0; x++)
+                    {
+                        if (x < 0 || z < 0 || x >= _w - 1 || z >= _h - 1) continue;
+                        // the cell's nearest point to q
+                        float dx = Math.Clamp(q.X, _sx0 + x, _sx0 + x + 1) - q.X, dz = Math.Clamp(q.Y, _sz0 + z, _sz0 + z + 1) - q.Y;
+                        if (dx * dx + dz * dz <= StrictReach * StrictReach) _near[z * _w + x] = true;
+                    }
+            }
+            foreach (var q in seedList) Mark(q);
+            if (links is not null) foreach (var (a, c) in links) { Mark(new(a.X, a.Z)); Mark(new(c.X, c.Z)); }
+            // the roads: every cell the ribbon or RoadMargin beside it overlaps
+            if (roads is not null)
+                foreach (var rs in roads)
+                {
+                    float r = rs.Half + (float)RoadMargin;
+                    var lo = Vector2.Min(rs.A, rs.B) - new Vector2(r + 1);
+                    var hi = Vector2.Max(rs.A, rs.B) + new Vector2(r + 1);
+                    for (int z = Math.Max(0, (int)MathF.Floor(lo.Y) - _sz0); z <= Math.Min(_h - 2, (int)MathF.Floor(hi.Y) - _sz0); z++)
+                        for (int x = Math.Max(0, (int)MathF.Floor(lo.X) - _sx0); x <= Math.Min(_w - 2, (int)MathF.Floor(hi.X) - _sx0); x++)
+                        {
+                            // the cell (a unit square) against the segment: its middle's distance less the square's half-diagonal
+                            var c = new Vector2(_sx0 + x + 0.5f, _sz0 + z + 0.5f);
+                            var ab = rs.B - rs.A;
+                            float t = ab.LengthSquared() > 0 ? Math.Clamp(Vector2.Dot(c - rs.A, ab) / ab.LengthSquared(), 0, 1) : 0;
+                            if (Vector2.Distance(c, rs.A + ab * t) <= r + 0.7072f) _near[z * _w + x] = true;
+                        }
+                }
+        }
+        _strict = new bool[n];
+        _sd = new float[n];
+        Strictness();
         _anchor = new bool[n];
         _hold = new bool[n];
         for (int z = 0; z < _h - 1; z++)
@@ -402,8 +491,9 @@ public sealed class TerrainSurface : ITerrainSurface
             {
                 int i = z * _w + x;
                 if (_open[i]) _openCount++;
-                if (_open[i] || _pin[i]) _anchor[i] = _anchor[i + 1] = _anchor[i + _w] = _anchor[i + _w + 1] = true;
-                if (_open[i] || _pin[i] || _rest[i]) _hold[i] = _hold[i + 1] = _hold[i + _w] = _hold[i + _w + 1] = true;
+                if (!_strict[i]) continue;
+                _anchor[i] = _anchor[i + 1] = _anchor[i + _w] = _anchor[i + _w + 1] = true;
+                _hold[i] = _hold[i + 1] = _hold[i + _w] = _hold[i + _w + 1] = true;
             }
         // the lean-back cone over the drivable ground: Dijkstra from every anchor, 16 neighbours
         _cone = new float[n];
@@ -494,7 +584,13 @@ public sealed class TerrainSurface : ITerrainSurface
             int i = Math.Clamp(z, 0, hh - 1) * w + Math.Clamp(x, 0, w - 1);
             return _cone[i] == float.MaxValue ? 1e4f : Math.Min(1e4f, (_cone[i] - _coneBase[i]) / k);
         }
-        IsoBlur(D, _lean, x0, z0, x1, z1);
+        // blurred twice (σ = 1.2 √2 samples): a stair a sample deep has to be smoothed out where the cone reaches a rim two or three
+        // samples from the drivable ground's edge; the window first blurred over the three samples about it the second blur reads
+        int bx0 = Math.Max(0, x0 - 3), bz0 = Math.Max(0, z0 - 3), bx1 = Math.Min(w - 1, x1 + 3), bz1 = Math.Min(hh - 1, z1 + 3);
+        var once = new float[w * hh];
+        IsoBlur(D, once, bx0, bz0, bx1, bz1);
+        float Once(int x, int z) => once[Math.Clamp(z, bz0, bz1) * w + Math.Clamp(x, bx0, bx1)];
+        IsoBlur(Once, _lean, x0, z0, x1, z1);
     }
 
     /// <summary>
@@ -547,12 +643,13 @@ public sealed class TerrainSurface : ITerrainSurface
         return UnblurTable[i] + (UnblurTable[i + 1] - UnblurTable[i]) * (f - i);
     }
 
-    private const double UnblurMax = 6 * 1.2;
+    private const double LeanSigma = 1.2 * 1.4142135623730951;
+    private const double UnblurMax = 6 * LeanSigma;
     private static readonly double[] UnblurTable = Enumerable.Range(0, 2049).Select(i => UnblurSolve(i * UnblurMax / 2048)).ToArray();
 
     private static double UnblurSolve(double v)
     {
-        const double sigma = 1.2;
+        const double sigma = LeanSigma;
         double x = v - 0.4 * sigma;
         for (int it = 0; it < 8; it++)
         {
@@ -668,7 +765,8 @@ public sealed class TerrainSurface : ITerrainSurface
                 if (open != was) { _open[z * w + x] = open; _openCount += open ? 1 : -1; }
                 _rest[z * w + x] = false;
             }
-        // the corners of open (and pinned) cells, and of held ones
+        // the cells held on the simulation's ground and the bound's ease about them (the whole map's: two passes), then their corners
+        Strictness();
         var (n0, m0, n1, m1) = Box(3);
         for (int z = m0; z <= m1; z++)
             for (int x = n0; x <= n1; x++)
@@ -680,11 +778,10 @@ public sealed class TerrainSurface : ITerrainSurface
                         int cx = x + dx, cz = z + dz;
                         if (cx < 0 || cz < 0 || cx >= w - 1 || cz >= hh - 1) continue;
                         int c = cz * w + cx;
-                        if (_open[c] || _pin[c]) an = ho = true;
-                        else if (_rest[c]) ho = true;
+                        if (_strict[c]) an = ho = true;
                     }
-                _anchor[z * w + x] = an;
-                _hold[z * w + x] = ho;
+                _anchor[z * w + x] = an && !FreeAll;
+                _hold[z * w + x] = ho && !FreeAll;
             }
         // the lean-back cone, again over the edit and sixteen samples about it, from its anchors and the cone about it as it was
         var (k0, l0, k1, l1) = Box(16);
@@ -770,6 +867,69 @@ public sealed class TerrainSurface : ITerrainSurface
         if (w.Mission.GetFsmTables()?.Paths is { } paths)
             foreach (var path in paths)
                 foreach (var q in path.Points) yield return new Vector2(q.X, q.Z) * k;
+    }
+
+    /// <summary>Every road of the mission as <see cref="RoadSpan"/>s (its points' edges from the file, metres to sample coordinates).</summary>
+    public static List<RoadSpan> Roads(MissionWorld w)
+    {
+        var k = (float)MissionWorld.SampleScale;
+        var o = new List<RoadSpan>();
+        foreach (var seg in w.Mission.RoadSegments())
+        {
+            (Vector2 C, float Half) P(RoadPoint p)
+            {
+                var l = new Vector2(Bin.F32(p.Raw, 0), Bin.F32(p.Raw, 8)) * k;
+                var r = new Vector2(Bin.F32(p.Raw, 12), Bin.F32(p.Raw, 20)) * k;
+                float half = Vector2.Distance(l, r) * 0.5f;
+                return half is > 0.05f and < 40 ? ((l + r) * 0.5f, half) : (new Vector2(p.X, p.Z) * k, 2f);
+            }
+            for (int j = 0; j + 1 < seg.Points.Count; j++)
+            {
+                var (a, ha) = P(seg.Points[j]);
+                var (b, hb) = P(seg.Points[j + 1]);
+                o.Add(new RoadSpan(a, b, Math.Max(ha, hb)));
+            }
+            if (seg.Points.Count == 1) { var (a, ha) = P(seg.Points[0]); o.Add(new RoadSpan(a, a, ha)); }
+        }
+        return o;
+    }
+
+    /// <summary>
+    /// <see cref="_strict"/> and <see cref="_sd"/> from the cells: held on the simulation's ground are the pinned cells and the drivable
+    /// (or come-down-onto) ones about the cars' ground; none with <see cref="FreeAll"/>.
+    /// </summary>
+    private void Strictness()
+    {
+        int w = _w, hh = _h, n = w * hh;
+        for (int i = 0; i < n; i++) _strict[i] = !FreeAll && (_pin[i] || _near[i] && (_open[i] || _rest[i]));
+        // the distance from a held cell's corners, samples (two chamfer passes), capped at GapEase
+        const float Big = 1e4f;
+        for (int i = 0; i < n; i++) _sd[i] = Big;
+        for (int z = 0; z < hh - 1; z++)
+            for (int x = 0; x < w - 1; x++)
+                if (_strict[z * w + x]) _sd[z * w + x] = _sd[z * w + x + 1] = _sd[(z + 1) * w + x] = _sd[(z + 1) * w + x + 1] = 0;
+        for (int z = 0; z < hh; z++)
+            for (int x = 0; x < w; x++)
+            {
+                int i = z * w + x;
+                float d = _sd[i];
+                if (x > 0) d = Math.Min(d, _sd[i - 1] + 1);
+                if (z > 0) d = Math.Min(d, _sd[i - w] + 1);
+                if (x > 0 && z > 0) d = Math.Min(d, _sd[i - w - 1] + 1.4142f);
+                if (x < w - 1 && z > 0) d = Math.Min(d, _sd[i - w + 1] + 1.4142f);
+                _sd[i] = d;
+            }
+        for (int z = hh - 1; z >= 0; z--)
+            for (int x = w - 1; x >= 0; x--)
+            {
+                int i = z * w + x;
+                float d = _sd[i];
+                if (x < w - 1) d = Math.Min(d, _sd[i + 1] + 1);
+                if (z < hh - 1) d = Math.Min(d, _sd[i + w] + 1);
+                if (x < w - 1 && z < hh - 1) d = Math.Min(d, _sd[i + w + 1] + 1.4142f);
+                if (x > 0 && z < hh - 1) d = Math.Min(d, _sd[i + w - 1] + 1.4142f);
+                _sd[i] = Math.Min(d, (float)GapEase);
+            }
     }
 
     /// <summary>
@@ -889,19 +1049,24 @@ public sealed class TerrainSurface : ITerrainSurface
         int ix = (int)Math.Floor(fx), iz = (int)Math.Floor(fz);
         bool onX = fx == ix, onZ = fz == iz;
         double px = fx * Spacing, pz = fz * Spacing;
-        // held: an open or pinned cell touches the point (firm), or ground a car only comes down onto
-        bool firm = false, held = false;
+        // held: a cell on the cars' ground or a pinned one touches the point (firm: drivable or pinned, else ground a car only comes down
+        // onto); drive: other drivable ground touches it, shaped as free ground within Gap of the simulation's
+        bool firm = false, held = false, drive = false;
         for (int cz = onZ ? iz - 1 : iz; cz <= iz && !firm; cz++)
             for (int cx = onX ? ix - 1 : ix; cx <= ix && !firm; cx++)
-                if (Firm(cx, cz)) firm = held = true;
-                else if (Held(cx, cz)) held = true;
+            {
+                bool strict = Strict(cx, cz);
+                if (strict && Firm(cx, cz)) firm = held = true;
+                else if (strict) held = true;
+                else if (Held(cx, cz)) drive = true;
+            }
         if (held)
         {
             double s = Smooth(_ht, fx, fz);
             double y0 = b + Tolerance * Math.Tanh((s - b) / Tolerance);
             // ground a car only comes down onto is cut where a wall leaning back from reached ground passes over it (a ledge in the
-            // wall), as the wall's own points are
-            double yh = firm ? y0 : Lean(y0, fx, fz, px, pz);
+            // wall), as the wall's own points are; not where it meets drivable ground
+            double yh = firm || drive ? y0 : Lean(y0, fx, fz, px, pz);
             shadeY = s + (yh - y0);
             return new Vector3((float)px, (float)yh, (float)pz);
         }
@@ -915,7 +1080,7 @@ public sealed class TerrainSurface : ITerrainSurface
         double face = FaceWeight(fx, fz);
         double sb = Soft(fx, fz, face);
         // a cliff may move as far as its height allows: the cap is the cliff's own height range there, not MaxFree
-        double reach = near == double.MaxValue ? MaxFree : Tolerance + Give * Math.Max(0, near - Clear);
+        double reach = near == double.MaxValue ? double.MaxValue : Tolerance + Give * Math.Max(0, near - Clear);
         double ay = face > 0 ? Math.Min(reach, MaxFree + face * FaceSpan(fx, fz)) : allow;
         double y = Lean(b + ay * Math.Tanh((sb - b) / ay), fx, fz, px, pz, b - ay);
         // the softened surface's normal (game frame), and how steep it is
@@ -939,8 +1104,23 @@ public sealed class TerrainSurface : ITerrainSurface
                  + (1 - steep) * 0.5 * Noise.Fbm(px / 11, y / 11, pz / 11, 2);
         r = allow * Math.Tanh(r / allow);
         var p = new Vector3((float)px, (float)y, (float)pz) + nrm * (float)r;
+        if (drive && !FreeAll)
+        {
+            // drivable ground off the cars' ground: no further from the simulation's than the bound, which eases in from the held cells
+            double g = Tolerance + (Gap - Tolerance) * SmoothStep(0, GapEase, Bilerp(_sd, fx, fz));
+            double dy = p.Y - b, yb = b + g * Math.Tanh(dy / g);
+            float k = Math.Abs(dy) > 1e-9 ? (float)((yb - b) / dy) : 1;
+            p = new Vector3((float)px + (p.X - (float)px) * k, (float)yb, (float)pz + (p.Z - (float)pz) * k);
+        }
         shadeY = p.Y;
         return p;
+    }
+
+    /// <summary>Whether the cell with corner (sx, sz) is held on the simulation's ground (on the cars' ground or pinned).</summary>
+    public bool Strict(int sx, int sz)
+    {
+        int x = sx - _sx0, z = sz - _sz0;
+        return x >= 0 && z >= 0 && x < _w - 1 && z < _h - 1 && _strict[z * _w + x];
     }
 
     /// <summary>A cliff's height range about a point (the blurred 3×3 extremes), metres, from which on it counts as one (FaceWeight).</summary>
@@ -988,6 +1168,7 @@ public sealed class TerrainSurface : ITerrainSurface
     /// </summary>
     private double Lean(double y, double fx, double fz, double px, double pz, double least = double.NegativeInfinity)
     {
+        if (!LeanBack) return y;
         double lean = 1 - Bilerp(_under, fx, fz);
         if (lean > 0)
         {

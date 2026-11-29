@@ -176,16 +176,56 @@ public partial class TerrainNode : Node3D
     /// </summary>
     internal static ITerrainSurface SurfaceFor(MissionWorld world)
     {
+        var surf = MakeSurface(world);
+        if (TerrainSurface.FreeAll) ReportFreeGap(world, surf);
+        return surf;
+    }
+
+    /// <summary>
+    /// I76_TERRAIN_FREE=1 (TerrainSurface.FreeAll): says so, and how far the drawn ground stands off the simulation's on the drivable cells
+    /// (each one's corner and middle, a cell in four on a big map), worked out off the main thread.
+    /// </summary>
+    private static MissionWorld? _freeReported;
+
+    private static void ReportFreeGap(MissionWorld world, ITerrainSurface surf)
+    {
+        if (ReferenceEquals(Interlocked.Exchange(ref _freeReported, world), world)) return;   // once a mission (the surface is asked for again)
+        GD.Print("terrain: I76_TERRAIN_FREE=1: the modern look's ground is shaped as free ground everywhere (drivable cells not held on the simulation's)");
+        if (world.Terrain.Huge) return;
+        Task.Run(() =>
+        {
+            var (r0, r1, c0, c1) = world.Terrain.Bounds();
+            var gaps = new List<double>();
+            int stride = (r1 - r0 + 1) * (c1 - c0 + 1) > 4 ? 2 : 1;
+            for (int sz = r0 * TerrainTiles.Tile; sz < (r1 + 1) * TerrainTiles.Tile - 1; sz += stride)
+                for (int sx = c0 * TerrainTiles.Tile; sx < (c1 + 1) * TerrainTiles.Tile - 1; sx += stride)
+                {
+                    if (!surf.Open(sx, sz)) continue;
+                    // a cell in an empty tile is no ground of the simulation's (it reads 0 there)
+                    var t = world.Terrain;
+                    if (t.Sample(sx, sz) is null || t.Sample(sx + 1, sz) is null || t.Sample(sx, sz + 1) is null || t.Sample(sx + 1, sz + 1) is null) continue;
+                    foreach (var (u, v) in new[] { (0.0, 0.0), (0.5, 0.5) })
+                        gaps.Add(Math.Abs(surf.Point(sx + u, sz + v, out _).Y - world.BilinearHeight((sx + u) * SampleSize, (sz + v) * SampleSize)));
+                }
+            if (gaps.Count == 0) return;
+            gaps.Sort();
+            GD.Print($"terrain: I76_TERRAIN_FREE=1: drawn ground off the simulation's on drivable cells ({gaps.Count} points): median {gaps[gaps.Count / 2]:0.00} m, 99% {gaps[(int)(gaps.Count * 0.99)]:0.00} m, worst {gaps[^1]:0.00} m");
+        });
+    }
+
+    private static ITerrainSurface MakeSurface(MissionWorld world)
+    {
         var pins = world.Footprints();
         if (world.Terrain.Huge) return new BlockedSurface(world.Terrain, pins: pins);
         var seeds = TerrainSurface.Seeds(world).ToList();
         var links = TerrainSurface.Links(world);
+        var roads = TerrainSurface.Roads(world);
         var cache = MissionBuilder.HeightCache;
         bool session = I76.Formats.Vfs.SessionStore.Active;
         var outside = world.Outside;
-        string? key = cache is null && !session ? null : TerrainSurface.CacheKey(world.Terrain, seeds, outside, pins, links);
+        string? key = cache is null && !session ? null : TerrainSurface.CacheKey(world.Terrain, seeds, outside, pins, links, roads);
         if (cache is not null && key is not null && cache.Read("surface", key) is { } blobs && TerrainSurface.FromBlobs(blobs) is { } hit) { hit.Key = key; return hit; }
-        var surf = new TerrainSurface(world.Terrain, seeds, outside, pins, links) { Key = key };
+        var surf = new TerrainSurface(world.Terrain, seeds, outside, pins, links, roads) { Key = key };
         if (cache is not null && key is not null) MissionBuilder.Background(() => cache.Write("surface", key, surf.ToBlobs()));
         return surf;
     }

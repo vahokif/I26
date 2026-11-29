@@ -53,13 +53,13 @@ public sealed class TerrainReachTests
         var tiles = Map(Canyon);
         var without = new TerrainSurface(tiles, CanyonSeeds);
         Assert.False(without.Open(125, 125));
-        // no car reaches its top: the walls lean back from the floor and cut its rim down
-        double rim = without.Point(120.25, 125.5, out _).Y;
-        Assert.True(rim < 57, $"{rim}");
 
         var with = new TerrainSurface(tiles, CanyonSeeds, links: Bridge);
         for (int z = 120; z < 130; z++) for (int x = 120; x < 130; x++) Assert.True(with.Open(x, z), $"{x},{z}");
-        Assert.True(Worst(with, 120, 130, 120, 130) <= TerrainSurface.Tolerance + 1e-6);
+        // the bridge's end is the cars' ground, held on the simulation's; the rest of the top within the drivable ground's bound
+        for (int z = 124; z < 127; z++) for (int x = 121; x < 125; x++) Assert.True(with.Strict(x, z), $"{x},{z}");
+        Assert.True(Worst(with, 121, 125, 124, 127) <= TerrainSurface.Tolerance + 1e-6);
+        Assert.True(Worst(with, 120, 130, 120, 130) <= TerrainSurface.Gap + 1e-4);
         // the floor and the bank as before
         Assert.True(with.Open(110, 60) && with.Open(50, 128));
         Assert.NotEqual(TerrainSurface.CacheKey(tiles, CanyonSeeds), TerrainSurface.CacheKey(tiles, CanyonSeeds, links: Bridge));
@@ -109,21 +109,16 @@ public sealed class TerrainReachTests
         var s = new TerrainSurface(tiles, [new Vector2(50.5f, 100.5f)]);
         // not where the cars drive (a car drives down a step, not up it) ...
         Assert.False(s.Open(120, 100));
-        // ... but held: a car on it is on the drawn ground, right up to the cliff's jagged foot
-        for (int z = 20; z < 180; z++) for (int x = 101; x < 139; x++) Assert.True(s.Held(x, z), $"{x},{z}");
-        Assert.True(Worst(s, 101, 139, 20, 180) <= TerrainSurface.Tolerance + 1e-6);
-        // the cliff itself still free (softened, relief), its foot kept on that floor: up its face, the drawn point no further from the
-        // simulation's than the freedom its height over the floor gives, once for the softening and once for the relief
+        // ... but come down onto: away from the cars' ground (the spawn), within the drivable ground's bound of the simulation's,
+        // right up to the cliff's jagged foot
+        for (int z = 20; z < 180; z++) for (int x = 101; x < 139; x++) Assert.True(s.Held(x, z) && !s.Strict(x, z), $"{x},{z}");
+        Assert.True(Worst(s, 101, 139, 20, 180) <= TerrainSurface.Gap + 1e-4);
+        // the cliff itself free (softened, relief)
         Assert.False(s.Held(141, 100));
         Assert.False(s.Held(150, 100));
         Assert.True(Worst(s, 141, 160, 20, 180) > 1);
-        for (int z = 20; z < 180; z += 7)
-            for (double up = 1 / 32.0; up < 0.3; up += 1 / 32.0)
-            {
-                double fx = 139 + z * 7 % 3 + up, b = s.Bilinear(fx, z);
-                double allow = TerrainSurface.Tolerance + TerrainSurface.Give * Math.Max(0, b - 16 - TerrainSurface.Clear);
-                Assert.True(Math.Abs(s.Point(fx, z, out _).Y - b) <= 2 * allow + 1e-6, $"{z} {up}: {s.Point(fx, z, out _).Y} against {b}");
-            }
+        // about the spawn the floor is the simulation's
+        Assert.True(s.Strict(50, 100) && Worst(s, 49, 52, 99, 102) <= TerrainSurface.Tolerance + 1e-6);
         // up the step: a shelf no car comes onto keeps the softened look
         Assert.False(s.Held(120, 230));
     }
@@ -134,10 +129,11 @@ public sealed class TerrainReachTests
         var tiles = Map(Step);
         var s = new TerrainSurface(tiles, [new Vector2(50.5f, 100.5f)], links: Bridge);
         var blobs = s.ToBlobs();
-        Assert.Equal(11, blobs.Count);
+        Assert.Equal(12, blobs.Count);
         var back = TerrainSurface.FromBlobs(blobs)!;
         for (double f = 90; f < 150; f += 0.37) Assert.Equal(s.Point(f, f * 0.7 + 20, out _), back.Point(f, f * 0.7 + 20, out _));
-        // a version 5 cache's nine blobs make no surface
+        // a version 5 cache's nine blobs and a version 6 one's eleven make no surface
         Assert.Null(TerrainSurface.FromBlobs(blobs.Take(9).ToList()));
+        Assert.Null(TerrainSurface.FromBlobs(blobs.Take(11).ToList()));
     }
 }

@@ -15,8 +15,9 @@ namespace I76.Game.Ui;
 /// display; here the 640x480 frame is scaled with the window's height and
 /// centred, as the CB handset is, nearest-neighbour in both looks. Palette
 /// index 255 is transparent. Play Options' Chase HUD Top Part and Bottom Part draw either row of the external set smaller
-/// (I76.Sim.Views.HudScale); the 2D dash and the CB handset are always full size, and so is the whole set in the 1997 look,
-/// whose frame is the original's own (HudScale.ForLook).
+/// (I76.Sim.Views.HudScale), and Chase HUD Position at Bottom moves the top row down beside or over the bottom row
+/// (HudScale.Arrange); the 2D dash and the CB handset are always full size and in place, and so is the whole set in the 1997 look,
+/// whose frame is the original's own (HudScale.ForLook, HudScale.PositionForLook).
 ///
 /// The same panels are the cockpit's 2D dash (dash3d == 0, F1 twice): all nine
 /// (the mirror too, from its live view), the reticles, and none of
@@ -31,8 +32,11 @@ public partial class ExtInstruments : Control
     /// <summary>Play Options' Chase HUD Top Part and Bottom Part: the size the two rows of panels are drawn at over an external view.
     /// Not asked in the cockpit — the 2D dash is the car's own instrument board and is drawn as the original drew it.</summary>
     public Func<(float Top, float Bottom)>? RowScale { get; init; }
+    /// <summary>Play Options' Chase HUD Position over an external view; the 2D dash is always the original's.</summary>
+    public Func<ChaseHudPosition>? Position { get; init; }
 
     private (float Top, float Bottom) Row => InCockpit() || RowScale is not { } s ? (1f, 1f) : s();
+    private ChaseHudPosition Pos => InCockpit() || Position is not { } p ? ChaseHudPosition.Original : p();
 
     private static ExtInstruments? _live;
 
@@ -47,8 +51,21 @@ public partial class ExtInstruments : Control
         if (cockpit && pit.Binoculars) return [];
         // the 3D cockpit's instruments are the car's model at the same places; the 2D dash and the chase view's own set are these panels
         if (cockpit && pit.Dash3D) return HudLayout.TopInstruments(w, h, mirror && pit.MirrorFace is not null, dash3d: true);
-        var (top, _) = l.Row;   // the chase view's own set at its chosen size; the 2D dash reports (1, 1)
-        return l.Visible ? HudLayout.TopInstruments(w, h, mirror && cockpit && pit.MirrorFace is not null, top: top) : [];
+        var (top, _) = l.Row;   // the chase view's own set at its chosen size and place; the 2D dash reports (1, 1) and Original
+        return l.Visible ? HudLayout.TopInstruments(w, h, mirror && cockpit && pit.MirrorFace is not null, top: top, position: l.Pos) : [];
+    }
+
+    /// <summary>
+    /// The 2D instruments standing on the window's foot while they are drawn (the bottom row, and the top row too with Chase HUD
+    /// Position at Bottom), or none: the network HUD's chat and CB rows and the checkpoint notice stand above them (HudLayout.LowInstruments).
+    /// The 3D cockpit's are the car's model, not counted.
+    /// </summary>
+    public static HudRect[] LowBlocks(float w, float h)
+    {
+        if (_live is not { } l || !l.IsInsideTree() || !l.Visible || l.Pit() is not { } pit) return [];
+        if (l.InCockpit() && (pit.Binoculars || pit.Dash3D)) return [];
+        var (top, bottom) = l.Row;
+        return HudLayout.LowInstruments(w, h, top, bottom, l.Pos);
     }
 
     public override void _EnterTree() => _live = this;
@@ -57,18 +74,9 @@ public partial class ExtInstruments : Control
     private ColorRect? _mirror;
     private ShaderMaterial? _mirrorMat;
 
-    /// <summary>In draw order; a null panel is the radar's current frame.</summary>
-    private static readonly (string? Panel, int X, int Y, int W, int H)[] Slots =
-    [
-        (null, 0, 0, 174, 119),
-        ("zsy_.map", 392, 0, 241, 123),
-        ("zcm_.map", 15, 433, 64, 64),        // no clip: the whole texture, its transparent foot off the frame
-        ("zspeedo6.map", 220, 373, 80, 80),
-        ("ztach6.map", 350, 373, 80, 80),
-        ("zgear101.map", 220, 452, 213, 30),
-        ("zbks_.map", 458, 404, 183, 79),
-        ("zbk_.map", 190, 0, 183, 127),
-    ];
+    /// <summary>The panels of HudScale.Slots, in its (draw) order; a null panel is the radar's current frame. The compass is not clipped:
+    /// the whole texture, its transparent foot off the frame.</summary>
+    private static readonly string?[] Panels = [null, "zsy_.map", "zcm_.map", "zspeedo6.map", "ztach6.map", "zgear101.map", "zbks_.map", "zbk_.map"];
 
     public override void _Ready()
     {
@@ -112,18 +120,22 @@ public partial class ExtInstruments : Control
         var origin = new Vector2((size.X - 640 * k) / 2, 0);
         bool dash = InCockpit();
         var (topRow, bottomRow) = Row;
-        foreach (var (panel, x, y, w, h) in Slots)
+        // Play Options' Chase HUD parts and position: each row at its size, the top row where the position puts it (the frame as
+        // the original laid it out in the dash)
+        var at = HudScale.Arrange(size.X / k, topRow, bottomRow, Pos);
+        for (int i = 0; i < Panels.Length; i++)
         {
             if (dash && pit.LookingAway) break;   // The nine panels wait for the head to come forward
+            var panel = Panels[i];
+            var (_, _, w, h) = HudScale.Slots[i];
             // a panel not drawn into yet is the original's empty descriptor: its slot is skipped
             if ((panel is null ? pit.RadarTexture : pit.Panels.Texture(panel)) is not { } tex) continue;
             // the slot is the original's pixels; a panel drawn from a pack (ps texels a pixel) is read at its scale
             int th = tex.GetHeight(), ps = panel is null ? pit.RadarScale : pit.Panels.Scale(panel);
-            // Play Options' Chase HUD parts: the slot shrunk with its row about the frame's middle line and the row's own edge (1 in the dash)
-            float s = y + h / 2 < HudScale.FrameHeight / 2 ? topRow : bottomRow;
-            var (sx, sy, _, sh) = HudScale.Shrink(x, y, w, h, s);
+            var (sx, sy, sw, sh) = at[i];
+            float s = sw / w;
             // y flipped about the slot: local row 0 (stored row th − h·ps, the picture's row h − 1) lands at the slot's foot
-            DrawSetTransformMatrix(new Transform2D(new Vector2(k * s, 0), new Vector2(0, -k * s), origin + new Vector2(sx, sy + sh) * k));
+            DrawSetTransformMatrix(new Transform2D(new Vector2(k * s, 0), new Vector2(0, -k * s), new Vector2(sx, sy + sh) * k));
             DrawTextureRectRegion(tex, new Rect2(0, 0, w, h), new Rect2(0, th - h * ps, w * ps, h * ps));
         }
         DrawSetTransformMatrix(Transform2D.Identity);

@@ -326,6 +326,10 @@ public sealed partial class EscapeMenu : Control
                 else if (m == 9) { Settings.SkipIntro = _snap.SkipIntro; it.Value = Settings.SkipIntro ? 1 : 0; }
             },
         });
+        // Chase HUD Position: the top row of the 2D instruments over a chase view at the top, or down with the bottom row (the 1997
+        // look and the cockpit's dash keep the original's); from the resume on
+        _play.Items.Add(Setting(Cycle, PlayOptionsScreen.HudPositionRow, 37, I76.Sim.Views.HudScale.PositionNames.Length, I76.Sim.Views.HudScale.PositionNames,
+            s => (int)s.HudPosition, (s, v) => s.HudPosition = (I76.Sim.Views.ChaseHudPosition)v, live: false));
         // Chase HUD Top / Bottom Part: the size each half of the 2D instruments over a chase view is drawn (the original's own
         // size is 1/1, the cockpit's dash is always that, and so is the 1997 look's set whatever is chosen here); from the resume on, like the crosshair above
         _play.Items.Add(Setting(Cycle, PlayOptionsScreen.HudTopPartRow, 35, I76.Sim.Views.HudScale.Fractions.Length, I76.Sim.Views.HudScale.Names,

@@ -1,3 +1,5 @@
+using I76.Sim.Views;
+
 namespace I76.Net.Hud;
 
 /// <summary>A rectangle in window pixels (the game layer turns it into Godot's).</summary>
@@ -85,19 +87,40 @@ public static class HudLayout
     /// as measured on its default dash: the radar's bezel reaches 31 units further left, and the mirror sits at (463,138,225x72).
     /// <paramref name="top"/> is Play Options' Chase HUD Top Part (I76.Sim.Views.HudScale): the three panels drawn smaller, the row shrunk
     /// about the frame's middle line and its own top edge, so the columns know how far down they may start and how far in the panels
-    /// reach. The mirror is the cockpit's own and stays where it is.
+    /// reach. The mirror is the cockpit's own and stays where it is. With Chase HUD Position at Bottom (<paramref name="position"/>)
+    /// nothing hangs from the top: the three are down with the bottom row (<see cref="LowInstruments"/>).
     /// </summary>
-    public static HudRect[] TopInstruments(float w, float h, bool mirror, bool dash3d = false, float top = 1f)
+    public static HudRect[] TopInstruments(float w, float h, bool mirror, bool dash3d = false, float top = 1f,
+        ChaseHudPosition position = ChaseHudPosition.Original)
     {
         float k = h / 480f, ox = (w - 640 * k) / 2;
         HudRect R(float x, float y, float rw, float rh) => new(ox + x * k, y * k, rw * k, rh * k);
         HudRect T(float x, float y, float rw, float rh)
         {
-            var (x0, y0, w0, h0) = I76.Sim.Views.HudScale.Shrink(x, y, rw, rh, top);
+            var (x0, y0, w0, h0) = HudScale.Shrink(x, y, rw, rh, top);
             return R(x0, y0, w0, h0);
         }
-        var r = new List<HudRect> { dash3d ? T(-31, 0, 205, 119) : T(0, 0, 174, 119), T(190, 0, 183, 127), T(392, 0, 241, 123) };
+        var r = new List<HudRect>();
+        if (dash3d || position != ChaseHudPosition.Bottom)
+            r.AddRange([dash3d ? T(-31, 0, 205, 119) : T(0, 0, 174, 119), T(190, 0, 183, 127), T(392, 0, 241, 123)]);
         if (mirror) r.Add(dash3d ? R(463, 138, 225, 72) : R(384, 125, 256, 64));
+        return [.. r];
+    }
+
+    /// <summary>
+    /// The 2D instruments that stand on the bottom of the window, in window pixels: the bottom row (compass, speedometer, tacho, gear
+    /// strip, specials) at its size, and with Chase HUD Position at Bottom the top row's three panels where
+    /// <see cref="HudScale.Arrange(float, float, float, ChaseHudPosition)"/> put them. Cut at the window's foot (the compass's
+    /// art runs past it). The chat and the CB rows stand above these.
+    /// </summary>
+    public static HudRect[] LowInstruments(float w, float h, float top = 1f, float bottom = 1f, ChaseHudPosition position = ChaseHudPosition.Original)
+    {
+        float k = h / 480f;
+        var a = HudScale.Arrange(w / k, top, bottom, position);
+        var r = new List<HudRect>();
+        for (int i = 0; i < a.Length; i++)
+            if (position == ChaseHudPosition.Bottom || !HudScale.TopRow(i))
+                r.Add(new HudRect(a[i].X * k, a[i].Y * k, a[i].W * k, Math.Min(a[i].H, HudScale.FrameHeight - a[i].Y) * k));
         return [.. r];
     }
 
@@ -112,6 +135,34 @@ public static class HudLayout
         foreach (var b in blocks)
             if (b.X < x1 && b.Right > x0) top = Math.Max(top, b.Bottom + gap);
         return top;
+    }
+
+    /// <summary>
+    /// Where a column spanning [<paramref name="x0"/>, <paramref name="x1"/>] must end, standing up from the bottom: the safe frame's
+    /// foot, or <paramref name="gap"/> above the highest of the <paramref name="blocks"/> that overlap it sideways.
+    /// </summary>
+    public static float ColumnBottom(IEnumerable<HudRect> blocks, float x0, float x1, float safeBottom, float gap)
+    {
+        float foot = safeBottom;
+        foreach (var b in blocks)
+            if (b.X < x1 && b.Right > x0) foot = Math.Min(foot, b.Y - gap);
+        return foot;
+    }
+
+    /// <summary>
+    /// The modern network HUD's chat at the bottom left (<paramref name="s"/> its scale, <see cref="ModernScale"/>): its foot, and the
+    /// highest its history climbs to, which is where the kill feed above it must stop. The foot is at 80% of the window, with the CB
+    /// panel's <paramref name="cbRows"/> under it, unless the instruments standing on the window's foot (<paramref name="low"/>,
+    /// <see cref="LowInstruments"/>) reach up into the chat's column: then the chat and the CB rows stand above them, and the history
+    /// leaves the kill feed (from <paramref name="feedTop"/>) four of its rows.
+    /// </summary>
+    public static (float Foot, float Limit) ChatColumn(IEnumerable<HudRect> low, HudRect safe, float h, float s, float feedTop, int cbRows)
+    {
+        float w = Math.Min(640 * s, safe.W), cb = cbRows > 0 ? 10 * s + cbRows * 35 * s - 5 * s : 0;
+        float foot = Math.Min(h * 0.80f, ColumnBottom(low, safe.X, safe.X + w, safe.Bottom, 12 * s) - cb);
+        float limit = foot - 350 * s;
+        if (foot < h * 0.80f) limit = Math.Max(limit, feedTop + 160 * s);
+        return (foot, limit);
     }
 
     /// <summary>The lowest bottom edge of all <paramref name="blocks"/> (plus <paramref name="gap"/>), or the safe top when none: the centred prompt's place.</summary>

@@ -248,6 +248,10 @@ public partial class NetHudModern : Control
         float feedTop = HudLayout.ColumnTop(inst, sr.Position.X, sr.Position.X + feedW, sr.Position.Y, gap);
         if (stripW > 0) feedTop = Math.Max(feedTop, stripTop + U(38) + U(8));
         float top = HudLayout.UnderAll(inst, sr.Position.Y, gap);
+        // the chat and the CB rows under it stand above the instruments on the window's foot (the bottom row; the top row too with
+        // Chase HUD Position at Bottom): the chat's foot at 80% of the window, or higher where the panels reach up into its column;
+        // the kill feed stops where the chat's history may climb to
+        var (chatFoot, chatLimit) = HudLayout.ChatColumn(ExtInstruments.LowBlocks(v.X, v.Y), safe, v.Y, _s, feedTop, CbRows(f).Count);
         bool board = f.Board is not null;
         if (f.Death is { } d && f.Final is null) DeathCard(f, d, v);
         if (!board && f.Final is null)
@@ -257,9 +261,9 @@ public partial class NetHudModern : Control
                 Panel(new Rect2(sr.Position.X, stripTop, stripW, U(38)), stripe: false);
                 Strip(f, new Vector2(sr.Position.X, stripTop), true);
             }
-            KillFeed(f, new Vector2(sr.Position.X, feedTop), v.Y * 0.80f - U(360), Math.Min(U(620), sr.Size.X));
-            Chat(f, sr, v);
-            CbPanel(f, sr, v);
+            KillFeed(f, new Vector2(sr.Position.X, feedTop), chatLimit - U(10), Math.Min(U(620), sr.Size.X));
+            Chat(f, sr, chatFoot, chatLimit);
+            CbPanel(f, sr, chatFoot + U(10));
         }
         if (f.Final is { } fin) Results(f, fin, v);
         else if (f.End is { } e && f.Death is null) EndBanner(f, e, v);
@@ -384,11 +388,11 @@ public partial class NetHudModern : Control
         }
     }
 
-    /// <summary>The chat at the bottom left: lines with the speaker in the team's colour, fading; the entry box while typing, the history over it.</summary>
-    private void Chat(NetHudFrame f, Rect2 sr, Vector2 v)
+    /// <summary>The chat at the bottom left, its foot at <paramref name="bottom"/>: lines with the speaker in the team's colour, fading; the entry box while typing, the history over it.</summary>
+    private void Chat(NetHudFrame f, Rect2 sr, float bottom, float limit)
     {
-        float x = sr.Position.X, w = Math.Min(U(640), sr.Size.X), bottom = v.Y * 0.80f;
-        float limit = bottom - U(350);     // the history never climbs into the kill feed's rows (KillFeed's maxBottom)
+        float x = sr.Position.X, w = Math.Min(U(640), sr.Size.X);
+        // the history never climbs into the kill feed's rows (KillFeed's maxBottom)
         int size = Px(19);
         float lineH = U(28);
         float y = bottom;
@@ -439,15 +443,12 @@ public partial class NetHudModern : Control
     /// The CB radio under the chat at the bottom left: while the player talks, an orange CB tag and TRANSMITTING with a blinking lamp; for each
     /// other player on the air, a CB tag and the name in the team's colour with a lit lamp. Its key is listed in the standings.
     /// </summary>
-    private void CbPanel(NetHudFrame f, Rect2 sr, Vector2 v)
+    private void CbPanel(NetHudFrame f, Rect2 sr, float y)
     {
-        var rows = new List<(string Text, Color Ink, bool Mine)>();
-        if (f.CbMuted) rows.Add(("MUTED BY HOST", HudStyle.ParchmentDim, false));
-        if (f.CbTx) rows.Add(("TRANSMITTING", HudStyle.Parchment, true));
-        foreach (var (who, team) in f.CbTalking.Take(4)) rows.Add((who, TeamCol(team), false));
+        var rows = CbRows(f);
         if (rows.Count == 0) return;
         int size = Px(17);
-        float x = sr.Position.X, y = v.Y * 0.80f + U(10), h = U(30);
+        float x = sr.Position.X, h = U(30);
         foreach (var (text, ink, mine) in rows)
         {
             float tw = Measure(mine ? HudStyle.Bold : HudStyle.Regular, text, size).X;
@@ -464,6 +465,16 @@ public partial class NetHudModern : Control
             Text(mine ? HudStyle.Bold : HudStyle.Regular, text, new Vector2(tx, y + (h - HudStyle.Bold.GetHeight(size)) / 2), size, ink);
             y += h + U(5);
         }
+    }
+
+    /// <summary>The CB panel's rows: the host's mute, one's own transmission, and up to four others on the air.</summary>
+    private List<(string Text, Color Ink, bool Mine)> CbRows(NetHudFrame f)
+    {
+        var rows = new List<(string Text, Color Ink, bool Mine)>();
+        if (f.CbMuted) rows.Add(("MUTED BY HOST", HudStyle.ParchmentDim, false));
+        if (f.CbTx) rows.Add(("TRANSMITTING", HudStyle.Parchment, true));
+        foreach (var (who, team) in f.CbTalking.Take(4)) rows.Add((who, TeamCol(team), false));
+        return rows;
     }
 
     /// <summary>The death card: a brown dim over the view, DESTROYED, who did it, the respawn's countdown and the two ways back.</summary>

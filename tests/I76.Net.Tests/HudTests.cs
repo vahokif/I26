@@ -1,3 +1,4 @@
+using I76.Sim.Views;
 using I76.Net.Hud;
 using I76.Sim.Missions;
 using Xunit;
@@ -210,6 +211,91 @@ public class HudTests
         Assert.True(half[2].Right < full[2].Right);
         Assert.True(HudLayout.UnderAll(half, 0, 0) < HudLayout.UnderAll(full, 0, 0));
         Assert.Equal(HudLayout.TopInstruments(1920, 1080, true)[3], HudLayout.TopInstruments(1920, 1080, true, top: 0.5f)[3]);
+    }
+
+    /// <summary>Chase HUD Position at Bottom: nothing hangs from the top, so the strip, the kill feed and the host's prompt go to the safe top.</summary>
+    [Theory]
+    [InlineData(1920, 1080)] [InlineData(2560, 1080)] [InlineData(1440, 1080)] [InlineData(1280, 720)]
+    public void AtTheBottomTheTopIsFree(float w, float h)
+    {
+        var safe = HudLayout.Safe(w, h);
+        var inst = HudLayout.TopInstruments(w, h, false, position: ChaseHudPosition.Bottom);
+        Assert.Empty(inst);
+        Assert.Equal(safe.Y, HudLayout.ColumnTop(inst, safe.X, safe.Right, safe.Y, 12));
+        Assert.Equal(safe.Y, HudLayout.UnderAll(inst, safe.Y, 12));
+        // the 3D cockpit's own are the car's, wherever the chase view's go
+        Assert.Equal(3, HudLayout.TopInstruments(w, h, false, dash3d: true, position: ChaseHudPosition.Bottom).Length);
+    }
+
+    /// <summary>The instruments on the window's foot: the bottom row's five, and with Bottom the top row's three too, cut at the foot.</summary>
+    [Fact]
+    public void TheLowInstrumentsAreTheBottomRowAndWhatCameDown()
+    {
+        var o = HudLayout.LowInstruments(1920, 1080);
+        var b = HudLayout.LowInstruments(1920, 1080, position: ChaseHudPosition.Bottom);
+        Assert.Equal(5, o.Length);
+        Assert.Equal(8, b.Length);
+        foreach (var r in b) Assert.True(r.Bottom <= 1080.01f && r.Y >= 0);
+        Assert.Equal(373 * 2.25f, o.Min(r => r.Y), 2);                   // the dials' top at 1080 lines
+        Assert.Equal(240 * 2.25f, b.Min(r => r.Y), 2);                   // the parted row's top: the middle of the window
+    }
+
+    [Fact] public void NoLowInstrumentsMeansTheSafeFoot() => Assert.Equal(1000, HudLayout.ColumnBottom([], 0, 100, 1000, 10));
+
+    public static TheoryData<float, float, float, float, int> ChatCases()
+    {
+        var d = new TheoryData<float, float, float, float, int>();
+        foreach (var (w, h) in new[] { (1920f, 1080f), (2560f, 1080f), (1440f, 1080f), (1280f, 720f), (1024f, 768f) })
+            foreach (var t in new[] { 0.25f, 0.5f, 1f })
+                foreach (var b in new[] { 0.25f, 0.5f, 1f })
+                    foreach (var cb in new[] { 0, 2, 5 })
+                        d.Add(w, h, t, b, cb);
+        return d;
+    }
+
+    /// <summary>
+    /// The modern network HUD's chat and CB rows over the instruments on the window's foot (HudLayout.ChatColumn): with Chase HUD
+    /// Position at Bottom at every size and window, the chat's column from its history's top down through the CB rows never runs
+    /// into a panel, and the kill feed keeps its rows above it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ChatCases))]
+    public void TheChatStandsAboveTheInstruments(float w, float h, float top, float bottom, int cbRows)
+    {
+        var safe = HudLayout.Safe(w, h);
+        float s = HudLayout.ModernScale(w, h), gap = 12 * s, colW = Math.Min(640 * s, safe.W);
+        var low = HudLayout.LowInstruments(w, h, top, bottom, ChaseHudPosition.Bottom);
+        float feedTop = HudLayout.ColumnTop(HudLayout.TopInstruments(w, h, false, top: top, position: ChaseHudPosition.Bottom), safe.X, safe.X + 400 * s, safe.Y, gap);
+        var (foot, limit) = HudLayout.ChatColumn(low, safe, h, s, feedTop, cbRows);
+        float cbFoot = cbRows > 0 ? foot + 10 * s + cbRows * 35 * s - 5 * s : foot;
+        Assert.True(foot <= h * 0.80f + 0.01f);
+        Assert.True(cbFoot <= safe.Bottom + 0.01f, "the CB rows run off the safe frame");
+        foreach (var r in low)
+            if (r.X < safe.X + colW && r.Right > safe.X)
+                Assert.True(cbFoot <= r.Y - gap + 0.01f, $"the chat or the CB rows over a panel at ({r.X:0},{r.Y:0})");
+        Assert.True(limit >= feedTop + 160 * s - 0.01f || foot >= h * 0.80f - 0.01f, "the kill feed lost its rows");
+    }
+
+    /// <summary>The original's place is kept on a wide window: with the top row at the top and no more than two CB rows, the chat's foot
+    /// is at 80% of the window and its history climbs 350 units, as before the position existed. On a 4:3 window the chat's column
+    /// reaches over the speedometer, and the chat stands above it.</summary>
+    [Fact]
+    public void A4By3ChatStandsOverTheSpeedometer()
+    {
+        var safe = HudLayout.Safe(1440, 1080);
+        var (foot, _) = HudLayout.ChatColumn(HudLayout.LowInstruments(1440, 1080), safe, 1080, 1, safe.Y, 0);
+        Assert.Equal(373 * 2.25f - 12, foot, 2);
+    }
+
+    [Theory]
+    [InlineData(1920, 1080)] [InlineData(2560, 1080)] [InlineData(1280, 720)]
+    public void TheOriginalPlaceKeepsTheChatWhereItWas(float w, float h)
+    {
+        var safe = HudLayout.Safe(w, h);
+        float s = HudLayout.ModernScale(w, h);
+        var (foot, limit) = HudLayout.ChatColumn(HudLayout.LowInstruments(w, h), safe, h, s, safe.Y, 2);
+        Assert.Equal(h * 0.80f, foot, 2);
+        Assert.Equal(h * 0.80f - 350 * s, limit, 2);
     }
 
     [Fact] public void RacePlaceSharesTies() => Assert.Equal(2, ScoreTable.Place(3, [4, 3, 3, 1]));

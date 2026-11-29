@@ -39,7 +39,12 @@ public partial class CheckpointNotice : CanvasLayer
         // a longer word (a bookmark's checkpoint that could not be used) on more lines, its last where the one-line notice is
         int lines = Text.Count(c => c == '\n') + 1;
         _label.Size = new Vector2(size.X, 40 * k * lines);
-        _label.Position = new Vector2(0, size.Y - 172 * k - 32 * k * (lines - 1));
+        float y = size.Y - 172 * k - 32 * k * (lines - 1);
+        // the words stand clear above the 2D instruments under them (with Chase HUD Position at Bottom the top row is down there too)
+        int fs = _label.GetThemeFontSize("font_size");
+        float tw = _label.GetThemeFont("font").GetMultilineStringSize(Text, HorizontalAlignment.Center, -1, fs).X;
+        float foot = I76.Net.Hud.HudLayout.ColumnBottom(ExtInstruments.LowBlocks(size.X, size.Y), (size.X - tw) / 2, (size.X + tw) / 2, size.Y, 4 * k);
+        _label.Position = new Vector2(0, Mathf.Min(y, foot - 40 * k * lines));
     }
 
     public override void _Process(double delta)

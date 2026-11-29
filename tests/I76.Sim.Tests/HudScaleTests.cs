@@ -17,6 +17,8 @@ public class HudScaleTests
         (350, 373, 80, 80), (220, 452, 213, 30), (458, 404, 183, 79), (190, 0, 183, 127),
     ];
 
+    [Fact] public void TheSlotsAreTheLayoutsOwn() => Assert.Equal(Slots, HudScale.Slots);
+
     private static bool Top(int y, int h) => y + h / 2 < HudScale.FrameHeight / 2;
 
     [Fact] public void ThreeSizesAreOffered() => Assert.Equal([0.25f, 0.5f, 1f], HudScale.Fractions);

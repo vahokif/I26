@@ -1249,6 +1249,12 @@ public sealed class ShellSettings
     /// <summary>The port's own: the same for the bottom row (compass, speedometer, tacho, gear, specials; [port] hud_bottom_row; a whole).</summary>
     public int HudBottomRow { get; set; } = I76.Sim.Views.HudScale.BottomDefault;
     /// <summary>
+    /// The port's own: Play Options' Chase HUD Position — the top row of the external instruments where the original hangs it, or down at
+    /// the bottom edge with the other row so the road ahead is clear (I76.Sim.Views.HudScale.Arrange; shell.cfg [port] hud_position = bottom,
+    /// written only then). No version step: a file without the key gets the original's.
+    /// </summary>
+    public I76.Sim.Views.ChaseHudPosition HudPosition { get; set; }
+    /// <summary>
     /// The port's own: the turrets turn as the 1997 CD build's, 1.5 rad/s times their health ratio, rather than the 1998 build's (GOG's
     /// and the Nitro Pack's) 1.7 times 0.75 + 0.25 of it (Play Options' Turrets; shell.cfg [port] turret_slew = 1997, written only then).
     /// Offline only: a network game's is the host's (<see cref="HostTurrets1997"/>).
@@ -1426,9 +1432,10 @@ public sealed class ShellSettings
         s.MouseInvertY = (bool)c.GetValue("port", "mouse_invert_y", false);
         s.MouseCockpit = (bool)c.GetValue("port", "mouse_cockpit", false);
         s.ChaseCrosshair = (bool)c.GetValue("port", "chase_crosshair", false);
-        // no version step: absent, the original's sizes
+        // no version step: absent, the original's sizes and place
         s.HudTopRow = I76.Sim.Views.HudScale.Parse((int)c.GetValue("port", "hud_top_row", 0), I76.Sim.Views.HudScale.TopDefault);
         s.HudBottomRow = I76.Sim.Views.HudScale.Parse((int)c.GetValue("port", "hud_bottom_row", 0), I76.Sim.Views.HudScale.BottomDefault);
+        s.HudPosition = I76.Sim.Views.HudScale.ParsePosition((string)c.GetValue("port", "hud_position", ""));
         s.BriefingWhileLoading = (bool)c.GetValue("port", "briefing_while_loading", true);
         s.WheelCycleWeapon = (bool)c.GetValue("port", "wheel_cycle_weapon", false);
         // version 13 added Skip Intro Movies: older files have none, so it is off and the intro plays, as before
@@ -1530,6 +1537,7 @@ public sealed class ShellSettings
         // each row's own default is left out of the file; 0 is not a denominator, so a file without the key reads back the default
         if (HudTopRow != I76.Sim.Views.HudScale.TopDefault) c.SetValue("port", "hud_top_row", I76.Sim.Views.HudScale.Denominator(HudTopRow));
         if (HudBottomRow != I76.Sim.Views.HudScale.BottomDefault) c.SetValue("port", "hud_bottom_row", I76.Sim.Views.HudScale.Denominator(HudBottomRow));
+        if (HudPosition != I76.Sim.Views.ChaseHudPosition.Original) c.SetValue("port", "hud_position", I76.Sim.Views.HudScale.PositionKey(HudPosition));
         if (!BriefingWhileLoading) c.SetValue("port", "briefing_while_loading", false);
         if (WheelCycleWeapon) c.SetValue("port", "wheel_cycle_weapon", true);
         if (SkipIntro) c.SetValue("port", "skip_intro", true);

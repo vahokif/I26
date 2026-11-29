@@ -10,13 +10,14 @@ namespace I76.Formats.Assembly;
 /// detail) meets its neighbours exactly.
 ///
 /// <list type="bullet">
-/// <item>The cars' ground (drivable cells under the roads and beside them, about the script's paths, the spawns and the drive-on
-/// structures' ends) is drawn on a smooth surface through the samples (separable monotone cubic,
+/// <item>What cars touch (drivable cells under a road's ribbon and about the spawns; on a surface given only seeds, about every seed)
+/// is drawn on a smooth surface through the samples (separable monotone cubic,
 /// no overshoot), pulled back to within <see cref="Tolerance"/> of the
 /// bilinear surface the cars ride on: the cells it reaches (<see cref="Open"/>: nowhere steeper than
 /// <see cref="WallGradient"/>, connected to a car, road or script path over such cells, or over a bridge or a
 /// ramp from them), and the gentle cells it comes down onto from those (off a drop, down a step).</item>
-/// <item>The rest of the drivable ground is shaped as free ground below, held within <see cref="Gap"/> of the simulation's.</item>
+/// <item>The rest of the drivable ground is shaped as free ground below, held within <see cref="Gap"/> of the simulation's where it is
+/// near-flat (<see cref="FlatGradient"/>).</item>
 /// <item>Cells under a placed object's ground-standing parts (<see cref="GroundFootprints"/>, the pins) are drawn so
 /// too, wherever they lie, so every object stands on the drawn ground as it stands on the simulation's.</item>
 /// <item>Points with no such cell about them (cliff faces, plateaus no car
@@ -54,18 +55,18 @@ public sealed class TerrainSurface : ITerrainSurface
     public readonly record struct RoadSpan(Vector2 A, Vector2 B, float Half);
 
     /// <summary>Samples beside a road's ribbon within which its drivable cells stay on the simulation's ground with it.</summary>
-    public const double RoadMargin = 1.5;
+    public const double RoadMargin = 0;
 
     /// <summary>
-    /// How far drivable ground away from where cars spend their time may stand off the simulation's (metres): it is shaped as free
-    /// ground (cliffs and rims smooth, the floor at their feet with them), held within this of the simulation's ground. Roads, script
-    /// paths and spawns (<see cref="StrictReach"/> about them), placed objects and the drive-on structures' ends stay within
-    /// <see cref="Tolerance"/>, and the bound grows from that over <see cref="GapEase"/> samples. I76_TERRAIN_GAP=m sets it.
+    /// How far near-flat drivable ground (<see cref="FlatGradient"/>) off what cars touch may stand off the simulation's (metres): it is
+    /// shaped as free ground (cliffs and rims smooth, the floor at their feet with them), held within this of the simulation's ground.
+    /// Road ribbons, spawns (<see cref="StrictReach"/> about them) and placed objects stay within <see cref="Tolerance"/>, and the bound
+    /// grows from that over <see cref="GapEase"/> samples. I76_TERRAIN_GAP=m sets it.
     /// </summary>
     public static readonly double Gap = double.TryParse(Environment.GetEnvironmentVariable("I76_TERRAIN_GAP"), System.Globalization.NumberStyles.Float,
         System.Globalization.CultureInfo.InvariantCulture, out double gapEnv) ? Math.Max(Tolerance, gapEnv) : DefaultGap;
     public const double DefaultGap = 0.35;
-    /// <summary>Drivable cells within this many samples of a road, script path or spawn point are held on the simulation's ground.</summary>
+    /// <summary>Drivable cells within this many samples of a spawn point (of any seed, on a surface given only seeds) are held on the simulation's ground.</summary>
     public const double StrictReach = 2.5;
     /// <summary>Samples from a held cell over which the drivable ground's bound grows from <see cref="Tolerance"/> to <see cref="Gap"/>.</summary>
     public const double GapEase = 3;
@@ -140,6 +141,14 @@ public sealed class TerrainSurface : ITerrainSurface
     // seedless surface); per sample: how far (samples) from such a cell, up to GapEase (the bound eases in over it)
     private readonly bool[] _strict;
     private readonly float[] _sd;
+    // per cell, derived from _ht: near-flat (FlatGradient): drivable ground off the cars' ground is bound only there
+    private bool[]? _flat;
+
+    /// <summary>
+    /// Rise per unit run (22°) under which drivable ground is near-flat, where a car may stand: there it stays within <see cref="Gap"/>
+    /// of the simulation's; steeper (cliff rims and faces, wall feet) it is shaped as free ground however reachable.
+    /// </summary>
+    public const double FlatGradient = 0.4;
     private int _openCount;
 
     public int OpenCells => _openCount;
@@ -158,7 +167,7 @@ public sealed class TerrainSurface : ITerrainSurface
 
     /// <summary>The bake cache's key for the surface of these tiles from these seeds (and the ground outside them, the objects pinning it and the drive-on links): everything the arrays are made from.</summary>
     public static string CacheKey(TerrainTiles tiles, IReadOnlyList<Vector2> seeds, OutsideGround? outside = null, IReadOnlyList<GroundBox>? pins = null,
-        IReadOnlyList<(Vector3 A, Vector3 B)>? links = null, IReadOnlyList<RoadSpan>? roads = null)
+        IReadOnlyList<(Vector3 A, Vector3 B)>? links = null, IReadOnlyList<RoadSpan>? roads = null, IReadOnlyList<Vector2>? spawns = null)
     {
         using var k = new BakeCache.Key("terrain-surface");
         k.Add(Version).Add(tiles.TileCount).Add<byte>(tiles.Grid);
@@ -169,6 +178,7 @@ public sealed class TerrainSurface : ITerrainSurface
         k.Add<GroundBox>((pins ?? []).ToArray());
         k.Add<Vector3>((links ?? []).SelectMany(l => new[] { l.A, l.B }).ToArray());
         k.Add<RoadSpan>((roads ?? []).ToArray());
+        if (spawns is not null) k.Add("spawns").Add<Vector2>(spawns.ToArray());
         return k.Finish();
     }
 
@@ -221,11 +231,11 @@ public sealed class TerrainSurface : ITerrainSurface
     /// <param name="links">The ends of the drive-on structures (<see cref="Links"/>): X and Z in sample coordinates, Y the structure's height there in
     /// metres; a car that reaches the ground at one end (within <see cref="LinkDrop"/> under that height or <see cref="LinkRise"/> over it) reaches the other's.</param>
     public TerrainSurface(TerrainTiles tiles, IEnumerable<Vector2>? seeds = null, OutsideGround? outside = null, IReadOnlyList<GroundBox>? pins = null,
-        IReadOnlyList<(Vector3 A, Vector3 B)>? links = null, IReadOnlyList<RoadSpan>? roads = null)
+        IReadOnlyList<(Vector3 A, Vector3 B)>? links = null, IReadOnlyList<RoadSpan>? roads = null, IReadOnlyList<Vector2>? spawns = null)
         : this(tiles, seeds, tiles.Bounds() is var (r0, r1, c0, c1)
             ? outside is null ? (c0 * TerrainTiles.Tile, r0 * TerrainTiles.Tile, (c1 - c0 + 1) * TerrainTiles.Tile, (r1 - r0 + 1) * TerrainTiles.Tile)
                 : (c0 * TerrainTiles.Tile - OutsidePad, r0 * TerrainTiles.Tile - OutsidePad, (c1 - c0 + 1) * TerrainTiles.Tile + 2 * OutsidePad, (r1 - r0 + 1) * TerrainTiles.Tile + 2 * OutsidePad)
-            : default, outside, pins, links, roads)
+            : default, outside, pins, links, roads, spawns)
     {
     }
 
@@ -233,10 +243,10 @@ public sealed class TerrainSurface : ITerrainSurface
     /// The surface over a window of samples (a block of <see cref="BlockedSurface"/>): <paramref name="rect"/> is its corner and size in
     /// sample coordinates; seedless, so every gentle cell is open. <paramref name="pins"/> as for the whole map's.
     /// </summary>
-    public TerrainSurface(TerrainTiles tiles, (int X0, int Z0, int W, int H) rect, IReadOnlyList<GroundBox>? pins = null) : this(tiles, null, rect, null, pins, null, null) { }
+    public TerrainSurface(TerrainTiles tiles, (int X0, int Z0, int W, int H) rect, IReadOnlyList<GroundBox>? pins = null) : this(tiles, null, rect, null, pins, null, null, null) { }
 
     private TerrainSurface(TerrainTiles tiles, IEnumerable<Vector2>? seeds, (int X0, int Z0, int W, int H) rect, OutsideGround? outside, IReadOnlyList<GroundBox>? pins,
-        IReadOnlyList<(Vector3 A, Vector3 B)>? links, IReadOnlyList<RoadSpan>? roads)
+        IReadOnlyList<(Vector3 A, Vector3 B)>? links, IReadOnlyList<RoadSpan>? roads, IReadOnlyList<Vector2>? spawns)
     {
         (_sx0, _sz0, _w, _h) = rect;
         int n = _w * _h;
@@ -474,8 +484,15 @@ public sealed class TerrainSurface : ITerrainSurface
                         if (dx * dx + dz * dz <= StrictReach * StrictReach) _near[z * _w + x] = true;
                     }
             }
-            foreach (var q in seedList) Mark(q);
-            if (links is not null) foreach (var (a, c) in links) { Mark(new(a.X, a.Z)); Mark(new(c.X, c.Z)); }
+            // given the roads and the spawns (the game's surface), only they and the placed objects (pins) are held: the script's paths
+            // and the drive-on structures' ends are left to the free shaping (the structures' decks are pinned); else every seed, as
+            // the cars' ground
+            if (roads is null && spawns is null)
+            {
+                foreach (var q in seedList) Mark(q);
+                if (links is not null) foreach (var (a, c) in links) { Mark(new(a.X, a.Z)); Mark(new(c.X, c.Z)); }
+            }
+            else if (spawns is not null) foreach (var q in spawns) Mark(q);
             // the roads: every cell the ribbon or RoadMargin beside it overlaps
             if (roads is not null)
                 foreach (var rs in roads)
@@ -883,6 +900,13 @@ public sealed class TerrainSurface : ITerrainSurface
     }
 
     /// <summary>Every road of the mission as <see cref="RoadSpan"/>s (its points' edges from the file, metres to sample coordinates).</summary>
+    /// <summary>Where cars start (vehicle placements, spawn points), in sample coordinates.</summary>
+    public static List<Vector2> Spawns(MissionWorld w)
+    {
+        var k = (float)MissionWorld.SampleScale;
+        return w.Placements.Where(p => p.Object.ObjectType == 1).Select(p => new Vector2(p.Object.Position.X, p.Object.Position.Z) * k).ToList();
+    }
+
     public static List<RoadSpan> Roads(MissionWorld w)
     {
         var k = (float)MissionWorld.SampleScale;
@@ -915,6 +939,16 @@ public sealed class TerrainSurface : ITerrainSurface
     {
         int w = _w, hh = _h, n = w * hh;
         for (int i = 0; i < n; i++) _strict[i] = !FreeAll && (_pin[i] || _near[i] && (_open[i] || _rest[i]));
+        // near-flat cells (every edge's rise under FlatGradient): only those of the drivable ground are bound to the simulation's
+        _flat ??= new bool[n];
+        double rise = FlatGradient * Spacing;
+        for (int z = 0; z < hh - 1; z++)
+            for (int x = 0; x < w - 1; x++)
+            {
+                int i = z * w + x;
+                float a = _ht[i], b = _ht[i + 1], c = _ht[i + w], d = _ht[i + w + 1];
+                _flat[i] = Math.Abs(b - a) <= rise && Math.Abs(c - a) <= rise && Math.Abs(d - b) <= rise && Math.Abs(d - c) <= rise;
+            }
         // the distance from a held cell's corners, samples (two chamfer passes), capped at GapEase
         const float Big = 1e4f;
         for (int i = 0; i < n; i++) _sd[i] = Big;
@@ -1071,7 +1105,7 @@ public sealed class TerrainSurface : ITerrainSurface
                 bool strict = Strict(cx, cz);
                 if (strict && Firm(cx, cz)) firm = held = true;
                 else if (strict) held = true;
-                else if (Held(cx, cz)) drive = true;
+                else if (Held(cx, cz) && _flat![(cz - _sz0) * _w + cx - _sx0]) drive = true;
             }
         if (held)
         {
@@ -1127,6 +1161,13 @@ public sealed class TerrainSurface : ITerrainSurface
         }
         shadeY = p.Y;
         return p;
+    }
+
+    /// <summary>Whether the cell with corner (sx, sz) is near-flat (<see cref="FlatGradient"/>).</summary>
+    public bool Flat(int sx, int sz)
+    {
+        int x = sx - _sx0, z = sz - _sz0;
+        return x >= 0 && z >= 0 && x < _w - 1 && z < _h - 1 && _flat![z * _w + x];
     }
 
     /// <summary>Whether the cell with corner (sx, sz) is held on the simulation's ground (on the cars' ground or pinned).</summary>

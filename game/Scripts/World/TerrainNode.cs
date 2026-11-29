@@ -220,12 +220,13 @@ public partial class TerrainNode : Node3D
         var seeds = TerrainSurface.Seeds(world).ToList();
         var links = TerrainSurface.Links(world);
         var roads = TerrainSurface.Roads(world);
+        var spawns = TerrainSurface.Spawns(world);
         var cache = MissionBuilder.HeightCache;
         bool session = I76.Formats.Vfs.SessionStore.Active;
         var outside = world.Outside;
-        string? key = cache is null && !session ? null : TerrainSurface.CacheKey(world.Terrain, seeds, outside, pins, links, roads);
+        string? key = cache is null && !session ? null : TerrainSurface.CacheKey(world.Terrain, seeds, outside, pins, links, roads, spawns);
         if (cache is not null && key is not null && cache.Read("surface", key) is { } blobs && TerrainSurface.FromBlobs(blobs) is { } hit) { hit.Key = key; return hit; }
-        var surf = new TerrainSurface(world.Terrain, seeds, outside, pins, links, roads) { Key = key };
+        var surf = new TerrainSurface(world.Terrain, seeds, outside, pins, links, roads, spawns) { Key = key };
         if (cache is not null && key is not null) MissionBuilder.Background(() => cache.Write("surface", key, surf.ToBlobs()));
         return surf;
     }

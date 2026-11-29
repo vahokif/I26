@@ -164,6 +164,7 @@ namespace I76.Sim.Damage
             a.For<EngineStopped>().Saved(nameof(EngineStopped.Vehicle));
             a.For<IgnitionStarted>().Saved(nameof(IgnitionStarted.Vehicle), nameof(IgnitionStarted.Sound));
             a.For<SignKnocked>().Saved(nameof(SignKnocked.Object), nameof(SignKnocked.Velocity));
+            a.For<VehicleRenewed>().Saved(nameof(VehicleRenewed.Vehicle), nameof(VehicleRenewed.Respawn));
         }
 
         internal void Save(SaveWriter w, bool events = true)
@@ -184,6 +185,9 @@ namespace I76.Sim.Damage
                     case EngineStopped st: w.U8(9); w.Car(st.Vehicle); break;
                     case IgnitionStarted ig: w.U8(10); w.Car(ig.Vehicle); w.Str(ig.Sound); break;
                     case SignKnocked sk: w.U8(11); w.Obj(sk.Object); w.V3(sk.Velocity); break;
+                    // only a network client's mirror queues one, for a frame; a host's or a single game's state never holds one,
+                    // so no format a host hands over or a checkpoint keeps changes
+                    case VehicleRenewed rn: w.U8(12); w.Car(rn.Vehicle); w.Bool(rn.Respawn); break;
                     default: throw new InvalidOperationException($"snapshot: no tag for a {e.GetType().Name}");
                 }
         }
@@ -206,6 +210,7 @@ namespace I76.Sim.Damage
                     9 => new EngineStopped(r.Car()!),
                     10 => new IgnitionStarted(r.Car()!, r.Str()),
                     11 => new SignKnocked((Collision.StaticObject)r.Obj()!, r.V3()),
+                    12 => new VehicleRenewed(r.Car()!, r.Bool()),
                     var t => throw new SnapshotFormatException($"bad damage event tag {t}"),
                 });
         }

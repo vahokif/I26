@@ -4,9 +4,9 @@
 // the whole extended terrain and the horizon's ring without a shadow cascade.
 //
 // With Volumetric clouds a point of the world follows the sun up to the layer the sky draws (fixed in the world,
-// over the map's average ground) and reads the same cover, at the same place and with the same wind, through
-// cloud_layer.gdshaderinc, which the sky uses too; what the sun loses there is what the layer's own density lets
-// through along that way. With Flat clouds (and on the Compatibility renderer, which has only those) the point
+// over the map's average ground) and takes the block of the cloud there, worked out from the same cover, at the same
+// place and with the same wind, through cloud_layer.gdshaderinc, which the sky uses too: from the layer's own density
+// along that way. The block is worked out once a texel into the cloud-shadow map (CloudShadowMap.cs) and looked up. With Flat clouds (and on the Compatibility renderer, which has only those) the point
 // is slid up the sun onto the flat sky's dome, which follows the eye, and reads that sheet instead.
 //
 // The cloud takes the sun's direct light out of the surface; the sky's fill stays: a host scales ALBEDO, which
@@ -41,6 +41,8 @@ global uniform vec4 i76_cloud_reach = vec4(13000.0, 60000.0, 6371000.0, 0.0);   
 global uniform vec3 i76_cloud_eye = vec3(0.0);   // the eye in game coordinates, as the sky's game_eye has it
 global uniform sampler2D i76_cloud_cover_map : filter_linear_mipmap, repeat_enable;   // the sky's cover_map
 global uniform sampler3D i76_cloud_push : filter_linear, repeat_enable;   // the sky's shape_noise_far
+global uniform vec4 i76_cloud_map_box = vec4(0.0);   // the cloud-shadow map's centre (the cloud's frame), its width in metres, 1 when it is up
+global uniform sampler2D i76_cloud_map : filter_linear, repeat_disable;   // i76_cloud_block a texel (CloudShadowMap.cs)
 
 // how much cloud hangs over a dome coordinate: the sky's density() without its detail noise, which at
 // the ground's scale would be a second, faster pattern the eye reads as dapples crawling over the road
@@ -59,24 +61,63 @@ float i76_cloud_cover(vec2 uv) {
 	return smoothstep(i76_cloud_span.x, i76_cloud_span.y, den);
 }
 
+// the game frame mirrors Godot's Z
+vec3 i76_cloud_sun_game() { return vec3(i76_cloud_sun.x, i76_cloud_sun.y, -i76_cloud_sun.z); }
+
+// How much of the shade the volumetric layer casts down the sun's way through the point w (game x, z with the wind's
+// drift taken off: the cloud's own frame) of the layer's middle, 0 in the open to 1 under the thickest cloud. It is
+// the same for every point under that way whatever its height and whenever it is asked, since the cover moves
+// with the wind as a whole: so it is worked out once a texel into the cloud-shadow map (cloud_shadow_map.gdshader,
+// CloudShadowMap.cs) and the world's shaders look it up there.
+float i76_cloud_block(vec2 w) {
+	vec3 sg = i76_cloud_sun_game();
+	float up = clamp(sg.y, 0.02, 1.0);
+	float depth = i76_cloud_layer.y;
+	vec2 wd = i76_cloud_drift.zw;
+	// the coarse push, once at the middle: it changes over kilometres, the way crosses the layer in a few hundred metres
+	vec3 q = i76_layer_q(w, 0.5, wd, i76_cloud_noise.z, depth);
+	vec2 push = i76_layer_push(q.xz, i76_cloud_push, i76_cloud_noise.y, i76_cloud_noise.x);
+	// soft: the cover a mip as coarse as the softness. The cloud's lumps and fibres, which the sky adds over the cover, are
+	// smaller than that and are left out (at ground scale they would crawl under a car as dapples)
+	float lod = log2(max(i76_cloud_soft / (i76_cloud_layer.z / float(textureSize(i76_cloud_cover_map, 0).x)), 1.0));
+	// three looks along the sun's way through the layer, low, middle and high (sheared downwind as the sky's are): each
+	// cloud's density is what lets through, straight up, 1 - 0.92 of the flat sky's cover there (the sky's
+	// shape_density), so the way's optical depth is the mean of -log of that
+	float od = 0.0;
+	for (int j = 0; j < 3; j++) {
+		float hf = (float(j) + 0.5) / 3.0;
+		vec2 wj = w + sg.xz * ((hf - 0.5) * depth / up);
+		float c = smoothstep(0.03, 0.75, textureLod(i76_cloud_cover_map, i76_layer_cover_uv(wj, hf, wd, i76_cloud_layer.w, push, i76_cloud_layer.z), lod).r);
+		od -= log(1.0 - 0.92 * c);
+	}
+	// slanting, the way is thicker as the sky thickens a slanting view (slant_thin): not 1/sin, a cloud is no wall.
+	// What the ground loses goes with that optical depth, not with the light the cloud turns aside: a veil sends
+	// nearly all of its light on down, forward, and only a thick cloud sends much back up, so a wisp barely
+	// registers and the thickest cloud straight up, 1 - 0.92 let through, is the whole of the strength
+	float tau = od / 3.0 * pow(up, i76_cloud_noise.w - 1.0);
+	return min(tau / 2.5257, 1.0);
+}
+
 // how much of the sun the volumetric layer lets through to a point of the world (Godot frame): the point's way up
-// the sun meets the layer the sky draws, and the cloud there takes as much as the sky's own density makes it thick.
-// strength is how much of that the shade shows (1 the whole of it); 1 where the way misses the layer
+// the sun meets the layer's middle, and the cloud's block there, from the map, is taken at the strength and faded
+// with the distance as the sky fades its far clouds. 1 where the way misses the layer
 float i76_cloud_layer_shade(vec3 world, float strength) {
-	vec3 sg = vec3(i76_cloud_sun.x, i76_cloud_sun.y, -i76_cloud_sun.z);   // the game frame mirrors Godot's Z
+	vec3 sg = i76_cloud_sun_game();
 	vec3 p = (i76_cloud_anchor + world) * vec3(1.0, 1.0, -1.0) - i76_cloud_eye;   // from the eye, as the sky's march has it
-	float depth = i76_cloud_layer.y, planet = i76_cloud_reach.z;
-	// the way's height over the layer's curved floor, h0 + gy t + k t^2: the sky's floor_height along p + sg t
-	float h0 = i76_cloud_eye.y + p.y - i76_cloud_layer.x + dot(p.xz, p.xz) / (2.0 * planet);
+	float planet = i76_cloud_reach.z;
+	// the way's height over the layer's curved middle, h0 + gy t + k t^2: the sky's floor_height along p + sg t
+	float h0 = i76_cloud_eye.y + p.y - i76_cloud_layer.x - 0.5 * i76_cloud_layer.y + dot(p.xz, p.xz) / (2.0 * planet);
 	float gy = sg.y + dot(p.xz, sg.xz) / planet;
 	float k = dot(sg.xz, sg.xz) / (2.0 * planet);
-	float tm = i76_first_at(h0, gy, k, 0.5 * depth);
-	if (tm < 0.0) {
-		return 1.0;   // above the layer's middle, or a way that never reaches it
+	if (h0 >= 0.0 || gy <= 0.0) {
+		return 1.0;   // above the layer's middle, or a way that never climbs to it
 	}
+	// the crossing: the straight way's, and one Newton step for the floor's curve (a few metres even 60 km off)
+	float t = -h0 / gy;
+	t -= k * t * t / (gy + 2.0 * k * t);
 	// far off the sky fades its clouds into the horizon's haze (its aerial()) and draws none past max_distance:
 	// their shade goes with them, by where the cloud is
-	vec3 mid = p + sg * tm;
+	vec3 mid = p + sg * t;
 	float dist = length(mid);
 	if (dist >= i76_cloud_reach.y) {
 		return 1.0;
@@ -86,35 +127,19 @@ float i76_cloud_layer_shade(vec3 world, float strength) {
 	if (strength < 0.002) {
 		return 1.0;
 	}
-	vec2 wd = i76_cloud_drift.zw;
-	// the coarse push, once at the middle: it changes over kilometres, the way crosses the layer in a few hundred metres
-	vec3 q = i76_layer_q(i76_cloud_eye.xz + mid.xz - i76_cloud_drift.xy, 0.5, wd, i76_cloud_noise.z, depth);
-	vec2 push = i76_layer_push(q.xz, i76_cloud_push, i76_cloud_noise.y, i76_cloud_noise.x);
-	// soft: the cover a mip as coarse as the softness. The cloud's lumps and fibres, which the sky adds over the cover, are
-	// smaller than that and are left out (at ground scale they would crawl under a car as dapples)
-	float lod = log2(max(i76_cloud_soft / (i76_cloud_layer.z / float(textureSize(i76_cloud_cover_map, 0).x)), 1.0));
-	// three looks along the sun's way through the layer, low, middle and high (sheared downwind as the sky's are), a step
-	// either side of the middle's crossing along the way's slope there (the floor's curve is nothing over a few hundred
-	// metres, and solving each crossing again cost a millisecond a frame on an integrated GPU): each
-	// cloud's density is what lets through, straight up, 1 - 0.92 of the flat sky's cover there (the sky's
-	// shape_density), so the way's optical depth is the mean of -log of that
-	float od = 0.0;
-	for (int j = 0; j < 3; j++) {
-		float hf = (float(j) + 0.5) / 3.0;
-		float t = tm + (hf - 0.5) * depth / (gy + 2.0 * k * tm);
-		if (t < 0.0) {
-			continue;
+	vec2 w = i76_cloud_eye.xz + mid.xz - i76_cloud_drift.xy;
+	float block;
+	if (i76_cloud_map_box.w > 0.0) {
+		// past the map's edge the haze has long taken the shade (the map reaches over 30 km)
+		vec2 uv = (w - i76_cloud_map_box.xy) / i76_cloud_map_box.z + 0.5;
+		if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
+			return 1.0;
 		}
-		vec2 w = i76_cloud_eye.xz + p.xz + sg.xz * t - i76_cloud_drift.xy;
-		float c = smoothstep(0.03, 0.75, textureLod(i76_cloud_cover_map, i76_layer_cover_uv(w, hf, wd, i76_cloud_layer.w, push, i76_cloud_layer.z), lod).r);
-		od -= log(1.0 - 0.92 * c);
+		block = textureLod(i76_cloud_map, uv, 0.0).r;
+	} else {
+		block = i76_cloud_block(w);   // no map (I76_CLOUD_MAP=0): the same, read here
 	}
-	// slanting, the way is thicker as the sky thickens a slanting view (slant_thin): not 1/sin, a cloud is no wall.
-	// What the ground loses goes with that optical depth, not with the light the cloud turns aside: a veil sends
-	// nearly all of its light on down, forward, and only a thick cloud sends much back up, so a wisp barely
-	// registers and the thickest cloud straight up, 1 - 0.92 let through, is the whole of the strength
-	float tau = od / 3.0 * pow(clamp(sg.y, 0.02, 1.0), i76_cloud_noise.w - 1.0);
-	return 1.0 - strength * min(tau / 2.5257, 1.0);
+	return 1.0 - strength * block;
 }
 
 // how much of the sun reaches a point of the world (Godot frame): 1 in the open and wherever no cloud the sky

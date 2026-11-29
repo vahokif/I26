@@ -5,8 +5,9 @@ Detail's Clouds: Volumetric, `sky_volumetric.gdshaderinc`), or as the original's
 (Clouds: Flat, and the only kind on the Compatibility renderer). Nothing was under either: the ground, the roads and
 every car in a mission were lit by the day's one light setting whatever hung overhead. Now the clouds cast. Each pixel
 of the world follows the sun up to the clouds the sky is drawing and loses as much of the sun as the cloud there
-stops, so a shade stands under the cloud that hangs over it and the two drift together. It is a few texture fetches,
-no geometry, no extra light and no shadow map, so it reaches the whole extended terrain and the horizon's ring
+stops, so a shade stands under the cloud that hangs over it and the two drift together. It is one texture fetch
+from a map of the shade worked out around the eye (Volumetric) or one from the sky's sheet (Flat), no geometry, no
+extra light and no shadow map, so it reaches the whole extended terrain and the horizon's ring
 without a cascade to pop.
 
 The shade is deliberately soft and light. A cloud layer 1.5 km up is lit around by a bright sky, a thin veil sends
@@ -19,7 +20,8 @@ edges, read as blotches.
 | `game/Shaders/cloud_shadow.gdshaderinc` | the maths: a point's own cloud on either sky, the sky's fill to put back, and the globals carrying both |
 | `game/Shaders/cloud_layer.gdshaderinc` | the volumetric layer's placement (where its cover is read for a point, the wind's push, the curved floor's crossing), shared with the sky that draws it |
 | `game/Scripts/World/CloudShadow.cs` | the policy: the layer's or the sheet's numbers off the mission's sky material, the wind's drift each frame, the strength by day and night, the softness, the sky's fill, the shine a cloud takes off a hull, the map origin, the look; and the projection again in C# for the tests |
-| `game/Scripts/Boot/MainClouds.cs` | hands the layer over when Graphic Detail's Clouds swaps the sky's shader (`ApplyClouds`), and the drift and the eye every frame on the sky's own clock (`UpdateClouds`) |
+| `game/Scripts/World/CloudShadowMap.cs`, `game/Shaders/cloud_shadow_map.gdshader` | the cloud-shadow map: the volumetric layer's shade worked out once a texel around the eye, in two viewports drawn by turns |
+| `game/Scripts/Boot/MainClouds.cs` | hands the layer over when Graphic Detail's Clouds swaps the sky's shader (`ApplyClouds`), and the drift, the eye and the map's place every frame on the sky's own clock (`UpdateClouds`) |
 | `game/Shaders/terrain_modern.gdshaderinc` | the ground and its lots (`terrain_lot.gdshader` shares it) |
 | `game/Shaders/road.gdshader` | the roads, in its modern branch only |
 | `game/Shaders/object.gdshaderinc` | cars and scenery, in the modern branch of its `fragment()`, taking the shine off painted metal with the shade |
@@ -46,20 +48,41 @@ both call it.
 For a point p (game frame, from the eye e) and the sun s (game frame, toward it):
 
 ```
-h(t)  = e.y + p.y - floor + |p.xz + s.xz t|² / 2R + s.y t      // the way's height over the curved floor
-t_m   = first t with h(t) = depth / 2                           // the way up the sun meets the layer's middle
-t_k   = t_m + (hf_k - 1/2) · depth / h'(t_m), hf_k = 1/6, 1/2, 5/6   // three looks through the layer
-w_k   = e.xz + p.xz + s.xz t_k - wind · cloud_time            // the point there, the wind's drift taken off
-uv_k  = (w_k + wind_dir · shear · hf_k + push) / cover_tile     // as the sky's cover_at_uv reads it
-c_k   = smoothstep(0.03, 0.75, cover_map at uv_k)               // the sky's cover there
-τ     = mean_k(-ln(1 - 0.92 c_k)) · s.y^(slant_thin - 1)        // the way's optical depth
-shade = 1 - strength · haze(d) · min(τ / -ln 0.08, 1)
+h(t)  = e.y + p.y - floor - depth/2 + |p.xz + s.xz t|² / 2R + s.y t   // the way's height over the layer's curved middle
+t     = -h(0) / h'(0), then one Newton step for the curve             // where the way up the sun meets the middle
+w     = e.xz + p.xz + s.xz t - wind · cloud_time                      // there, in the cloud's own frame
+shade = 1 - strength · haze(d) · block(w)                             // d: the eye to that crossing
+```
+
+and the block a way through the middle's point w casts:
+
+```
+w_k   = w + s.xz · (hf_k - 1/2) · depth / s.y, hf_k = 1/6, 1/2, 5/6     // three looks through the layer
+uv_k  = (w_k + wind_dir · shear · hf_k + push) / cover_tile             // as the sky's cover_at_uv reads it
+c_k   = smoothstep(0.03, 0.75, cover_map at uv_k)                       // the sky's cover there
+τ     = mean_k(-ln(1 - 0.92 c_k)) · s.y^(slant_thin - 1)                // the way's optical depth
+block = min(τ / -ln 0.08, 1)
 ```
 
 `wind · cloud_time` is `i76_cloud_drift`, set with the eye (`i76_cloud_eye`) every frame in `UpdateClouds` from the
 clock the sky's `cloud_time` is set from, so a shade cannot lag its cloud and moves at its speed. The push is the
 sky's coarse noise taken once, at the layer's middle: it changes over kilometres and the way up the sun crosses the
 layer in a few hundred metres.
+
+**The cloud-shadow map.** The block depends on w and the sun alone: the cover moves with the wind as a whole, so in
+the cloud's own frame it stands still, and every point under one way through the layer, whatever its height, gets the
+same block. So it is worked out once a texel into a map (`cloud_shadow_map.gdshader`, a full-screen rectangle in a
+float SubViewport: `CloudShadowMap.cs`) over a square of the cloud's frame around the eye, 2048 texels over 72 km
+(35 m a texel, against the shade's 250 m edges), and the world's shaders take `block(w)` from it with one bilinear
+fetch (`i76_cloud_map`, its place in `i76_cloud_map_box`). Because the map is in the cloud's frame it never lags the
+wind and needs no redrawing as the clouds move; it is drawn again only when the eye's place in that frame has moved
+6 km from the map's middle (the rest still reaches 30 km, past which the haze has taken all but 0.5% of a shade), or
+when the sun or the layer changed. A redraw goes into the other of two viewports and is shown from the next frame,
+and the map's middle is snapped to whole texels, so the texels fall where the last map's did and the shade does not
+move. Past the map's edge there is no shade. `I76_CLOUD_MAP=0` reads the block directly in every shader instead (the
+A/B: the two captures differ by at most 6/255), and the tests check the map's bilinear read against the direct one
+(within 0.01 of the shade) and that a redrawn map reads the same. Flat clouds have no map; their sheet is one fetch
+already.
 
 How much a cloud takes is the layer's own: the sky gives each cloud the density that lets through, straight up,
 1 − 0.92 of the flat sky's cover (`shape_density`), so the optical depth of the sun's way is the mean of −ln of that
@@ -228,12 +251,17 @@ overhead and both skies keep the mission's own drift, which the shade follows.
 
 ## Cost
 
-Per shaded pixel it is three cover fetches at a coarse mip, two of the coarse noise and one solve of the way's
-crossing; with the row off, nothing. Measured with `tools/frame-profile.sh` on T01 at 1920x1080 (Forward+, volumetric
-clouds, on an integrated GPU, medians of three runs), on against off: 27.8 against 26.3 ms of GPU a frame looking over
-the plain, 42.5 against 40.1 ms looking down over the map, all of it in the opaque pass (about 6%). Solving the
-crossing again for each of the three looks cost about another millisecond and was dropped for the step along the
-slope.
+With Volumetric clouds a shaded pixel takes one bilinear fetch from the cloud-shadow map, a square root-free solve of
+its way's crossing and one `exp` for the haze; with Flat clouds, one fetch from the sheet; with the row off, nothing.
+A redraw of the map (2048² texels, each three cover fetches at a coarse mip and two of the coarse noise) took 0.35 to
+0.45 ms of GPU, and happens once every 6 km of the eye's way through the cloud's frame (half a minute at the wind's
+speed, standing still) or when the sun changes.
+
+Measured with `tools/frame-profile.sh` on T01 at 1920x1080 (Forward+, volumetric clouds, an integrated GPU shared with
+other work, medians of six runs), shadows on against off: 10.32 against 9.99 ms of GPU a frame looking over the plain,
+15.48 against 15.18 ms looking down over the map, about 0.3 ms either way, all in the opaque pass. Reading the cover
+in every shader instead (`I76_CLOUD_MAP=0`, the way it was before the map) cost 1.5 and 2.3 ms in the same views. A
+1024² map is no cheaper to read.
 
 ## Seeing it
 

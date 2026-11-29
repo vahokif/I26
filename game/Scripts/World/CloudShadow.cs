@@ -9,7 +9,8 @@ namespace I76.Game.World;
 /// layer, fixed in the world: the same cover, the same wind on the same clock (<see cref="SetLayer"/>,
 /// <see cref="SetDrift"/>), so every player sees a shade under the same cloud. With Flat clouds it is the flat
 /// sky's dome over the eye, out to the dome's own edge. Nothing is drawn and no light is cast: that is what lets it
-/// cover the whole extended terrain without a shadow cascade, at a few texture fetches. Only the modern look asks
+/// cover the whole extended terrain without a shadow cascade, at one texture fetch (the volumetric layer's shade is worked
+/// out around the eye into <see cref="CloudShadowMap"/>). Only the modern look asks
 /// for it — the 1997 look lights the world from the mission's own ramp and has no sun to lose (docs/deviations.md).
 /// The strength, the softness, the sky's fill and the look are decided here; the shaders only multiply by the result.
 /// </summary>
@@ -105,6 +106,7 @@ public static class CloudShadow
     {
         _strength = day ? DayStrength : NightStrength;
         ObjectLight.Set("i76_cloud_sun", sun);
+        CloudShadowMap.Invalidate();   // the map's texels are the shade down this sun's way
         // the fill is what the sky gives a surface per unit albedo, and the environment's ambient is that
         ObjectLight.Set("i76_cloud_fill", _fill * ambientEnergy);
         Apply();
@@ -160,6 +162,7 @@ public static class CloudShadow
             Param(vol, "planet_radius", 6371000f), 0f));
         _wind = vol.GetShaderParameter("wind").VariantType == Variant.Type.Vector2 ? vol.GetShaderParameter("wind").AsVector2() : new Vector2(-129f, -129f);
         ObjectLight.Set("i76_cloud_volumetric", true);
+        CloudShadowMap.Invalidate();
     }
 
     private static Vector2 _wind;
@@ -175,6 +178,9 @@ public static class CloudShadow
         RenderingServer.GlobalShaderParameterSet("i76_cloud_drift", new Vector4(d.X, d.Y, WindDir(_wind).X, WindDir(_wind).Y));
         RenderingServer.GlobalShaderParameterSet("i76_cloud_eye", new Vector3(gameEye.X, gameEye.Y, gameEye.Z));
     }
+
+    /// <summary>The eye's place in the cloud's own frame (game x, z less the wind's drift), where the cloud-shadow map is laid.</summary>
+    public static Vector2 InCloud(System.Numerics.Vector3 gameEye, double cloudTime) => new Vector2(gameEye.X, gameEye.Z) - Drift(_wind, cloudTime);
 
     /// <summary>How far the wind has carried the layer by <paramref name="cloudTime"/> (game x, z metres): the sky's wind x cloud_time.</summary>
     public static Vector2 Drift(Vector2 wind, double cloudTime) => new((float)(wind.X * cloudTime), (float)(wind.Y * cloudTime));
@@ -225,20 +231,6 @@ public static class CloudShadow
     public readonly record struct Layer(float Floor, float Depth = 450f, float Tile = 5000f, float Shear = 200f,
         float Stretch = 1.5f, float SlantThin = 0.7f, float Haze = 13000f, float MaxDistance = 60000f, float Planet = 6371000f);
 
-    /// <summary>The smallest t ≥ 0 where h0 + gy t + k t² is x, or -1 (cloud_layer.gdshaderinc's i76_first_at).</summary>
-    public static float FirstAt(float h0, float gy, float k, float x)
-    {
-        float c = h0 - x;
-        if (k < 1e-12f) { float t = -c / gy; return MathF.Abs(gy) > 1e-6f && t >= 0f ? t : -1f; }
-        float disc = gy * gy - 4f * k * c;
-        if (disc < 0f) return -1f;
-        float sq = MathF.Sqrt(disc);
-        float q = -0.5f * (gy + (gy >= 0f ? sq : -sq));
-        float r1 = q / k, r2 = MathF.Abs(q) > 1e-12f ? c / q : r1;
-        float lo = MathF.Min(r1, r2), hi = MathF.Max(r1, r2);
-        return lo >= 0f ? lo : hi >= 0f ? hi : -1f;
-    }
-
     /// <summary>
     /// Where the layer reads its cover for a point at game x, z <paramref name="xz"/>, <paramref name="hf"/> of the way up,
     /// with the wind's <paramref name="drift"/> and the coarse noise's <paramref name="push"/>: in repeats of the cover.
@@ -248,42 +240,93 @@ public static class CloudShadow
         (xz - drift + windDir * (l.Shear * hf) + push) / l.Tile;
 
     /// <summary>
-    /// How much of the sun reaches a point (game frame; the eye too) under the volumetric layer: the shaders'
-    /// i76_cloud_shade with i76_cloud_layer_shade, as a number a test can hold. <paramref name="cover"/> is the
-    /// cover map read at a uv and a mip level (the flat sky's density there, 0..1); the coarse noise's push is taken
-    /// as <paramref name="push"/> (zero by default). 1 where the way up the sun misses the layer, the sun is low, or
-    /// the cloud is past the sky's reach; 1 - strength under the thickest cloud (the shade goes with the optical depth up the sun, so a veil barely registers).
+    /// How much of the shade the layer casts down the sun's way through <paramref name="w"/>, a point of the layer's middle
+    /// in the cloud's own frame (game x, z less the wind's drift): 0 in the open to 1 under the thickest cloud. The shader's
+    /// i76_cloud_block, which the cloud-shadow map holds a texel of. <paramref name="cover"/> is the cover map read at a
+    /// uv and a mip level (the flat sky's density there, 0..1); the coarse noise's push is taken as <paramref name="push"/>.
     /// </summary>
-    public static float LayerShade(Vector3 point, Vector3 eye, Vector3 sun, Layer l, Vector2 drift, Vector2 windDir,
-        Func<Vector2, float, float> cover, float strength, float soft, int coverSize = 1024, Vector2 push = default)
+    public static float Block(Vector2 w, Vector3 sun, Layer l, Vector2 windDir, Func<Vector2, float, float> cover, float soft,
+        int coverSize = 1024, Vector2 push = default)
     {
-        if (strength <= 0f) return 1f;
-        strength *= SmoothStep(0.08f, 0.3f, sun.Y);
-        if (strength <= 0f) return 1f;
-        var p = point - eye;
-        float h0 = eye.Y + p.Y - l.Floor + (p.X * p.X + p.Z * p.Z) / (2f * l.Planet);
-        float gy = sun.Y + (p.X * sun.X + p.Z * sun.Z) / l.Planet;
-        float k = (sun.X * sun.X + sun.Z * sun.Z) / (2f * l.Planet);
-        float tm = FirstAt(h0, gy, k, 0.5f * l.Depth);
-        if (tm < 0f) return 1f;
-        float dist = (p + sun * tm).Length();
-        if (dist >= l.MaxDistance) return 1f;
-        float x = dist / l.Haze;
-        strength *= MathF.Exp(-x * x);
-        if (strength < 0.002f) return 1f;
+        float up = Math.Clamp(sun.Y, 0.02f, 1f);
         float lod = CoverLod(soft, l.Tile, coverSize);
         float od = 0f;
         for (int j = 0; j < 3; j++)
         {
             float hf = (j + 0.5f) / 3f;
-            float t = tm + (hf - 0.5f) * l.Depth / (gy + 2f * k * tm);
-            if (t < 0f) continue;
-            var at = point + sun * t;
-            float c = SmoothStep(0.03f, 0.75f, cover(CoverUv(new Vector2(at.X, at.Z), hf, l, drift, windDir, push), lod));
+            var wj = w + new Vector2(sun.X, sun.Z) * ((hf - 0.5f) * l.Depth / up);
+            float c = SmoothStep(0.03f, 0.75f, cover(CoverUv(wj, hf, l, Vector2.Zero, windDir, push), lod));
             od -= MathF.Log(1f - 0.92f * c);
         }
-        float tau = od / 3f * MathF.Pow(Math.Clamp(sun.Y, 0.02f, 1f), l.SlantThin - 1f);
-        return 1f - strength * MathF.Min(tau / ThickestDepth, 1f);
+        float tau = od / 3f * MathF.Pow(up, l.SlantThin - 1f);
+        return MathF.Min(tau / ThickestDepth, 1f);
+    }
+
+    /// <summary>
+    /// Where a point's way up the sun meets the layer's middle (game frame, as the shader solves it: the straight way and one
+    /// Newton step for the floor's curve), and how far that is from the eye; null where the way never climbs to it.
+    /// </summary>
+    public static (Vector3 At, float Distance)? Crossing(Vector3 point, Vector3 eye, Vector3 sun, Layer l)
+    {
+        var p = point - eye;
+        float h0 = eye.Y + p.Y - l.Floor - 0.5f * l.Depth + (p.X * p.X + p.Z * p.Z) / (2f * l.Planet);
+        float gy = sun.Y + (p.X * sun.X + p.Z * sun.Z) / l.Planet;
+        float k = (sun.X * sun.X + sun.Z * sun.Z) / (2f * l.Planet);
+        if (h0 >= 0f || gy <= 0f) return null;
+        float t = -h0 / gy;
+        t -= k * t * t / (gy + 2f * k * t);
+        var mid = p + sun * t;
+        return (eye + mid, mid.Length());
+    }
+
+    /// <summary>
+    /// How much of the sun reaches a point (game frame; the eye too) under the volumetric layer: the shaders'
+    /// i76_cloud_shade with i76_cloud_layer_shade, as a number a test can hold. The block at the crossing is
+    /// <see cref="Block"/> read directly, or, given <paramref name="map"/>, looked up in a cloud-shadow map (null past its
+    /// edge). 1 where the way up the sun misses the layer, the sun is low, or the cloud is past the sky's reach;
+    /// 1 - strength under the thickest cloud (the shade goes with the optical depth up the sun, so a veil barely registers).
+    /// </summary>
+    public static float LayerShade(Vector3 point, Vector3 eye, Vector3 sun, Layer l, Vector2 drift, Vector2 windDir,
+        Func<Vector2, float, float> cover, float strength, float soft, int coverSize = 1024, Vector2 push = default,
+        Func<Vector2, float?>? map = null)
+    {
+        if (strength <= 0f) return 1f;
+        strength *= SmoothStep(0.08f, 0.3f, sun.Y);
+        if (strength <= 0f) return 1f;
+        if (Crossing(point, eye, sun, l) is not var (at, dist)) return 1f;
+        if (dist >= l.MaxDistance) return 1f;
+        float x = dist / l.Haze;
+        strength *= MathF.Exp(-x * x);
+        if (strength < 0.002f) return 1f;
+        var w = new Vector2(at.X, at.Z) - drift;
+        float? block = map is null ? Block(w, sun, l, windDir, cover, soft, coverSize, push) : map(w);
+        return block is { } b ? 1f - strength * b : 1f;
+    }
+
+    /// <summary>
+    /// A cloud-shadow map's bilinear read at <paramref name="w"/> (the cloud's frame), as the GPU filters it: texel (i, j)
+    /// holds <paramref name="texel"/>(i, j), its middle at <see cref="MapTexelAt"/>; null past the map's edge.
+    /// </summary>
+    public static float? MapSample(Func<int, int, float> texel, int size, Vector2 centre, float width, Vector2 w)
+    {
+        var uv = (w - centre) / width + new Vector2(0.5f, 0.5f);
+        if (uv.X < 0f || uv.Y < 0f || uv.X > 1f || uv.Y > 1f) return null;
+        float fx = uv.X * size - 0.5f, fy = uv.Y * size - 0.5f;
+        int x0 = (int)MathF.Floor(fx), y0 = (int)MathF.Floor(fy);
+        float ax = fx - x0, ay = fy - y0;
+        float T(int i, int j) => texel(Math.Clamp(i, 0, size - 1), Math.Clamp(j, 0, size - 1));
+        return (T(x0, y0) * (1 - ax) + T(x0 + 1, y0) * ax) * (1 - ay) + (T(x0, y0 + 1) * (1 - ax) + T(x0 + 1, y0 + 1) * ax) * ay;
+    }
+
+    /// <summary>The middle of a map's texel (i, j) in the cloud's frame: what cloud_shadow_map.gdshader works the block out at.</summary>
+    public static Vector2 MapTexelAt(int i, int j, int size, Vector2 centre, float width) =>
+        centre + (new Vector2((i + 0.5f) / size, (j + 0.5f) / size) - new Vector2(0.5f, 0.5f)) * width;
+
+    /// <summary>A map's middle for the eye's place in the cloud's frame: snapped to whole texels, so a redrawn map's texels fall where the last one's did.</summary>
+    public static Vector2 MapCentre(Vector2 eyeInCloud, int size, float width)
+    {
+        float texel = width / size;
+        return new Vector2(MathF.Round(eyeInCloud.X / texel) * texel, MathF.Round(eyeInCloud.Y / texel) * texel);
     }
 
     /// <summary>The optical depth of the thickest cloud straight up: the sky lets 8% through it (-ln 0.08).</summary>

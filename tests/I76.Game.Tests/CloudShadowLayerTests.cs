@@ -19,7 +19,7 @@ public class CloudShadowLayerTests
     private static readonly Vector3 Sun45 = new Vector3(1f, 1f, 0f).Normalized();
     private static readonly Vector2 Wind = new(-129f, -129f);
     private static Vector2 WindDir => CloudShadow.WindDir(Wind);
-    private const float Strength = 0.35f;
+    private const float Strength = 0.5f;
 
     /// <summary>The cloud's middle, in the world, at the time the test starts.</summary>
     private static readonly Vector3 Cloud = new(3000f, 1700f + 225f, 1000f);
@@ -188,5 +188,84 @@ public class CloudShadowLayerTests
         Assert.InRange(Width(CloudShadow.DefaultSoft), 150f, 400f);
         Assert.InRange(Width(20f), 0f, 120f);
         Assert.InRange(Width(CloudShadow.SoftRange.Max), Width(CloudShadow.DefaultSoft) * 2f, 4000f);
+    }
+
+    /// <summary>
+    /// A smooth cloud about 1.2 km across where the sky reads the cloud's middle, read at a mip level as the cover is: a
+    /// Gaussian of 300 m, widened by the level's box (variance w²/12) and lower by as much, as a blur leaves it.
+    /// </summary>
+    private static System.Func<Vector2, float, float> Puff()
+    {
+        var centre = CloudShadow.CoverUv(new Vector2(Cloud.X, Cloud.Z), 0.5f, L, Vector2.Zero, WindDir, Vector2.Zero);
+        return (uv, lod) =>
+        {
+            float box = MathF.Pow(2f, lod) * L.Tile / 1024f;
+            float s2 = 300f * 300f + box * box / 12f;
+            return 300f * 300f / s2 * MathF.Exp(-((uv - centre) * L.Tile).LengthSquared() / (2f * s2));
+        };
+    }
+
+    private static System.Func<Vector2, float?> Map(System.Func<Vector2, float, float> cover, Vector3 sun, Vector2 eyeInCloud)
+    {
+        int size = CloudShadowMap.Size;
+        var centre = CloudShadow.MapCentre(eyeInCloud, size, CloudShadowMap.Width);
+        var texels = new System.Collections.Generic.Dictionary<(int, int), float>();
+        float Texel(int i, int j)
+        {
+            if (!texels.TryGetValue((i, j), out float v))
+                texels[(i, j)] = v = CloudShadow.Block(CloudShadow.MapTexelAt(i, j, size, centre, CloudShadowMap.Width), sun, L, WindDir, cover, CloudShadow.DefaultSoft);
+            return v;
+        }
+        return w => CloudShadow.MapSample(Texel, size, centre, CloudShadowMap.Width, w);
+    }
+
+    /// <summary>
+    /// The cloud-shadow map gives what the direct read gives: a texel holds the block down the sun's way through its middle,
+    /// and the shaders' bilinear read between texels 35 m apart is within a hundredth of the shade of the direct read
+    /// anywhere under a cloud, with the wind moved on and the eye off the map's middle.
+    /// </summary>
+    [Theory]
+    [InlineData(0.0, 0.9f)]
+    [InlineData(10.0, 0.7071f)]
+    [InlineData(25.0, 0.4f)]
+    public void TheMapReadsAsTheDirectRead(double time, float up)
+    {
+        var sun = new Vector3(MathF.Sqrt(1f - up * up), up, 0f);
+        var cover = Puff();
+        var drift = CloudShadow.Drift(Wind, time);
+        var map = Map(cover, sun, new Vector2(Eye.X, Eye.Z) - drift + new Vector2(1234f, -567f));
+        var under = Below(Cloud + new Vector3(drift.X, 0f, drift.Y), sun);
+        var rng = new System.Random(3);
+        float worst = 0f, deepest = 1f;
+        for (int n = 0; n < 400; n++)
+        {
+            var at = under + new Vector3((float)rng.NextDouble() * 3000f - 1500f, (float)rng.NextDouble() * 300f, (float)rng.NextDouble() * 3000f - 1500f);
+            float direct = CloudShadow.LayerShade(at, Eye, sun, L, drift, WindDir, cover, Strength, CloudShadow.DefaultSoft);
+            float mapped = CloudShadow.LayerShade(at, Eye, sun, L, drift, WindDir, cover, Strength, CloudShadow.DefaultSoft, map: map);
+            worst = MathF.Max(worst, MathF.Abs(direct - mapped));
+            deepest = MathF.Min(deepest, direct);
+        }
+        Assert.True(deepest < 1f - 0.5f * Strength, "the cloud cast no shade to compare");
+        Assert.InRange(worst, 0f, 0.01f);
+    }
+
+    /// <summary>
+    /// A map drawn again around a moved eye has its middle snapped to whole texels, so its texels fall where the last one's
+    /// did and the shade read from it does not move; past its edge there is nothing to read (the haze has taken it).
+    /// </summary>
+    [Fact]
+    public void ARedrawnMapDoesNotMoveTheShade()
+    {
+        var cover = Puff();
+        var a = Map(cover, Sun45, new Vector2(Eye.X, Eye.Z));
+        var b = Map(cover, Sun45, new Vector2(Eye.X + 3333.3f, Eye.Z - 1777.7f));
+        var rng = new System.Random(5);
+        for (int n = 0; n < 200; n++)
+        {
+            var w = new Vector2(Cloud.X, Cloud.Z) + new Vector2((float)rng.NextDouble() * 2000f - 1000f, (float)rng.NextDouble() * 2000f - 1000f);
+            Assert.InRange(MathF.Abs(a(w)!.Value - b(w)!.Value), 0f, 1e-4f);   // (float rounding of where in a texel)
+        }
+        Assert.Null(a(new Vector2(Eye.X + CloudShadowMap.Width * 0.51f, Eye.Z)));
+        Assert.True(CloudShadowMap.Width / 2f - CloudShadowMap.Slack >= 30000f);   // what is left of the map past its slack still reaches 30 km
     }
 }

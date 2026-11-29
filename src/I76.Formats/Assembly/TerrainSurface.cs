@@ -1079,10 +1079,8 @@ public sealed class TerrainSurface : ITerrainSurface
         // the softened surface, its cliffs' outlines made smooth in plan (Soft)
         double face = FaceWeight(fx, fz);
         double sb = Soft(fx, fz, face);
-        // a cliff may move as far as its height allows: the cap is the cliff's own height range there, not MaxFree
-        double reach = near == double.MaxValue ? double.MaxValue : Tolerance + Give * Math.Max(0, near - Clear);
-        double ay = face > 0 ? Math.Min(reach, MaxFree + face * FaceSpan(fx, fz)) : allow;
-        double y = Lean(b + ay * Math.Tanh((sb - b) / ay), fx, fz, px, pz, b - ay);
+        // no further than the freedom, MaxFree at most: a wall or a tower thinner than the blur keeps its height (TallTerrainTests)
+        double y = Lean(b + allow * Math.Tanh((sb - b) / allow), fx, fz, px, pz, b - allow);
         // the softened surface's normal (game frame), and how steep it is
         const double e = 0.25;
         double gx, gz;

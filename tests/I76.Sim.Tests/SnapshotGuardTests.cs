@@ -281,7 +281,7 @@ public class SnapshotGuardTests(ITestOutputHelper output)
             }
             setup.Damage.Events.AddRange([new Damage.VehicleKilled(car, true), new Damage.VehicleWrecked(car), new Damage.TyreBlown(car, 2), new Damage.PartFlung(car, 3, Vector3.One),
                 new Damage.Debris(Vector3.One, Vector3.UnitY), new Damage.StructureDestroyed(so, [-1, 2]), new Damage.ZoneDamaged(car, 1, 2), new Damage.EngineStarted(car),
-                new Damage.EngineStopped(car), new Damage.IgnitionStarted(car, "ign.wav"), new Damage.SignKnocked(so, Vector3.UnitY)]);
+                new Damage.EngineStopped(car), new Damage.IgnitionStarted(car, "ign.wav"), new Damage.SignKnocked(so, Vector3.UnitY), new Damage.VehicleRenewed(car, true)]);
             stillFailing.UnionWith(Mutate(s, output, verified));
             stillFailing.ExceptWith(verified);
         }

@@ -99,6 +99,10 @@ draws to; the horizon's ring is shaded by the same rule. Where the way never rea
 it) there is no shade. As the sun drops toward the horizon the strength fades with `smoothstep(0.08, 0.3, sun.y)`, as
 it always has: a low sun's shade lands many kilometres from its cloud, past where the sky shows it.
 
+**Clock.** Every sky's clouds (the flat layer, the volumetric layer, the 1997 dome, the distance fog's sky colour) and
+the flat shade run on `i76_cloud_time`, the mission's seconds (`MainClouds.UpdateClouds`), not the engine's `TIME`:
+a paused mission's clouds and their shade stand still together.
+
 **Softness.** The cover is read at a mip level whose texel is `i76_cloud_soft` metres (20 by default, the finest
 allowed; `I76_CLOUD_SOFT`), the map holds it 35 m a texel, and the three looks are sheared about 130 m apart
 downwind, so a cloud's edge still comes down on the ground over a band rather than a line. 250 washed the shade out

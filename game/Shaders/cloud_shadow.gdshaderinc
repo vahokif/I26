@@ -25,6 +25,7 @@ global uniform vec3 i76_cloud_sun = vec3(0.0, 1.0, 0.0);   // Godot frame, towar
 global uniform vec3 i76_cloud_fill = vec3(0.0);   // what the sky gives a surface per unit albedo with the sun out
 global uniform vec3 i76_cloud_anchor = vec3(0.0);   // Coords.ToGodot of the origin Rebase moved: the pattern's, not the dome's
 global uniform vec2 i76_cloud_dome = vec2(6000.0, 5400.0);   // the sky's radius and drop, so the pattern is its pattern
+global uniform float i76_cloud_time = 0.0;   // the sky's clock: the mission's seconds, stopped with it (MainClouds.UpdateClouds)
 global uniform float i76_cloud_scroll = 0.02997;   // and its scroll per second, so the two drift together
 global uniform vec3 i76_cloud_sky_ref = vec3(0.05, 0.12, 0.45);   // the open sky's colour and the clouds' (linear), the sky's own
 global uniform vec3 i76_cloud_ref = vec3(0.8);                     // sky_ref and cloud_ref (SkyColours.Measure)
@@ -178,10 +179,10 @@ float i76_cloud_shade(vec3 world) {
 	if (strength <= 0.0) {
 		return 1.0;
 	}
-	// the sky samples its sheet in the game frame, which mirrors Godot's Z, and TIME is the sky's own. The
+	// the sky samples its sheet in the game frame, which mirrors Godot's Z, on the sky's clock (i76_cloud_time). The
 	// anchor goes on at this end only, so the cloud pattern is the map's while the dome remains the eye's.
 	vec2 q = (hit + i76_cloud_anchor).xz * vec2(1.0, -1.0);
-	vec2 uv = (q / i76_cloud_dome.x + 0.5) * 4.0 + vec2(TIME * i76_cloud_scroll);
+	vec2 uv = (q / i76_cloud_dome.x + 0.5) * 4.0 + vec2(i76_cloud_time * i76_cloud_scroll);
 	return 1.0 - strength * i76_cloud_cover(uv);
 }
 

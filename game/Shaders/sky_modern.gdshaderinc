@@ -43,6 +43,8 @@ uniform float moon_radius = 0.05;     // radians (the real moon is 0.0045; drawn
 // (the compass), Godot's -Z. The moon's north points at it, so a moon rising in the east leans its north to the left, as it does there
 uniform vec3 moon_north = vec3(0.0, 0.5299, -0.8480);
 uniform float scroll_per_second = 0.02997;
+// the clouds' clock: the mission's seconds, still while it is paused (MainClouds.UpdateClouds), not the engine's TIME
+global uniform float i76_cloud_time = 0.0;
 uniform float radius = 6000.0;
 uniform float drop = 5400.0;
 uniform float horizon_height = 1170.6;

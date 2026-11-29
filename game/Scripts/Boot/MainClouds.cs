@@ -131,8 +131,10 @@ public partial class Main
     /// <summary>The wind's clock: the mission's own time (its sim ticks, every player's the same), or the frames' before a session runs.</summary>
     private void UpdateClouds(double delta)
     {
-        if (_modernSkyMat is not { } m || m.Shader.ResourcePath == FlatSkyPath) return;
         _cloudClock = I76.Game.Sim.SimClock.Ticks is not null ? (I76.Game.Sim.SimClock.Now + (_sim?.Alpha ?? 0f)) * (double)I76.Game.Sim.SimClock.Tick : _cloudClock + delta;
+        // every sky's clock, the flat one's and the 1997 dome's too, and the flat shade's: a paused mission's clouds stand still
+        RenderingServer.GlobalShaderParameterSet("i76_cloud_time", (float)_cloudClock);
+        if (_modernSkyMat is not { } m || m.Shader.ResourcePath == FlatSkyPath) return;
         m.SetShaderParameter("cloud_time", (float)_cloudClock);
         var eye = CloudEye();
         I76.Game.World.CloudShadow.SetDrift(_cloudClock, eye);   // the shade drifts with its clouds, on the same clock

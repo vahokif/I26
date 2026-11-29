@@ -18,7 +18,7 @@ shader_type sky;
 #include "sky_modern.gdshaderinc"
 
 void sky() {
-	vec3 c = modern_sky(EYEDIR, TIME, AT_CUBEMAP_PASS);
+	vec3 c = modern_sky(EYEDIR, i76_cloud_time, AT_CUBEMAP_PASS);
 #ifdef I76_RAW_SKY
 	// the radiance cube map is the scene's ambient light, linear; the sky itself is on screen
 	if (!AT_CUBEMAP_PASS) c = i76_linear_to_srgb(c);

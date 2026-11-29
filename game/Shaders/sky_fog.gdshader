@@ -29,6 +29,6 @@ void fragment() {
 	float t = clamp((length(view.xyz) - fog_begin) / (fog_end - fog_begin), 0.0, 1.0);
 	if (t <= 0.0) discard;
 	vec3 dir = normalize((INV_VIEW_MATRIX * vec4(view.xyz, 0.0)).xyz);
-	ALBEDO = modern_sky(dir, TIME, false);
+	ALBEDO = modern_sky(dir, i76_cloud_time, false);
 	ALPHA = pow(t, fog_curve);
 }

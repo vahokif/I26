@@ -309,8 +309,8 @@ void sky() {
 		ALPHA = v.a;
 	} else if (AT_CUBEMAP_PASS) {
 		// the radiance (ambient light and reflections) keeps the flat clouds
-		COLOR = modern_sky(EYEDIR, TIME, true);
+		COLOR = modern_sky(EYEDIR, i76_cloud_time, true);
 	} else {
-		COLOR = modern_sky_with(EYEDIR, TIME, false, true, clouds_light(EYEDIR, POSITION, I76_VOL_COLOR));
+		COLOR = modern_sky_with(EYEDIR, i76_cloud_time, false, true, clouds_light(EYEDIR, POSITION, I76_VOL_COLOR));
 	}
 }

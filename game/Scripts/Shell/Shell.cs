@@ -1243,7 +1243,7 @@ public sealed class ShellSettings
     /// <summary>
     /// The port's own: Play Options' Chase HUD Top Part — how big the top row of the external instruments (radar, weapons, damage panel)
     /// is drawn over a chase view, as a choice of 1/4, 1/2 or 1/1 (shell.cfg [port] hud_top_row = the denominator; written only when not
-    /// the default). The original draws it full size; this defaults to a half. No version step: a file without the key gets the default.
+    /// the default). The original draws it full size, and so does the default. No version step: a file without the key gets the default.
     /// </summary>
     public int HudTopRow { get; set; } = I76.Sim.Views.HudScale.TopDefault;
     /// <summary>The port's own: the same for the bottom row (compass, speedometer, tacho, gear, specials; [port] hud_bottom_row; a whole).</summary>
@@ -1426,7 +1426,7 @@ public sealed class ShellSettings
         s.MouseInvertY = (bool)c.GetValue("port", "mouse_invert_y", false);
         s.MouseCockpit = (bool)c.GetValue("port", "mouse_cockpit", false);
         s.ChaseCrosshair = (bool)c.GetValue("port", "chase_crosshair", false);
-        // no version step: absent, the port's own sizes (the top row at a half of the original's, the bottom row as the original drew it)
+        // no version step: absent, the original's sizes
         s.HudTopRow = I76.Sim.Views.HudScale.Parse((int)c.GetValue("port", "hud_top_row", 0), I76.Sim.Views.HudScale.TopDefault);
         s.HudBottomRow = I76.Sim.Views.HudScale.Parse((int)c.GetValue("port", "hud_bottom_row", 0), I76.Sim.Views.HudScale.BottomDefault);
         s.BriefingWhileLoading = (bool)c.GetValue("port", "briefing_while_loading", true);

@@ -5,16 +5,16 @@ namespace I76.Game.Tests;
 
 /// <summary>
 /// Play Options' Chase HUD Top Part and Chase HUD Bottom Part (docs/playing.md, docs/deviations.md): how big each half of the
-/// 2D instruments over a chase view is drawn. The original draws both at full size; the top row defaults to half, the bottom
-/// row stays as the original. The cockpit's own dash is never scaled, and the 1997 look draws both rows as the original did.
+/// 2D instruments over a chase view is drawn. The original draws both at full size, and so do the defaults. The cockpit's own
+/// dash is never scaled, and the 1997 look draws both rows as the original did.
 /// </summary>
 public class HudPartSizeTests
 {
-    [Fact] public void TheTopRowStartsAtHalf() => Assert.Equal(1, new ShellSettings().HudTopRow);
+    [Fact] public void TheTopRowStartsAtTheOriginalsOwnSize() => Assert.Equal(2, new ShellSettings().HudTopRow);
     [Fact] public void TheBottomRowStartsAtTheOriginalsOwnSize() => Assert.Equal(2, new ShellSettings().HudBottomRow);
     [Fact] public void HalfAndWholeAreWhatTheySay()
     {
-        Assert.Equal(0.5f, I76.Sim.Views.HudScale.Of(new ShellSettings().HudTopRow));
+        Assert.Equal(1f, I76.Sim.Views.HudScale.Of(new ShellSettings().HudTopRow));
         Assert.Equal(1f, I76.Sim.Views.HudScale.Of(new ShellSettings().HudBottomRow));
     }
 
@@ -24,13 +24,12 @@ public class HudPartSizeTests
     [Fact] public void TheTopRowIsAPlayOptionsRow() => Assert.Contains(PlayOptionsScreen.HudTopPartRow, PlayOptionsScreen.PortRows);
     [Fact] public void TheBottomRowIsAPlayOptionsRow() => Assert.Contains(PlayOptionsScreen.HudBottomPartRow, PlayOptionsScreen.PortRows);
 
-    /// <summary>A new player's two rows: the modern look draws the top row at a half over the original's bottom row, and the 1997 look
-    /// draws the frame as the original laid it out (HudScale.ForLook), which is the same picture its look is made of.</summary>
+    /// <summary>A new player sees the original's frame in both looks (HudScale.ForLook).</summary>
     [Fact]
-    public void ANewPlayerSeesTheOriginalsFrameInThe1997Look()
+    public void ANewPlayerSeesTheOriginalsFrameInBothLooks()
     {
         var s = new ShellSettings();
-        Assert.Equal((0.5f, 1f), I76.Sim.Views.HudScale.ForLook(false, s.HudTopRow, s.HudBottomRow));
+        Assert.Equal((1f, 1f), I76.Sim.Views.HudScale.ForLook(false, s.HudTopRow, s.HudBottomRow));
         Assert.Equal((1f, 1f), I76.Sim.Views.HudScale.ForLook(true, s.HudTopRow, s.HudBottomRow));
     }
 

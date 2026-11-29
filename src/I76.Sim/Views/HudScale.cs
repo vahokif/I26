@@ -15,8 +15,8 @@ public static class HudScale
     public static readonly float[] Fractions = [0.25f, 0.5f, 1f];
     public static readonly string[] Names = ["1/4", "1/2", "1/1"];
 
-    /// <summary>Play Options' defaults: the top row at a half of the original, the bottom row as the original drew it.</summary>
-    public const int TopDefault = 1, BottomDefault = 2;
+    /// <summary>Play Options' defaults: both rows as the original drew them.</summary>
+    public const int TopDefault = 2, BottomDefault = 2;
 
     /// <summary>The instrument frame the panels are laid out in, as the original laid it out.</summary>
     public const float FrameWidth = 640, FrameHeight = 480;

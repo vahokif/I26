@@ -22,7 +22,7 @@ public class HudScaleTests
     [Fact] public void ThreeSizesAreOffered() => Assert.Equal([0.25f, 0.5f, 1f], HudScale.Fractions);
     [Fact] public void TheyAreNamedAsFractions() => Assert.Equal(["1/4", "1/2", "1/1"], HudScale.Names);
 
-    [Fact] public void TheTopRowDefaultsToHalfTheOriginal() => Assert.Equal(0.5f, HudScale.Of(HudScale.TopDefault));
+    [Fact] public void TheTopRowDefaultsToTheOriginalsOwnSize() => Assert.Equal(1f, HudScale.Of(HudScale.TopDefault));
     [Fact] public void TheBottomRowDefaultsToTheOriginalsOwnSize() => Assert.Equal(1f, HudScale.Of(HudScale.BottomDefault));
 
     /// <summary>The 1997 look draws the instrument frame as the original laid it out — both rows at their own size whatever Play Options

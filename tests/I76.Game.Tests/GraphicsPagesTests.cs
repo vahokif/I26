@@ -31,6 +31,7 @@ public class GraphicsPagesTests
         GraphicsRow.HdTextures => s.HdTextures,
         GraphicsRow.Vegetation => s.Vegetation,
         GraphicsRow.Clouds => s.Clouds,
+        GraphicsRow.CloudShadows => s.CloudShadows,
         GraphicsRow.FieldOfView => s.FieldOfView,
         GraphicsRow.CarInteriors => s.CarInteriors,
         GraphicsRow.Garage3D => s.Garage3D,
@@ -50,7 +51,7 @@ public class GraphicsPagesTests
         s.Look1997 = true; s.SoftwareRenderer = true; s.RenderScale = 2; s.VSync = false; s.MaxFps = 1;
         s.Renderer = I76.Game.Boot.RendererChoice.OpenGL; s.LogFile = true; s.HdMenuArt = false; s.HdTextures = false;
         s.Vegetation = 2; s.FieldOfView = 3; s.CarInteriors = false; s.Garage3D = false; s.PaletteGrade = true; s.CrashBlur = I76.Sim.Views.CrashBlurMode.Off;
-        s.Clouds = I76.Formats.Imaging.CloudNoise.Flat; s.MotionBlur = true;
+        s.Clouds = I76.Formats.Imaging.CloudNoise.Flat; s.CloudShadows = false; s.MotionBlur = true;
         return s;
     }
 
@@ -92,7 +93,7 @@ public class GraphicsPagesTests
     {
         Assert.Equal([GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt],
             GraphicsPages.Rows[GraphicsPages.Display]);
-        Assert.Equal([GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.Clouds],
+        Assert.Equal([GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
             GraphicsPages.Rows[GraphicsPages.World]);
         Assert.Equal([GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
             GraphicsPages.Rows[GraphicsPages.CarCockpit]);

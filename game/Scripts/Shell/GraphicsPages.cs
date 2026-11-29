@@ -5,7 +5,7 @@ public enum GraphicsRow
 {
     Resolution, MonitorBrightness, DrawDistance, TerrainDetail, ShadowDetail, ExtInstruments, RearMirror,
     Look1997, AntiAliasing, RenderScale, VSync, MaxFps, Renderer, LogFile, HdMenuArt,
-    HdTextures, Vegetation, Clouds,
+    HdTextures, Vegetation, Clouds, CloudShadows,
     FieldOfView, CarInteriors, Garage3D,
     PaletteGrade, CrashBlur, MotionBlur,
     /// <summary>The preset over the costly rows (QualityPreset): nothing of its own, read back from the rows.</summary>
@@ -38,7 +38,7 @@ public static class GraphicsPages
     [
         [GraphicsRow.Look1997, GraphicsRow.Quality],
         [GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt],
-        [GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.Clouds],
+        [GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
         [GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
         [GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur],
     ];
@@ -142,6 +142,7 @@ public static class GraphicsPages
             case GraphicsRow.HdTextures: t.HdTextures = f.HdTextures; break;
             case GraphicsRow.Vegetation: t.Vegetation = f.Vegetation; break;
             case GraphicsRow.Clouds: t.Clouds = f.Clouds; break;
+            case GraphicsRow.CloudShadows: t.CloudShadows = f.CloudShadows; break;
             case GraphicsRow.FieldOfView: t.FieldOfView = f.FieldOfView; break;
             case GraphicsRow.CarInteriors: t.CarInteriors = f.CarInteriors; break;
             case GraphicsRow.Garage3D: t.Garage3D = f.Garage3D; break;

@@ -783,12 +783,6 @@ public partial class Main
                 GD.Print($"network: our car is now {m.Info.Def}");
             }
         };
-        mirror.Renewed += (m, respawn) =>
-        {
-            if (_carNodes.GetValueOrDefault(m.Vehicle) is not { } n) return;
-            damageView.Restore(n);
-            if (respawn) n.RestartEngine();
-        };
         mirror.News += e => view.Play(e, audio);
         mirror.News += e => { if (e is GameOverEvent g) { _netOverAt ??= Time.GetTicksMsec() / 1000.0; _netNextRound = g.NextRoundSeconds; } };
         if (_car is null) { _status += "\nthe server's car for us is not in this install"; return; }

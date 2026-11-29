@@ -25,6 +25,10 @@ public class NetRulesTests(Xunit.Abstractions.ITestOutputHelper output)
         public required OwnCarPredictor Predictor;
         public readonly List<NetEvent> News = [];
         public Vehicle Car => Mirror.Own!.Vehicle;
+        /// <summary>Not advanced (loading, or a long stall): the wire still fills its buffers, which it takes at once when let go.</summary>
+        public bool Stalled;
+        /// <summary>The views' queue of damage, as the frame the client caught up in had it (the views take it each frame).</summary>
+        public readonly List<I76.Sim.Damage.DamageEvent> Drawn = [];
     }
 
     /// <summary>Each tick: the clients' inputs to the server and their predictions, the server's tick, its snapshots and events two ticks late.</summary>
@@ -67,7 +71,9 @@ public class NetRulesTests(Xunit.Abstractions.ITestOutputHelper output)
             }
             foreach (var c in Clients)
             {
+                if (c.Stalled) continue;
                 c.Mirror.Advance(host.Session.TickSeconds, c.Net);
+                c.Drawn.AddRange(c.Mirror.Setup.Damage.Events);
                 c.Predictor.Reconcile();
                 c.Mirror.Setup.Combat.Events.Clear();
                 c.Mirror.Setup.Damage.Events.Clear();
@@ -92,6 +98,42 @@ public class NetRulesTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     private static bool Dead(Vehicle v) => (v.Flags & VehicleFlags.Dead) != 0;
+
+    /// <summary>
+    /// A client that takes a car's death and its respawn in one go (it was loading, or stalled, through both) queues them for
+    /// its views in that order, so the car is drawn whole again; the respawn's restore applied at once and the death's burn
+    /// after it left a live car driving in its burnt shell.
+    /// </summary>
+    [Fact]
+    public void AClientCatchingUpDrawsADeathThenItsRespawn()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        var host = new MeleeHost(new ServerOptions { Install = install, Arena = "m01" });
+        var a = host.Join("a", "vppirna1.vcf", 0);
+        var b = host.Join("b", "vcgcour1.vcf", 0);
+        var rig = new Rig(host);
+        var cb = rig.Add(b);
+        var ca = rig.Add(a);
+        rig.Run(1);
+        ca.Stalled = true;
+        Kill(host, b.Player.Car, a.Player.Car);
+        bool press = false;
+        CarInput Drive(Client c) => new() { Buttons = CarButtons.ThrottleUp, Commands = c == cb && press ? CarCommands.RaiseDead : 0 };
+        rig.Run(6, Drive);
+        press = true;
+        rig.Tick(Drive);
+        press = false;
+        rig.Run(1, Drive);
+        Assert.False(b.Player.Destroyed, "b came back");
+        ca.Stalled = false;
+        rig.Tick(Drive);
+        var car = ca.Mirror.Car(b.CarSerial)!;
+        var about = ca.Drawn.Where(e => e is I76.Sim.Damage.VehicleKilled k && k.Vehicle == car || e is I76.Sim.Damage.VehicleRenewed r && r.Vehicle == car).ToList();
+        output.WriteLine(string.Join(", ", about.Select(e => e.GetType().Name)));
+        Assert.IsType<I76.Sim.Damage.VehicleKilled>(about.First());
+        Assert.IsType<I76.Sim.Damage.VehicleRenewed>(about.Last());
+        Assert.True(((I76.Sim.Damage.VehicleRenewed)about.Last()).Respawn);
+    }
 
     /// <summary>
     /// RAISE_DEAD over the wire (confirmed in the real game): pressed 3 s after the death it is refused; the

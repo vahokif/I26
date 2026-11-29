@@ -434,6 +434,11 @@ public partial class DamageView : Node3D
                 case VehicleWrecked w when Cars.TryGetValue(w.Vehicle, out var wc):
                     wc.StopHorn();
                     break;
+                case VehicleRenewed rn when Cars.TryGetValue(rn.Vehicle, out var rc):
+                    // a network client's respawn or regen, after any death queued before it
+                    Restore(rc);
+                    if (rn.Respawn) rc.RestartEngine();
+                    break;
                 case IgnitionStarted ig:
                     // The player's ignition sound, not positional; it plays for the table's time, not the file's
                     StopIgnition();

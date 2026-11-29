@@ -660,6 +660,9 @@ public sealed class ClientWorld
             case CarChangedEvent: break;   // applied as it came (Advance)
             case RemoveEvent rm: Remove(rm.Car); break;
             case RenewedEvent rn when Cars.TryGetValue(rn.Car, out var m):
+                // the view's restore goes with the deaths, in order: applied at once, a death released with it in one batch
+                // was drawn after it and left the car alive in its burnt shell
+                damage.Add(new VehicleRenewed(m.Vehicle, rn.Respawn));
                 Renewed?.Invoke(m, rn.Respawn);
                 News?.Invoke(e);
                 break;

@@ -55,16 +55,38 @@ public sealed class SurfaceTerrain(ITerrainSurface surface, TerrainTiles tiles) 
     public float Height(double x, double z)
     {
         double fx = x * K, fz = z * K;
-        return (float)Math.Min(Grid(fx, fz, 0.25), Grid(fx, fz, 0.5));
+        // the 1.25 and 2.5 m quads fold along their 5 m cell's diagonal (TerrainSplit)
+        bool main = TerrainSplit.Main(Plan((int)Math.Floor(fx / TerrainSplit.Block), (int)Math.Floor(fz / TerrainSplit.Block)), 0, fx, fz);
+        return (float)Math.Min(Grid(fx, fz, 0.25, main), Grid(fx, fz, 0.5, main));
     }
 
-    private double Grid(double fx, double fz, double step)
+    // the block plans read lately: each entry its block (20 bits a coordinate), its plan (21 bits) and a set top bit, written and read
+    // whole, so the threads placing plants can share it
+    private readonly long[] _plans = new long[1 << 12];
+
+    /// <summary>The map editor: the ground changed; the block plans read so far are dropped.</summary>
+    public void Forget() => Array.Clear(_plans);
+
+    private int Plan(int bx, int bz)
+    {
+        long key = (long)(bx & 0xFFFFF) << 20 | (long)(bz & 0xFFFFF);
+        int slot = (int)((uint)(bx * 73856093 ^ bz * 19349663) & (_plans.Length - 1));
+        long e = Volatile.Read(ref _plans[slot]);
+        if (e < 0 && (e >> 21 & 0xFF_FFFF_FFFFL) == key) return (int)(e & 0x1FFFFF);
+        int plan = TerrainSplit.Plan(surface, bx, bz);
+        Volatile.Write(ref _plans[slot], long.MinValue | key << 21 | (uint)plan);
+        return plan;
+    }
+
+    private double Grid(double fx, double fz, double step, bool main)
     {
         double gx = Math.Floor(fx / step) * step, gz = Math.Floor(fz / step) * step;
         double tx = (fx - gx) / step, tz = (fz - gz) / step;
         double Y(double a, double b) => Point(a, b).Y;
         double y00 = Y(gx, gz), y10 = Y(gx + step, gz), y01 = Y(gx, gz + step), y11 = Y(gx + step, gz + step);
-        // the drawn quad's two triangles, split as the level-of-detail meshes split them (corner 10 to 01, TerrainLodMesh)
+        // the drawn quad's two triangles, split as the level-of-detail meshes split them (TerrainLodMesh)
+        if (main)
+            return tz >= tx ? y00 + (y01 - y00) * tz + (y11 - y01) * tx : y00 + (y10 - y00) * tx + (y11 - y10) * tz;
         return tx + tz <= 1 ? y00 + (y10 - y00) * tx + (y01 - y00) * tz : y11 + (y01 - y11) * (1 - tx) + (y10 - y11) * (1 - tz);
     }
 

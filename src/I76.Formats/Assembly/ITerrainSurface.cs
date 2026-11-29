@@ -12,6 +12,8 @@ public interface ITerrainSurface
     Vector3 Point(double fx, double fz, out double shadeY);
     /// <summary>The bilinear surface on the (needle-filtered) samples, metres.</summary>
     double Bilinear(double fx, double fz);
+    /// <summary>A (needle-filtered) sample's height, metres: <see cref="Bilinear"/> there.</summary>
+    double Sample(int sx, int sz) => Bilinear(sx, sz);
     /// <summary>The smooth surface's normal over a broad span (game frame).</summary>
     Vector3 BroadNormal(double fx, double fz);
     /// <summary>Whether the cell with corner (sx, sz) is drivable ground.</summary>

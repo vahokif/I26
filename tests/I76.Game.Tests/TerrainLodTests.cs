@@ -98,6 +98,67 @@ public class TerrainLodTests(ITestOutputHelper log)
         return want;
     }
 
+    /// <summary>
+    /// Inside a chunk, a level slid all the way (as the vertex shader slides it by the time the chunk changes level) is the next
+    /// coarser level's shape: every finer triangle lies within one coarser triangle, its corners on it, although each quad folds along
+    /// its own diagonal (TerrainSplit) rather than one diagonal everywhere. Read in the grids' own coordinates (relief moves the free
+    /// ground's points sideways too).
+    /// </summary>
+    [InstallTheory]
+    [InlineData("m06")]
+    [InlineData("t01")]
+    public void EachLevelSlidesIntoTheNextCoarserOnesShape(string mission)
+    {
+        var vfs = TestInstall.Vfs;
+        var w = new MissionWorld(vfs, new ModelAssembler(vfs), TestInstall.Install.Resolve("miss16", mission + ".msn")!);
+        var surf = new TerrainSurface(w.Terrain, TerrainSurface.Seeds(w), w.Outside, w.Footprints(), TerrainSurface.Links(w));
+        var origins = TerrainNode.ChunkOrigins(w.Terrain);
+        var rnd = new Random(4);
+        double worst = 0;
+        foreach (var (x0, z0) in Enumerable.Range(0, 6).Select(_ => origins[rnd.Next(origins.Count)]))
+            for (int l = 0; l < TerrainLodMesh.Levels - 1; l++)
+            {
+                var fine = TerrainLodMesh.Build(surf, x0, z0, l);
+                var coarse = TerrainLodMesh.Build(surf, x0, z0, l + 1);
+                int nf = TerrainLodMesh.Quads(l) + 1, nc = TerrainLodMesh.Quads(l + 1) + 1;
+                Vector3 Target(int k) => new(fine.Custom0[k * 4], fine.Custom0[k * 4 + 1], fine.Custom0[k * 4 + 2]);
+                // a vertex's place in the coarser grid's coordinates
+                (double U, double V) G(int k) => (k % nf / 2.0, k / nf / 2.0);
+                (double U, double V) Gc(int k) => (k % nc, k / nc);
+                static (double, double, double) Bary((double U, double V) p, (double U, double V) a, (double U, double V) b, (double U, double V) c)
+                {
+                    double det = (b.V - c.V) * (a.U - c.U) + (c.U - b.U) * (a.V - c.V);
+                    double l0 = ((b.V - c.V) * (p.U - c.U) + (c.U - b.U) * (p.V - c.V)) / det;
+                    double l1 = ((c.V - a.V) * (p.U - c.U) + (a.U - c.U) * (p.V - c.V)) / det;
+                    return (l0, l1, 1 - l0 - l1);
+                }
+                for (int t = 0; t < fine.Indices.Length; t += 3)
+                {
+                    int[] v = [fine.Indices[t], fine.Indices[t + 1], fine.Indices[t + 2]];
+                    var cen = ((G(v[0]).U + G(v[1]).U + G(v[2]).U) / 3, (G(v[0]).V + G(v[1]).V + G(v[2]).V) / 3);
+                    int qi = (int)cen.Item1, qj = (int)cen.Item2, q = (qj * (nc - 1) + qi) * 6;
+                    // the coarser triangle holding the middle of this one
+                    int[]? tri = null;
+                    for (int h = 0; h < 2 && tri is null; h++)
+                    {
+                        int[] c = [coarse.Indices[q + h * 3], coarse.Indices[q + h * 3 + 1], coarse.Indices[q + h * 3 + 2]];
+                        var (b0, b1, b2) = Bary(cen, Gc(c[0]), Gc(c[1]), Gc(c[2]));
+                        if (b0 >= -1e-9 && b1 >= -1e-9 && b2 >= -1e-9) tri = c;
+                    }
+                    Assert.NotNull(tri);
+                    foreach (int k in v)
+                    {
+                        var (b0, b1, b2) = Bary(G(k), Gc(tri![0]), Gc(tri[1]), Gc(tri[2]));
+                        Assert.True(b0 >= -1e-9 && b1 >= -1e-9 && b2 >= -1e-9, $"{mission} chunk {x0},{z0} level {l}: a triangle crosses the coarser level's fold");
+                        var on = coarse.Vertices[tri[0]] * (float)b0 + coarse.Vertices[tri[1]] * (float)b1 + coarse.Vertices[tri[2]] * (float)b2;
+                        worst = Math.Max(worst, (Target(k) - on).Length());
+                    }
+                }
+            }
+        log.WriteLine($"{mission}: worst slid vertex off the coarser shape {worst:0.00000} m");
+        Assert.True(worst < 0.01, $"{worst}");
+    }
+
     [InstallTheory]
     [InlineData("s01")]
     [InlineData("t01")]

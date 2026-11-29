@@ -22,9 +22,11 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
 
     /// <summary>
     /// The modern look's ground against the simulation's on every open cell (where a
-    /// car can be): the drawn triangles at each level of detail, read at 9×9 points a
+    /// car can be) and every cell under a placed object: the drawn triangles at each level of detail, read at 9×9 points a
     /// cell, against the original's bilinear on the raw samples. The 5 m level is what
-    /// the old mesh drew too (its error is the same bilinear-against-two-triangles twist).
+    /// the old mesh drew too (its error is the same bilinear-against-two-triangles twist). Folding each cell along its
+    /// own diagonal (TerrainSplit) leaves these as they were with one diagonal everywhere: a bilinear cell's twist is
+    /// the same distance off either diagonal's triangles.
     /// </summary>
     [InstallTheory]
     [InlineData("t01")]
@@ -35,11 +37,13 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
     {
         var vfs = TestInstall.Vfs;
         var w = new MissionWorld(vfs, new ModelAssembler(vfs), TestInstall.Install.Resolve("miss16", mission + ".msn")!);
-        var surf = new TerrainSurface(w.Terrain, TerrainSurface.Seeds(w));
+        var surf = new TerrainSurface(w.Terrain, TerrainSurface.Seeds(w), pins: w.Footprints());
         var (r0, r1, c0, c1) = w.Terrain.Bounds();
         int gentle = 0, cells = 0;
         var worst = new double[3];
+        var worstFixed = new double[3];
         var all = new List<double>[] { [], [], [] };
+        var allFixed = new List<double>[] { [], [], [] };
         var oldAll = new List<double>();
         var where = new string[3];
         double oldWorst = 0;
@@ -51,7 +55,7 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
                 // the simulation reads 0 past the terrain's edge; no car stands within a cell of it
                 if (w.Terrain.Sample(sx - 1, sz - 1) is null || w.Terrain.Sample(sx + 2, sz - 1) is null || w.Terrain.Sample(sx - 1, sz + 2) is null || w.Terrain.Sample(sx + 2, sz + 2) is null) continue;
                 cells++;
-                if (!surf.Open(sx, sz)) continue;
+                if (!surf.Open(sx, sz) && !surf.Pinned(sx, sz)) continue;
                 gentle++;
                 // every cell would take minutes; a fixed random tenth, and all of them near the spawn
                 if (rng.Next(10) != 0) continue;
@@ -61,17 +65,23 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
                     double d = Deviation(w, surf, sx, sz, s, out var at);
                     all[lvl].Add(d);
                     if (d > worst[lvl]) { worst[lvl] = d; where[lvl] = at; }
+                    double df = Deviation(w, surf, sx, sz, s, out _, fixedSplit: true);
+                    allFixed[lvl].Add(df);
+                    worstFixed[lvl] = Math.Max(worstFixed[lvl], df);
                 }
                 double od = OldDeviation(w, sx, sz);
                 oldAll.Add(od);
                 oldWorst = Math.Max(oldWorst, od);
             }
-        log.WriteLine($"{mission}: {gentle}/{cells} cells open; max |drawn - sim| on open cells: " +
+        log.WriteLine($"{mission}: {gentle}/{cells} cells open or pinned; max |drawn - sim| on them: " +
             $"1.25 m {worst[0]:0.000} ({where[0]}), 2.5 m {worst[1]:0.000} ({where[1]}), 5 m {worst[2]:0.000} ({where[2]}); old mesh {oldWorst:0.000}");
         static double Q(List<double> v, double q) { v.Sort(); return v[(int)(q * (v.Count - 1))]; }
         log.WriteLine($"  per cell, 99% / 99.9% / median: 1.25 m {Q(all[0], 0.99):0.000} / {Q(all[0], 0.999):0.000} / {Q(all[0], 0.5):0.000}; " +
             $"2.5 m {Q(all[1], 0.99):0.000} / {Q(all[1], 0.999):0.000}; 5 m and old mesh {Q(oldAll, 0.99):0.000} / {Q(oldAll, 0.999):0.000} / {Q(oldAll, 0.5):0.000}");
+        log.WriteLine($"  one diagonal everywhere: max 1.25 m {worstFixed[0]:0.000}, 2.5 m {worstFixed[1]:0.000}, 5 m {worstFixed[2]:0.000}; " +
+            $"median {Q(allFixed[0], 0.5):0.0000} / {Q(allFixed[1], 0.5):0.0000} / {Q(allFixed[2], 0.5):0.0000} against {Q(all[0], 0.5):0.0000} / {Q(all[1], 0.5):0.0000} / {Q(all[2], 0.5):0.0000}");
         Assert.True(worst[0] < 0.25, $"{worst[0]}");
+        for (int l = 0; l < 3; l++) Assert.True(worst[l] <= worstFixed[l] + 0.02, $"level {l}: {worst[l]:0.000} m off, {worstFixed[l]:0.000} with one diagonal");
     }
 
     /// <summary>
@@ -115,27 +125,37 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
 
     private static double Sim(MissionWorld w, double fx, double fz) => w.BilinearHeight(fx * 5, fz * 5);
 
-    /// <summary>The drawn height at a point of a grid with s subdivisions a cell, the triangles split (i+1, j)–(i, j+1).</summary>
-    private static double Drawn(TerrainSurface surf, double fx, double fz, int s)
+    /// <summary>
+    /// The drawn height at a point of a grid with s subdivisions a cell, the triangles split as the meshes split them (TerrainSplit:
+    /// the cell's own diagonal), or with <paramref name="fixedSplit"/> all along (i+1, j)–(i, j+1), as they were.
+    /// </summary>
+    private static double Drawn(TerrainSurface surf, double fx, double fz, int s, bool fixedSplit = false)
     {
         double gx = fx * s, gz = fz * s;
         int i = (int)Math.Floor(gx), j = (int)Math.Floor(gz);
         double u = gx - i, v = gz - j;
         double P(int a, int b) => surf.Point((double)a / s, (double)b / s, out _).Y;
+        int level = s == 4 ? 0 : s == 2 ? 1 : 2;
+        double cx = (i + 0.5) / s, cz = (j + 0.5) / s;
+        bool main = !fixedSplit && TerrainSplit.Main(TerrainSplit.Plan(surf, (int)Math.Floor(cx / 4), (int)Math.Floor(cz / 4)), level, cx, cz);
+        if (main)
+            return v >= u
+                ? P(i, j) + (P(i, j + 1) - P(i, j)) * v + (P(i + 1, j + 1) - P(i, j + 1)) * u
+                : P(i, j) + (P(i + 1, j) - P(i, j)) * u + (P(i + 1, j + 1) - P(i + 1, j)) * v;
         // the half nearer (i, j): u + v <= 1
         return u + v <= 1
             ? P(i, j) + (P(i + 1, j) - P(i, j)) * u + (P(i, j + 1) - P(i, j)) * v
             : P(i + 1, j + 1) + (P(i, j + 1) - P(i + 1, j + 1)) * (1 - u) + (P(i + 1, j) - P(i + 1, j + 1)) * (1 - v);
     }
 
-    private static double Deviation(MissionWorld w, TerrainSurface surf, int sx, int sz, int s, out string at)
+    private static double Deviation(MissionWorld w, TerrainSurface surf, int sx, int sz, int s, out string at, bool fixedSplit = false)
     {
         double worst = 0; at = "";
         for (int b = 0; b <= 8; b++)
             for (int a = 0; a <= 8; a++)
             {
                 double fx = sx + a / 8.0, fz = sz + b / 8.0;
-                double d = Math.Abs(Drawn(surf, fx, fz, s) - Sim(w, fx, fz));
+                double d = Math.Abs(Drawn(surf, fx, fz, s, fixedSplit) - Sim(w, fx, fz));
                 if (d > worst) { worst = d; at = $"{fx * 5:0.0},{fz * 5:0.0}"; }
             }
         return worst;

@@ -681,6 +681,9 @@ public sealed class TerrainSurface : ITerrainSurface
         return _open[z * _w + x] || _pin[z * _w + x];
     }
 
+    /// <summary>A needle-filtered sample's height, metres.</summary>
+    public double Sample(int sx, int sz) => H(sx, sz);
+
     /// <summary>The bilinear surface on the (needle-filtered) samples, metres: the simulation's own on open cells.</summary>
     public double Bilinear(double fx, double fz)
     {

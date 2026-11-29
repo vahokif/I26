@@ -16,9 +16,10 @@ namespace I76.Game.World;
 /// the camera, so by the distance a chunk changes level it already has the
 /// coarser level's shape and nothing pops (continuous LOD, as CDLOD does it).
 /// CUSTOM0.w is the level + 1, 0 for a vertex that does not move (the coarsest level).
-/// The coarser level's triangles are split along the same diagonal, (i+1, j)–(i, j+1),
-/// so its corners, edge midpoints and the diagonal's midpoint are where the finer
-/// vertices land.
+/// Each quad folds along the diagonal <see cref="TerrainSplit"/> picks for it (the one along
+/// the ground's features, as the 1997 look's cells do), and the finer quads a coarser quad's
+/// diagonal passes through fold along it too, so the coarser level's corners, edge midpoints
+/// and its diagonal's midpoint are where the finer vertices land.
 /// </summary>
 public sealed class TerrainLodMesh
 {
@@ -82,6 +83,7 @@ public sealed class TerrainLodMesh
                 q[j * m + i] = new System.Numerics.Vector3(v.X, (float)shade, v.Z);
             }
         System.Numerics.Vector3 P(int i, int j) => p[(j + pad) * m + i + pad];
+        var split = new TerrainSplit.Window(surf, x0, z0, TerrainNode.Chunk);
         // the normal at grid point (i, j) from the neighbours `st` points away (game frame)
         System.Numerics.Vector3 N(int i, int j, int st)
         {
@@ -119,6 +121,7 @@ public sealed class TerrainLodMesh
                 if (!ox1 && !oz1) { tp = g; tn = N(i, j, 2); }
                 else if (ox1 && !oz1) { tp = (P(i - 1, j) + P(i + 1, j)) * 0.5f; tn = N(i - 1, j, 2) + N(i + 1, j, 2); }
                 else if (!ox1) { tp = (P(i, j - 1) + P(i, j + 1)) * 0.5f; tn = N(i, j - 1, 2) + N(i, j + 1, 2); }
+                else if (split.Main(level + 1, i >> 1, j >> 1)) { tp = (P(i - 1, j - 1) + P(i + 1, j + 1)) * 0.5f; tn = N(i - 1, j - 1, 2) + N(i + 1, j + 1, 2); }
                 else { tp = (P(i + 1, j - 1) + P(i - 1, j + 1)) * 0.5f; tn = N(i + 1, j - 1, 2) + N(i - 1, j + 1, 2); }
                 tn = System.Numerics.Vector3.Normalize(tn);
                 var tl = Local(tp);
@@ -135,9 +138,17 @@ public sealed class TerrainLodMesh
             for (int i = 0; i < c; i++)
             {
                 int a = j * n + i, b = a + 1, cc = a + n, d = cc + 1;
-                // clockwise seen from above (Godot's front face), split (i+1, j)–(i, j+1) as the old mesh was
-                idx[w++] = a; idx[w++] = cc; idx[w++] = b;
-                idx[w++] = b; idx[w++] = cc; idx[w++] = d;
+                // clockwise seen from above (Godot's front face), folded along (i, j)–(i+1, j+1) or (i+1, j)–(i, j+1)
+                if (split.Main(level, i, j))
+                {
+                    idx[w++] = a; idx[w++] = cc; idx[w++] = d;
+                    idx[w++] = a; idx[w++] = d; idx[w++] = b;
+                }
+                else
+                {
+                    idx[w++] = a; idx[w++] = cc; idx[w++] = b;
+                    idx[w++] = b; idx[w++] = cc; idx[w++] = d;
+                }
             }
         mesh.Indices = idx;
         return mesh;

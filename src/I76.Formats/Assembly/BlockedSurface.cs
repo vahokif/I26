@@ -67,6 +67,7 @@ public sealed class BlockedSurface(TerrainTiles tiles, int maxBlocks = 48, IRead
 
     public Vector3 Point(double fx, double fz, out double shadeY) => For(fx, fz).Point(fx, fz, out shadeY);
     public double Bilinear(double fx, double fz) => For(fx, fz).Bilinear(fx, fz);
+    public double Sample(int sx, int sz) => For(sx, sz).Sample(sx, sz);
     public Vector3 BroadNormal(double fx, double fz) => For(fx, fz).BroadNormal(fx, fz);
     public bool Open(int sx, int sz) => For(sx, sz).Open(sx, sz);
     public (float Min, float Max) HeightRange(int sx, int sz, int size) => For(sx, sz).HeightRange(sx, sz, size);

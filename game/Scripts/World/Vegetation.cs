@@ -320,6 +320,7 @@ public partial class VegetationNode : Node3D
     /// </summary>
     public int Invalidate(float gx0, float gz0, float gx1, float gz1)
     {
+        _terrain?.Forget();
         List<(int, int, VegLayer)>? drop = null;
         foreach (var (key, c) in _chunks)
         {

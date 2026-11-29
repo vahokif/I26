@@ -314,7 +314,7 @@ any order grows the same plants. Per cell, at a jittered point:
    bridge's deck over a riverbed is not on the ground, so the river grows under it), the script's driving lines
    (2.5 m plus 1.5 / 0.3 m) and where cars start (6 m discs);
 5. the base on the drawn ground: the lower of the surface interpolated on the 1.25 m and 2.5 m level-of-detail grids
-   (split as the meshes are split), sunk a few centimetres, more on a slope.
+   (split as the meshes are split: along their 5 m cell's diagonal, TerrainSplit), sunk a few centimetres, more on a slope.
 
 Rough ground. The original studs its terrain surface id 5 ("rough ground": big mapped patches, about 20% of S02, 7.7% of M06, 3.5% of T05, traces in S01, M09 and S03; none in the Nitro Pack) with the big `NG3_` plants,
 yuccas and agaves. The modern look reads the same surface id (`IVegTerrain.Rough`, the

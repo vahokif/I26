@@ -78,6 +78,19 @@ public sealed class TerrainSurface : ITerrainSurface
     public const double WallGradient = 0.73;
     /// <summary>Off drivable ground: the extra freedom per metre of height away from the nearest drivable level.</summary>
     public const double Give = 0.5;
+
+    /// <summary>
+    /// Samples from a held cell (in plan) over which free ground's freedom grows from <see cref="Tolerance"/> to <see cref="MaxFree"/>
+    /// (with <see cref="FootRule"/> off, the default).
+    /// </summary>
+    public const double FootEase = 0.75;
+
+    /// <summary>
+    /// I76_TERRAIN_FOOT=1: free ground's freedom grows with its height over the held ground about it (<see cref="Give"/> a metre over
+    /// <see cref="Clear"/>), so a wall meets a car where the car hits it, as before. Off by default: it held the first cells of every
+    /// wall beside a road to the samples' staircase (M13's start road); the freedom grows over <see cref="FootEase"/> in plan instead.
+    /// </summary>
+    public static readonly bool FootRule = Environment.GetEnvironmentVariable("I76_TERRAIN_FOOT") == "1";
     /// <summary>
     /// Walls under ground no car reaches lean back to this rise per unit run from the
     /// drivable ground at their foot (76°). Steep enough that a car against the wall's
@@ -1075,7 +1088,9 @@ public sealed class TerrainSurface : ITerrainSurface
         for (int sz = iz - 1; sz <= iz + 2; sz++)
             for (int sx = ix - 1; sx <= ix + 2; sx++)
                 if (_hold[Idx(sx, sz)] && Open2(sx, sz)) near = Math.Min(near, Math.Abs(b - H(sx, sz)));
-        double allow = near == double.MaxValue ? MaxFree : Math.Min(MaxFree, Tolerance + Give * Math.Max(0, near - Clear));
+        double allow = near == double.MaxValue ? MaxFree
+            : FootRule ? Math.Min(MaxFree, Tolerance + Give * Math.Max(0, near - Clear))
+            : Tolerance + (MaxFree - Tolerance) * SmoothStep(0, FootEase, Bilerp(_sd, fx, fz));
         // the softened surface, its cliffs' outlines made smooth in plan (Soft)
         double face = FaceWeight(fx, fz);
         double sb = Soft(fx, fz, face);
@@ -1156,9 +1171,62 @@ public sealed class TerrainSurface : ITerrainSurface
         if (face <= 0) return sb;
         double lo = Smooth(_flo, fx, fz), hi = Smooth(_fhi, fx, fz), g = Smooth(_fg, fx, fz);
         double range = Math.Max(hi - lo, 1e-3);
-        double t = SmoothStep(0.5 - 0.5 / FaceSharp, 0.5 + 0.5 / FaceSharp, (g - lo) / range);
-        return sb + face * (lo + range * t - sb);
+        double f;
+        switch (Cliff)
+        {
+            case CliffMethod.Aniso:
+            {
+                // the heights averaged along the cliff (across the blurred heights' gradient), never across it: the steps melt along the
+                // outline, the drop keeps its width
+                const double e = 0.5;
+                double gx = Smooth(_fg, fx + e, fz) - Smooth(_fg, fx - e, fz), gz = Smooth(_fg, fx, fz + e) - Smooth(_fg, fx, fz - e);
+                double len = Math.Sqrt(gx * gx + gz * gz);
+                if (len < 1e-9) { f = Smooth(_ht, fx, fz); break; }
+                double tx = -gz / len, tz = gx / len, sum = 0, wsum = 0;
+                for (int k = -AnisoTaps; k <= AnisoTaps; k++)
+                {
+                    double d = k * AnisoReach / AnisoTaps, w = Math.Exp(-0.5 * d * d / (AnisoSigma * AnisoSigma));
+                    sum += w * Smooth(_ht, fx + tx * d, fz + tz * d); wsum += w;
+                }
+                f = sum / wsum;
+                break;
+            }
+            case CliffMethod.Profile:
+            {
+                // the signed distance (samples) to the outline, where the blurred heights cross the middle of their blurred extremes, to
+                // first order; the drop rebuilt over ProfileWidth either side of it
+                const double e = 0.25;
+                double gx = (Smooth(_fg, fx + e, fz) - Smooth(_fg, fx - e, fz)) / (2 * e), gz = (Smooth(_fg, fx, fz + e) - Smooth(_fg, fx, fz - e)) / (2 * e);
+                double sd = (g - (lo + hi) * 0.5) / Math.Max(Math.Sqrt(gx * gx + gz * gz), 1e-3);
+                f = lo + range * SmoothStep(-ProfileWidth, ProfileWidth, sd);
+                break;
+            }
+            default:
+                f = lo + range * SmoothStep(0.5 - 0.5 / FaceSharp, 0.5 + 0.5 / FaceSharp, (g - lo) / range);
+                break;
+        }
+        return sb + face * (f - sb);
     }
+
+    /// <summary>How a free cliff's face is drawn toward a line with no steps (I76_TERRAIN_CLIFF=current|aniso|profile).</summary>
+    public enum CliffMethod { Current, Aniso, Profile }
+
+    /// <summary>The method a surface draws its free cliffs with: I76_TERRAIN_CLIFF, else <see cref="CliffMethod.Current"/>.</summary>
+    public static readonly CliffMethod DefaultCliff = Environment.GetEnvironmentVariable("I76_TERRAIN_CLIFF")?.ToLowerInvariant() switch
+    {
+        "aniso" => CliffMethod.Aniso,
+        "profile" => CliffMethod.Profile,
+        _ => CliffMethod.Current,
+    };
+
+    /// <summary>This surface's cliff method (tests set it).</summary>
+    public CliffMethod Cliff { get; init; } = DefaultCliff;
+
+    /// <summary>Aniso: the samples either side (along the cliff) its average reads, how far they reach and their Gaussian's σ, samples.</summary>
+    private const int AnisoTaps = 4;
+    private const double AnisoReach = 2.0, AnisoSigma = 1.0;
+    /// <summary>Profile: the drop's half width, samples (1.25 m: the finest level's spacing).</summary>
+    public const double ProfileWidth = 0.25;
 
     /// <summary>
     /// Leans a point back under ground no car reaches: no higher than the cone over the drivable ground at the foot, wandering by a few

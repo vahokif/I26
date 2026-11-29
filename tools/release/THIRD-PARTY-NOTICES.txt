@@ -127,6 +127,14 @@ LZMA SDK (public domain): the LZMA and LZMA2 formats as the SDK by Igor Pavlov
   describes them (https://www.7-zip.org/sdk.html); I26's decoder
   (src/I76.Formats/Installers/Lzma.cs) is its own compact implementation of them.
 
+fdlibm (Sun Microsystems), as kept in FreeBSD's msun and musl: the sine, cosine,
+  arctangent, exponential and logarithm routines the simulation computes with,
+  so every machine gets the same bits.
+  Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+  Developed at SunPro, a Sun Microsystems, Inc. business.
+  Permission to use, copy, modify, and distribute this software is freely
+  granted, provided that this notice is preserved.
+
 The Complete Asset Bible for Interstate '76/Gold/Nitro (html 4th edition, 23 Feb 2017)
   by DIVER, building on a text version by Skull N. Bones (8 Mar 1998) and an original
   document by Brian Dean Jennings. https://route380.stars.ne.jp/i76/resource_i76/i76cab4.zip

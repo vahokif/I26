@@ -104,9 +104,10 @@ it always has: a low sun's shade lands many kilometres from its cloud, past wher
 ground over about 200 to 300 m. `tests/I76.Game.Tests/CloudShadowLayerTests.cs` measures the 5 to 95% width of an edge
 through the C# copy, `CloudShadow.LayerShade`, which also holds the placement, the wind, the misses and the limits.
 
-**Strength.** `i76_cloud_shadow` is the share of the sun the thickest cloud takes: 0.35 by day (`I76_CLOUD_SHADOW`),
-0.4 of that by night. Measured on the four scenes below against the first version's captures, the darkest 1% of a
-scene's shade is 12 to 16% darker than the sun beside it, against 28 to 37% before.
+**Strength.** `i76_cloud_shadow` is the share of the sun the thickest cloud takes: 0.5 by day (`I76_CLOUD_SHADOW`),
+0.4 of that by night. Because the shade goes with the optical depth, real skies come out well below that: on the four
+test scenes the darkest 1% of a scene's shade is 18 to 24% darker than the sun beside it, against 28 to 37% for
+the first version's 0.65 on the flat sheet (and 12 to 16% at 0.35, which was too faint to find).
 
 ## Flat clouds: the dome over the eye
 
@@ -251,7 +252,7 @@ overhead and both skies keep the mission's own drift, which the shade follows.
 
 ## Cost
 
-With Volumetric clouds a shaded pixel takes one bilinear fetch from the cloud-shadow map, a square root-free solve of
+With Volumetric clouds a shaded pixel takes one bilinear fetch from the cloud-shadow map, a closed-form solve of
 its way's crossing and one `exp` for the haze; with Flat clouds, one fetch from the sheet; with the row off, nothing.
 A redraw of the map (2048² texels, each three cover fetches at a coarse mip and two of the coarse noise) took 0.35 to
 0.45 ms of GPU, and happens once every 6 km of the eye's way through the cloud's frame (half a minute at the wind's

@@ -216,7 +216,7 @@ Kinds: **capture** (put the game in a known state for a screenshot), **test** (d
 | `I76_DROP_SHADOWS` | tuning | `0`: cars and scenery cast into the sun's shadow map again. |
 | `I76_DROP_REACH` | tuning | `M`: the modern look's drop shadows reach M metres (Shadow Detail Low 250, High 500 by default; 130 was the old reach). |
 | `I76_SKY_REALTIME` | tuning | `1`: redraw the sky radiance every frame. |
-| `I76_CLOUD_SHADOW`, `I76_CLOUD_FILL` | tuning | The modern look's cloud shadows (docs/cloud-shadows.md): how much of the sun the thickest cloud takes (0.35 by day, `0` turns the feature off; a veil takes a few per cent of that) and the sky's fill added back in its place (1.0). |
+| `I76_CLOUD_SHADOW`, `I76_CLOUD_FILL` | tuning | The modern look's cloud shadows (docs/cloud-shadows.md): how much of the sun the thickest cloud takes (0.5 by day, `0` turns the feature off; a veil takes a few per cent of that) and the sky's fill added back in its place (1.0). |
 | `I76_CLOUD_SOFT` | tuning | Metres of ground a cloud shadow's edge spreads over: the cover is read at a mip level whose texel is that wide (250; 20 to 2000). `I76_CLOUD_SHADOW=1 I76_CLOUD_SOFT=20` shows the shade at full strength and sharp, to see that it sits under its cloud. |
 | `I76_CLOUD_MAP` | tuning | `0`: no cloud-shadow map with Volumetric clouds; every shader reads the layer's cover itself (the A/B for the map, docs/cloud-shadows.md). `I76_CLOUD_MAP_SIZE=N` gives the map N texels across its 72 km (2048; 128 to 4096). |
 | `I76_CLOUD_MAP_REDRAW` | debug | `1`: draw the cloud-shadow map again every other frame whatever has moved, to see what a redraw costs in a frame profile (it is otherwise drawn once every few kilometres of the eye's way through the clouds). |

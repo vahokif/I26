@@ -23,7 +23,7 @@ public static class CloudShadow
     /// and a real cloud's shade on a desert is a soft dimming rather than a dark stain. I76_CLOUD_SHADOW overrides it
     /// (0 turns the feature off).
     /// </summary>
-    public const float DefaultStrength = 0.35f;
+    public const float DefaultStrength = 0.5f;
     public static readonly float DayStrength = StrengthFrom(System.Environment.GetEnvironmentVariable("I76_CLOUD_SHADOW"));
 
     /// <summary>

@@ -59,4 +59,49 @@ public class DeathOrbitTests
             last = o.Yaw;
         }
     }
+
+    /// <summary>The view on the spinning target as the chase view eases (the original's orbit is that view), one frame a tick.</summary>
+    private static (int Frames, float LagDegrees) FirstTurn(float tick)
+    {
+        var o = new DeathOrbit();
+        var view = new ChaseOrbit { Pitch = 0.5235988f };
+        o.Start(0);
+        for (int frame = 1; ; frame++)
+        {
+            o.Advance(tick, tick);
+            view.Ease(0.5235988f, o.Yaw, tick, spinning: true);
+            if (view.Yaw >= MathF.Tau) return (frame, (o.Yaw - view.Yaw) / Deg);
+        }
+    }
+
+    /// <summary>
+    /// The original held to 20 frames a second finishes the view's first turn on frame 54 (2.7 s), trailing the target by about
+    /// 72 degrees; the default sim rate (a 0.0498 s tick) on frame 55, 2.74 s.
+    /// </summary>
+    [Fact]
+    public void TheViewTrailsTheTargetAsTheOriginalsDoes()
+    {
+        var (frames, lag) = FirstTurn(0.05f);
+        Assert.Equal(54, frames);
+        Assert.InRange(lag, 70f, 75f);
+        Assert.Equal(55, FirstTurn(SimRate.R20.TickSeconds).Frames);
+    }
+
+    /// <summary>At 60 ticks a second the view trails by more than half a turn and still turns forwards, never the short way back.</summary>
+    [Fact]
+    public void AtHighRatesTheViewStillTurnsForwards()
+    {
+        var o = new DeathOrbit();
+        var view = new ChaseOrbit();
+        o.Start(0);
+        float tick = SimRate.R60.TickSeconds, last = 0;
+        for (int i = 0; i < 600; i++)
+        {
+            o.Advance(tick, tick);
+            view.Ease(0.5235988f, o.Yaw, tick, spinning: true);
+            Assert.True(view.Yaw >= last);
+            last = view.Yaw;
+        }
+        Assert.True((o.Yaw - view.Yaw) / Deg > 180f);
+    }
 }

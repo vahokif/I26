@@ -26,9 +26,14 @@ namespace I76.Game.Camera;
 /// engine ramps these axes in its binding layer, which is not
 /// modelled. The mouse (Mouse Camera, on by default) moves the same targets by its motion. An axis bound to the track_yaw_delta or track_pitch_delta rows
 /// (the pad's right stick in the port's preset) turns it in proportion.
-/// When the car dies (and round the winner at a network match's end) it swings
-/// into an orbit round the wreck, 8 degrees per sim tick's worth of time as the
-/// original's 8 a frame (DeathOrbit).
+/// When the car dies (and round the winner at a network match's end) the yaw
+/// target turns 8 degrees per sim tick's worth of time, as the original's 8 a
+/// frame (DeathOrbit), and the view eases after it at 2·dt like any other turn:
+/// the original's orbit is this view with its target spinning, so it starts
+/// slowly and trails the target (about 72 degrees at 20 ticks a second; its
+/// first whole turn takes 2.7 s rather than 2.24). The keys and the mouse do not
+/// turn it meanwhile; the zoom keys still work. The car's rebuild puts the view
+/// back behind the car (pitch 30°, yaw 0).
 /// </summary>
 public partial class ChaseCamera : Camera3D
 {
@@ -95,12 +100,25 @@ public partial class ChaseCamera : Camera3D
         var t = Target.GlobalTransform;
         var centreG = t * LocalCentre;
         float dt = System.Math.Clamp((float)delta, 0.001f, 0.2f);
-        if (Orbit?.Invoke() == true) { DeathOrbit(t, centreG, dt); return; }
-        _orbiting = false;
+        bool dead = Orbit?.Invoke() == true;
+        if (dead != _orbiting)
+        {
+            _orbiting = dead;
+            // the spin starts from the target as it stands, whole turns and all, so the view does not run a turn to catch it up
+            _death.Start(dead ? MathF.Round((_orbit.Yaw - _yawT) / MathF.Tau) * MathF.Tau : 0);
+            // the car's rebuild (a respawn) starts the view behind it again, at the world camera rebuild's pitch and yaw
+            if (!dead) { _yawT = _orbit.Yaw = 0; _pitchT = _orbit.Pitch = DefaultPitch; _orbit.Reset(); }
+        }
+        if (dead)
+        {
+            _death.Advance(dt, I76.Game.Sim.SimClock.Tick);
+            // whole turns off the target and the view together, so neither grows without end
+            if (MathF.Abs(_death.Yaw) > 64 * MathF.Tau) { float k = MathF.Round(_death.Yaw / MathF.Tau) * MathF.Tau; _death.Yaw -= k; _orbit.Yaw -= k; }
+        }
 
         // the track keys act only while this is the view (the arrows are also the cockpit's glances and the map's keys)
         bool mine = Current;
-        if (Fixed is null && mine)
+        if (Fixed is null && mine && !dead)
         {
             if (Controls.Down("track_yaw_minus")) _yawT -= Mathf.DegToRad(90) * dt;
             if (Controls.Down("track_yaw_plus")) _yawT += Mathf.DegToRad(90) * dt;
@@ -113,7 +131,8 @@ public partial class ChaseCamera : Camera3D
             var (my, mp) = MouseCamera.Take();
             _orbit.Move(ay * Mathf.DegToRad(StickYawRate) * dt, ap * Mathf.DegToRad(StickPitchRate) * dt, my, mp, dt, MouseCamera.ReturnBehind);
         }
-        else { if (!MouseCamera.CockpitActive) MouseCamera.Take(); _orbit.Away(Lent?.Invoke() == true); }
+        else if (!dead) { if (!MouseCamera.CockpitActive) MouseCamera.Take(); _orbit.Away(Lent?.Invoke() == true); }
+        else if (mine) MouseCamera.Take();   // the mouse does not turn the orbit, and its motion is not kept for after
         if (mine && Controls.Down("track_distance_plus")) _zoomT += 2 * dt;
         if (mine && Controls.Down("track_distance_minus")) _zoomT -= 2 * dt;
         if (mine && Controls.Down("zoom_factor_reset")) { _yawT = 0; _pitchT = DefaultPitch; _zoomT = DefaultZoom; MouseCamera.ResetZoom(ViewZoom.Kind.Chase); _orbit.Reset(); }
@@ -124,13 +143,13 @@ public partial class ChaseCamera : Camera3D
         static float Ease(float cur, float want, float f) =>
             f >= 0 && f <= 0.95f && MathF.Abs(want - cur) >= 0.005f ? f * (want - cur) + cur : want;
         _zoom = Ease(_zoom, _zoomT, f);
-        _orbit.Ease(_pitchT, _yawT, dt);
+        _orbit.Ease(_pitchT, _yawT + _death.Yaw, dt, spinning: dead);
         // the port's addition over the original's distance: the mouse wheel's zoom
         if (_epoch != MouseCamera.ZoomEpoch) { _epoch = MouseCamera.ZoomEpoch; _wheel = MouseCamera.ZoomOf(ViewZoom.Kind.Chase); _orbit.Reset(); }   // a new start: no easing from the old
         _wheel = ChaseZoom.Ease(_wheel, MouseCamera.ZoomOf(ViewZoom.Kind.Chase), dt);
         Fov = ViewFov.Main;   // live from Graphic Detail
         var (pitch, yaw) = _orbit.View;
-        if (Fixed is { } fx) (_orbit.Pitch, _orbit.Yaw, pitch, yaw) = (fx.Pitch, fx.Yaw, fx.Pitch, fx.Yaw);
+        if (Fixed is { } fx && !dead) (_orbit.Pitch, _orbit.Yaw, pitch, yaw) = (fx.Pitch, fx.Yaw, fx.Pitch, fx.Yaw);
 
         // the car's heading from its flattened forward row, slerped at 2·dt
         var fwd = Game(-t.Basis.Z);
@@ -152,31 +171,12 @@ public partial class ChaseCamera : Camera3D
         var m = rx * ry * h;
         float d = MathF.Min(_zoom * Radius * _wheel, 150f);
         var centre = Game(centreG);
-        if (Fixed is { } lift) centre.Y += lift.Lift;
+        if (Fixed is { } lift && !dead) centre.Y += lift.Lift;
         var eye = centre - m.R2 * d;
         float ground = Ground?.Invoke(eye.X, eye.Z) ?? float.NegativeInfinity;
         if (eye.Y - 0.1f < ground + 0.5f) eye.Y = ground + 0.6f;
         Position = Game(eye);
         LookAt(Position + Game(m.R2), Game(m.R1));
-    }
-
-    private void DeathOrbit(Transform3D t, Vector3 centreG, float dt)
-    {
-        float k = 1f - Mathf.Exp(-6f * dt);
-        if (!_orbiting)
-        {
-            var from = Position - t.Origin;
-            _death.Start(Mathf.Atan2(from.X, from.Z));
-            _orbiting = true;
-        }
-        _death.Advance(dt, I76.Game.Sim.SimClock.Tick);
-        float d = MathF.Min(_zoom * Radius, 150f);
-        // the angle is the orbit's; only the distance and the height ease in (easing the position cut inside the circle)
-        var off = Position - centreG;
-        float r = Mathf.Lerp(new Vector2(off.X, off.Z).Length(), d * 1.3f, k * 0.5f);
-        float y = Mathf.Lerp(off.Y, d * 0.6f, k * 0.5f);
-        Position = centreG + new Vector3(Mathf.Sin(_death.Yaw) * r, y, Mathf.Cos(_death.Yaw) * r);
-        LookAt(centreG, Vector3.Up);
     }
 
     /// <summary>A 3×3 of rows, multiplied as the original's rotation composition does (row vectors: a then b).</summary>

@@ -117,15 +117,19 @@ public sealed class ChaseOrbit
         if (!lent) Reset();
     }
 
-    /// <summary>A frame's easing toward the keys' targets (<paramref name="pitchT"/> already clamped).</summary>
-    public void Ease(float pitchT, float yawT, float dt)
+    /// <summary>
+    /// A frame's easing toward the keys' targets (<paramref name="pitchT"/> already clamped). <paramref name="spinning"/>: the target
+    /// is the death orbit's, turning 8 degrees a tick, and the view eases straight at it as the original's orbit does, not the short
+    /// way round (at 40 ticks a second and up the view trails it by more than half a turn).
+    /// </summary>
+    public void Ease(float pitchT, float yawT, float dt, bool spinning = false)
     {
         float f = dt + dt;
         float pitchWant = System.Math.Clamp(pitchT + _stick.Pitch, MinPitch, MaxPitch);
         float yawWant = yawT + _stick.Yaw;
         Pitch = EaseTo(Pitch, pitchWant, f);
         // the short way round to the target, so a wrapped offset (the camera swung several turns) never spins back
-        Yaw = EaseTo(Yaw, Yaw + Wrap(yawWant - Yaw), f);
+        Yaw = EaseTo(Yaw, spinning ? yawWant : Yaw + Wrap(yawWant - Yaw), f);
         float mf = MathF.Min(0.95f, MouseEase * dt);
         MousePitch = EaseTo(MousePitch, _mouse.Pitch, mf);
         MouseYaw = EaseTo(MouseYaw, _mouse.Yaw, mf);

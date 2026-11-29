@@ -288,7 +288,7 @@ i76_cloud_tex={
 }
 i76_cloud_soft={
 "type": "float",
-"value": 250.0
+"value": 20.0
 }
 i76_cloud_volumetric={
 "type": "bool",

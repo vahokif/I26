@@ -27,11 +27,11 @@ public static class CloudShadow
     public static readonly float DayStrength = StrengthFrom(System.Environment.GetEnvironmentVariable("I76_CLOUD_SHADOW"));
 
     /// <summary>
-    /// Metres of ground a shade's edge spreads over: the cover is read at a mip level this coarse. A cloud's own edge
-    /// is a veil, and its shade's penumbra on the ground is wider still; the fine structure the sky draws on the
-    /// cloud would only crawl under a car. I76_CLOUD_SOFT overrides it, within <see cref="SoftRange"/>.
+    /// Metres of ground a shade's edge spreads over: the cover is read at a mip level this coarse. The finest the range
+    /// allows, as the owner chose it: the map's 35 m texels and the three looks' shear soften it enough, and a coarser
+    /// level washed the shade out into a broad dimming. I76_CLOUD_SOFT overrides it, within <see cref="SoftRange"/>.
     /// </summary>
-    public const float DefaultSoft = 250f;
+    public const float DefaultSoft = 20f;
     public static readonly (float Min, float Max) SoftRange = (20f, 2000f);
     public static readonly float Soft = SoftFrom(System.Environment.GetEnvironmentVariable("I76_CLOUD_SOFT"));
 

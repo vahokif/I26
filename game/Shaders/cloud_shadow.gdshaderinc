@@ -31,7 +31,7 @@ global uniform vec3 i76_cloud_ref = vec3(0.8);                     // sky_ref an
 global uniform vec2 i76_cloud_span = vec2(0.03, 0.75);   // the sky's cover ramp over that cloudiness (I76_CLOUD_SPAN over it)
 global uniform float i76_cloud_shine = 0.6;   // how much of a paint's mirror the thickest cloud takes
 global uniform sampler2D i76_cloud_tex : source_color, filter_linear_mipmap, repeat_enable;
-global uniform float i76_cloud_soft = 250.0;   // metres of ground a shade's edge spreads over (I76_CLOUD_SOFT)
+global uniform float i76_cloud_soft = 20.0;   // metres of ground a shade's edge spreads over (I76_CLOUD_SOFT)
 // the volumetric layer's, off the sky's material (CloudShadow.SetLayer): on while the sky draws it
 global uniform bool i76_cloud_volumetric = false;
 global uniform vec4 i76_cloud_layer = vec4(1500.0, 450.0, 5000.0, 200.0);   // floor (game height), depth, cover_tile, shear

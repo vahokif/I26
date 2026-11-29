@@ -185,9 +185,9 @@ public class CloudShadowLayerTests
             }
             return hi!.Value - lo!.Value;
         }
-        Assert.InRange(Width(CloudShadow.DefaultSoft), 150f, 400f);
-        Assert.InRange(Width(20f), 0f, 120f);
-        Assert.InRange(Width(CloudShadow.SoftRange.Max), Width(CloudShadow.DefaultSoft) * 2f, 4000f);
+        Assert.InRange(Width(CloudShadow.DefaultSoft), 0f, 120f);   // the default is the finest: a band, the looks' shear
+        Assert.InRange(Width(250f), 150f, 400f);
+        Assert.InRange(Width(CloudShadow.SoftRange.Max), Width(250f) * 2f, 4000f);
     }
 
     /// <summary>
@@ -246,7 +246,8 @@ public class CloudShadowLayerTests
             deepest = MathF.Min(deepest, direct);
         }
         Assert.True(deepest < 1f - 0.5f * Strength, "the cloud cast no shade to compare");
-        Assert.InRange(worst, 0f, 0.01f);
+        // the map's 35 m texels round the default's sharp edge a little: at most 2 % of the sun
+        Assert.InRange(worst, 0f, 0.02f);
     }
 
     /// <summary>

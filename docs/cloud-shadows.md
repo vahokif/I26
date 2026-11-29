@@ -73,7 +73,7 @@ layer in a few hundred metres.
 the cloud's own frame it stands still, and every point under one way through the layer, whatever its height, gets the
 same block. So it is worked out once a texel into a map (`cloud_shadow_map.gdshader`, a full-screen rectangle in a
 float SubViewport: `CloudShadowMap.cs`) over a square of the cloud's frame around the eye, 2048 texels over 72 km
-(35 m a texel, against the shade's 250 m edges), and the world's shaders take `block(w)` from it with one bilinear
+(35 m a texel), and the world's shaders take `block(w)` from it with one bilinear
 fetch (`i76_cloud_map`, its place in `i76_cloud_map_box`). Because the map is in the cloud's frame it never lags the
 wind and needs no redrawing as the clouds move; it is drawn again only when the eye's place in that frame has moved
 6 km from the map's middle (the rest still reaches 30 km, past which the haze has taken all but 0.5% of a shade), or
@@ -99,9 +99,10 @@ draws to; the horizon's ring is shaded by the same rule. Where the way never rea
 it) there is no shade. As the sun drops toward the horizon the strength fades with `smoothstep(0.08, 0.3, sun.y)`, as
 it always has: a low sun's shade lands many kilometres from its cloud, past where the sky shows it.
 
-**Softness.** The cover is read at a mip level whose texel is `i76_cloud_soft` metres (250 by default,
-`I76_CLOUD_SOFT`), and the three looks are sheared about 130 m apart downwind, so a cloud's edge comes down on the
-ground over about 200 to 300 m. `tests/I76.Game.Tests/CloudShadowLayerTests.cs` measures the 5 to 95% width of an edge
+**Softness.** The cover is read at a mip level whose texel is `i76_cloud_soft` metres (20 by default, the finest
+allowed; `I76_CLOUD_SOFT`), the map holds it 35 m a texel, and the three looks are sheared about 130 m apart
+downwind, so a cloud's edge still comes down on the ground over a band rather than a line. 250 washed the shade out
+into a broad dimming no one noticed from a car. `tests/I76.Game.Tests/CloudShadowLayerTests.cs` measures the 5 to 95% width of an edge
 through the C# copy, `CloudShadow.LayerShade`, which also holds the placement, the wind, the misses and the limits.
 
 **Strength.** `i76_cloud_shadow` is the share of the sun the thickest cloud takes: 0.5 by day (`I76_CLOUD_SHADOW`),

@@ -1,32 +1,95 @@
 # Modern look: shadows from the clouds
 
-The modern look's sky is the mission's own cloud sheet, drawn as a dome and scrolled with time (docs and
-`sky_modern.gdshaderinc`). Nothing was under it: the ground, the roads and every car in a mission were lit by
-the day's one light setting whatever hung overhead, so a day with a heaped sky looked like a bright one and a
-shadow could not be seen anywhere but under a bridge. Now the sheet casts. Each pixel of the world is slid up
-the sun onto the dome and takes the sun out of itself wherever the sheet shows cloud, so a shade stands under
-the cloud that hangs over it, edges soft, and the two drift together as the sheet scrolls. It is one texture
-fetch, no geometry, no extra light and no shadow map, and it reaches as far as the sky's own sheet does — which
-is the reason it is done this way rather than by casting the clouds, and the reason it stops short of the
-horizon rather than shading ground the sky has no cloud over.
+The modern look's sky draws the mission's own clouds: by default as a volumetric layer fixed in the world (Graphic
+Detail's Clouds: Volumetric, `sky_volumetric.gdshaderinc`), or as the original's flat sheet on a dome over the eye
+(Clouds: Flat, and the only kind on the Compatibility renderer). Nothing was under either: the ground, the roads and
+every car in a mission were lit by the day's one light setting whatever hung overhead. Now the clouds cast. Each pixel
+of the world follows the sun up to the clouds the sky is drawing and loses as much of the sun as the cloud there
+stops, so a shade stands under the cloud that hangs over it and the two drift together. It is a few texture fetches,
+no geometry, no extra light and no shadow map, so it reaches the whole extended terrain and the horizon's ring
+without a cascade to pop.
+
+The shade is deliberately soft and light. A cloud layer 1.5 km up is lit around by a bright sky, a thin veil sends
+nearly all of its light on down, and a real cloud's shade on a desert is a soft dimming with a penumbra of a few
+hundred metres rather than a dark stain; the first version of this, at 0.65 of the sun with the flat sheet's sharp
+edges, read as blotches.
 
 | Where | What |
 |---|---|
-| `game/Shaders/cloud_shadow.gdshaderinc` | the maths: a point's own cloud, the sky's fill to put back, and the globals carrying both |
-| `game/Scripts/World/CloudShadow.cs` | the policy: the sheet and its dome and levels off the mission's sky material, the strength by day and night, the sky's fill, the shine a cloud takes off a hull, the map origin, the look |
+| `game/Shaders/cloud_shadow.gdshaderinc` | the maths: a point's own cloud on either sky, the sky's fill to put back, and the globals carrying both |
+| `game/Shaders/cloud_layer.gdshaderinc` | the volumetric layer's placement (where its cover is read for a point, the wind's push, the curved floor's crossing), shared with the sky that draws it |
+| `game/Scripts/World/CloudShadow.cs` | the policy: the layer's or the sheet's numbers off the mission's sky material, the wind's drift each frame, the strength by day and night, the softness, the sky's fill, the shine a cloud takes off a hull, the map origin, the look; and the projection again in C# for the tests |
+| `game/Scripts/Boot/MainClouds.cs` | hands the layer over when Graphic Detail's Clouds swaps the sky's shader (`ApplyClouds`), and the drift and the eye every frame on the sky's own clock (`UpdateClouds`) |
 | `game/Shaders/terrain_modern.gdshaderinc` | the ground and its lots (`terrain_lot.gdshader` shares it) |
 | `game/Shaders/road.gdshader` | the roads, in its modern branch only |
 | `game/Shaders/object.gdshaderinc` | cars and scenery, in the modern branch of its `fragment()`, taking the shine off painted metal with the shade |
 | `game/Shaders/vegetation.gdshader` | the plants, their backlight with them |
 | `game/Shaders/horizon_terrain.gdshaderinc` | the distant terrain and the chunks past the map, through its own `light()` |
-| `game/project.godot` | `[shader_globals]` entries for the ten globals: a `global uniform` in a shader is not registered by itself, and a push to an unregistered name is dropped |
-| `game/Scripts/Boot/Main.cs` | `ApplySkySteps` starts it with the sky, `ApplyGraphics` takes the two menu settings, `Rebase` moves the origin, `SetMode1997Steps` turns it off |
-| `game/Scripts/Shell/Overlays.cs` | the front end's Graphic Detail: Cloud Shadows (On/Off) and Cloud Speed (Normal/Half/Quarter) |
-| `game/Scripts/Ui/EscapeMenu.cs` | the same two rows on the pad inside a mission, which is its own copy of that list, and Reset's back to them |
-| `game/Scripts/Shell/Shell.cs` | the two settings on `ShellSettings`, and shell.cfg's `[port] cloud_shadows` / `cloud_speed` behind them |
+| `game/project.godot` | `[shader_globals]` entries for the globals: a `global uniform` in a shader is not registered by itself, and a push to an unregistered name is dropped |
+| `game/Scripts/Boot/Main.cs` | `ApplySkySteps` starts it with the sky, `ApplyGraphics` takes the menu setting, `Rebase` moves the origin, `SetMode1997Steps` turns it off |
+| `game/Scripts/Shell/Overlays.cs` | the front end's Graphic Detail: Cloud Shadows (On/Off) |
+| `game/Scripts/Ui/EscapeMenu.cs` | the same row on the pad inside a mission, which is its own copy of that list, and Reset's back to it |
+| `game/Scripts/Shell/Shell.cs` | the setting on `ShellSettings`, and shell.cfg's `[port] cloud_shadows` behind it |
 | `game/Scripts/Shell/Garage3D/GarageAssets.cs` | off in the 3D garage, and back with the mission's globals when it goes |
 
-## Where the point's cloud is
+## Volumetric clouds: where the point's cloud is
+
+The volumetric layer is fixed in the world: its floor is the map's average ground plus 1500 m, curving down with the
+Earth's radius (a drop of d²/2R at d from the eye), 450 m deep; its cover is the flat sky's own cloud density laid over
+the world (`cover_map`, a repeat every 5 km), pushed about by a coarse noise, sheared 200 m downwind from floor to roof,
+and carried by a wind (about 129 m/s on each axis, the dome's own speed overhead) on the mission's sim clock, so every
+player sees the same clouds in the same place (docs/deviations.md, Sky). The shade uses the same numbers, read off the
+sky's material by `CloudShadow.SetLayer` when `MainClouds.ApplyClouds` swaps the volumetric shader in, and the same
+placement: `cloud_layer.gdshaderinc` holds where a point's cover is read, and the sky's `cover_at_uv` and the shade
+both call it.
+
+For a point p (game frame, from the eye e) and the sun s (game frame, toward it):
+
+```
+h(t)  = e.y + p.y - floor + |p.xz + s.xz t|² / 2R + s.y t      // the way's height over the curved floor
+t_m   = first t with h(t) = depth / 2                           // the way up the sun meets the layer's middle
+t_k   = t_m + (hf_k - 1/2) · depth / h'(t_m), hf_k = 1/6, 1/2, 5/6   // three looks through the layer
+w_k   = e.xz + p.xz + s.xz t_k - wind · cloud_time            // the point there, the wind's drift taken off
+uv_k  = (w_k + wind_dir · shear · hf_k + push) / cover_tile     // as the sky's cover_at_uv reads it
+c_k   = smoothstep(0.03, 0.75, cover_map at uv_k)               // the sky's cover there
+τ     = mean_k(-ln(1 - 0.92 c_k)) · s.y^(slant_thin - 1)        // the way's optical depth
+shade = 1 - strength · haze(d) · min(τ / -ln 0.08, 1)
+```
+
+`wind · cloud_time` is `i76_cloud_drift`, set with the eye (`i76_cloud_eye`) every frame in `UpdateClouds` from the
+clock the sky's `cloud_time` is set from, so a shade cannot lag its cloud and moves at its speed. The push is the
+sky's coarse noise taken once, at the layer's middle: it changes over kilometres and the way up the sun crosses the
+layer in a few hundred metres.
+
+How much a cloud takes is the layer's own: the sky gives each cloud the density that lets through, straight up,
+1 − 0.92 of the flat sky's cover (`shape_density`), so the optical depth of the sun's way is the mean of −ln of that
+over the three looks, thickened for a slanting sun as the sky thickens a slanting view (`slant_thin`, not 1/sin). What
+the ground loses goes with that optical depth rather than with what the cloud stops: a veil scatters most of its light
+on down, forward, and only a thick cloud sends much back up, so a wisp (cover 0.15, which the sky draws at 7%) takes
+3% of what the thickest does and a veil (cover 0.3) 14%, while the thickest cloud straight up (8% let through,
+τ = 2.53) is the whole of the strength. The cloud's lumps and fibres, which the sky adds over the cover, are left out:
+they are finer than the shade's soft edge and at ground scale would crawl under a car.
+
+The shade fades with distance as the sky fades its far clouds into the horizon's haze, `haze(d) = exp(-(d / 13 km)²)`
+with d the distance from the eye to where the way crosses the layer's middle, and nothing past the 60 km the sky
+draws to; the horizon's ring is shaded by the same rule. Where the way never reaches the layer's middle (a point above
+it) there is no shade. As the sun drops toward the horizon the strength fades with `smoothstep(0.08, 0.3, sun.y)`, as
+it always has: a low sun's shade lands many kilometres from its cloud, past where the sky shows it.
+
+**Softness.** The cover is read at a mip level whose texel is `i76_cloud_soft` metres (250 by default,
+`I76_CLOUD_SOFT`), and the three looks are sheared about 130 m apart downwind, so a cloud's edge comes down on the
+ground over about 200 to 300 m. `tests/I76.Game.Tests/CloudShadowLayerTests.cs` measures the 5 to 95% width of an edge
+through the C# copy, `CloudShadow.LayerShade`, which also holds the placement, the wind, the misses and the limits.
+
+**Strength.** `i76_cloud_shadow` is the share of the sun the thickest cloud takes: 0.35 by day (`I76_CLOUD_SHADOW`),
+0.4 of that by night. Measured on the four scenes below against the first version's captures, the darkest 1% of a
+scene's shade is 12 to 16% darker than the sun beside it, against 28 to 37% before.
+
+## Flat clouds: the dome over the eye
+
+Flat clouds (and the Compatibility renderer, which has only those) keep the dome projection: `i76_cloud_volumetric` is
+off and the point is slid up the sun onto the flat sky's own sheet. The strength is the same, and the softness picks
+the sheet's mip level the same way (a texel of the dome's texture is about 6 m at its crown).
 
 `modern_sky` meets the eye's ray with a sphere of `radius` about a centre `drop` below the eye and takes the
 intersection's XZ as the sheet's UV: `uv = (xz / radius + 0.5) * 4 + scroll`, in the game frame (the sky mirrors
@@ -125,8 +188,8 @@ CLEARCOAT *= polish;
 
 A share of the shine and not all of it, because the same `f0` that catches the sun catches the sky, and a cloud
 overhead is not the sun going out. `i76_cloud_shine` is the share the thickest cloud takes; `I76_CLOUD_SHINE`
-overrides it. Measured on a parked car under a map of forced overcast (`I76_CLOUD_SPAN` below), the default
-leaves it 7% less bright and `0.8` leaves it 15% less; past that the car's mirror goes with the sun's glint, and
+overrides it. Measured on a parked car under a map of forced overcast (`I76_CLOUD_SPAN` below, flat clouds, at
+the first version's strength of 0.65), the default leaves it 7% less bright and `0.8` leaves it 15% less; past that the car's mirror goes with the sun's glint, and
 the mirror is a large part of why a modern car looks painted at all. Only the painted host asks for this: the
 terrain and the roads are rough enough to show a shade through the albedo alone, and dimming their mirror would
 take the wet-looking sky off a road.
@@ -141,8 +204,8 @@ Behind the wheel the car's own metal is in frame — bonnet, sight post, the off
 the pixels there are mostly the sky's reflection, which a cloud overhead leaves alone. A linear share therefore
 let a light cloud take the light out of the desert outside about six times faster than it took the shine off that
 metal. The square root leans the share towards the thin end of the sheet: the sun's glint is one direction and the
-first wisp is already in it, where the ground integrates the whole dome. Measured from the cockpit at the day's
-default strength under the mission's real sky, the bonnet goes 5% and 6% darker instead of 2% and 3%, with the
+first wisp is already in it, where the ground integrates the whole dome. Measured from the cockpit at
+the first version's 0.65 under the mission's real sky, the bonnet goes 5% and 6% darker instead of 2% and 3%, with the
 ground outside at 12% either way; under a sheet thick enough to cover the map the same pair reads 12 to 19% off
 the metal against 30% off the ground. And where the sheet is thickest the curve is the straight line — `sqrt(1)`
 is 1 — so the overcast look above is what it was, pixel for pixel.
@@ -155,34 +218,33 @@ down with the environment's ambient energy by itself. `I76_CLOUD_SHADOW` and `I7
 Graphic Detail's Cloud Shadows row goes through `CloudShadow.SetEnabled`, which is another way of putting the
 strength to zero (dev-hooks.md).
 
-## How fast, and whether at all
+## Whether at all
 
-Graphic Detail carries two rows for it. **Cloud Shadows** is On by default and takes the whole thing off — the
-shade, the fill and the dome fetch — which is the same thing `I76_CLOUD_SHADOW=0` does and the row a player uses
-to compare the two looks. **Cloud Speed** slows the sky and its shadows together to Half or Quarter, and it is
-there because the sheet's pan is the original's own rate, which was chosen for a dome you watch from under: at
-0.03 of the sheet a second the shadow crosses the ground at 45 m/s, which is a lot faster than a cloud 600 m up
-and a 15 m/s wind would cast, and reads as weather moving at racing speed. Quarter is 11 m/s, about what a high
-cloud really casts, and is the setting to try first on a heaped-sky day. Both rows apply where they are stood
-on, are cancelled by Cancel, restored by Reset, and are held in shell.cfg for the next run (`I76_CLOUD_SPEED`
-= `normal`, `half` or `quarter` overrides the row, as the other settings' variables do).
+Graphic Detail carries one row for it. **Cloud Shadows** is On by default and takes the whole thing off — the shade,
+the fill and the fetches — which is the same thing `I76_CLOUD_SHADOW=0` does and the row a player uses to compare.
+It applies where it is stood on, is cancelled by Cancel, restored by Reset, and is held in shell.cfg for the next run
+(`[port] cloud_shadows=off`). There is no speed row: the volumetric wind is matched to the original dome's speed
+overhead and both skies keep the mission's own drift, which the shade follows.
 
-One honest coarseness: the pattern rides on the shader's own `TIME`, which C# cannot read, so changing the
-speed moves the sheet to a new place rather than carrying the phase over — the clouds jump a little and continue
-from there. What is kept is the relation that matters: the sky and its shadow read the same `i76_cloud_speed`
-global, so they slide the same way and a shade never parts company with its cloud.
+## Cost
+
+Per shaded pixel it is three cover fetches at a coarse mip, two of the coarse noise and one solve of the way's
+crossing; with the row off, nothing. Measured with `tools/frame-profile.sh` on T01 at 1920x1080 (Forward+, volumetric
+clouds, on an integrated GPU, medians of three runs), on against off: 27.8 against 26.3 ms of GPU a frame looking over
+the plain, 42.5 against 40.1 ms looking down over the map, all of it in the opaque pass (about 6%). Solving the
+crossing again for each of the three looks cost about another millisecond and was dropped for the step along the
+slope.
 
 ## Seeing it
 
-Nothing here is in the simulation, a snapshot or a save; no test can see it, so it is checked on captures, as
-the other shader work is. `I76_CLOUD_SHADOW=0` against the default is the A/B, and a day with a heaped sky is
-the case to pick — the sheets differ a lot, and T01's is sparse. Two captures of one drive with the sun low,
-one with the camera looking at the horizon and one down the road, show whether the shadows stand under their
-clouds and whether a car driving through one darkens with the ground under it. For the drift, the same pair at
-Normal and at Quarter (`--fixed-fps 60`, since the sheet rides on `TIME`) should show the clouds and their
-shades moved the same way, not one of the two. If a shade reads grey, the fill
-is too low; if a shaded ground reads milky or its edges glow, too high.
+Nothing here is in the simulation, a snapshot or a save, so the look is checked on captures, as the other shader work
+is; the geometry is checked by the tests. `I76_CLOUD_SHADOW=0` against the default is the A/B (in free-camera shots
+shell.cfg's rows are not applied, so the variable is the switch). `I76_CLOUD_SHADOW=1 I76_CLOUD_SOFT=20` shows the
+shade at full strength and sharp, which is the way to see that it sits under its cloud: a camera at the ground looking
+up at the sun sees it behind cloud where the ground around is shaded. A series of frames a few seconds apart
+(`I76_SHOT_EVERY`) shows the shade and its clouds moving together. If a shade reads grey, the fill is too low; if a
+shaded ground reads milky or its edges glow, too high.
 
-Waiting for a cloud over one's own car is a poor way to look at the effect, so `I76_CLOUD_SPAN=0,0.05` reads the
-whole sheet as cloud and puts the map under an overcast to be examined at leisure, and `I76_CLOUD_SHINE=0` takes
-the hull's share back out again for the pair. The two are for captures; neither is a setting a player would want.
+`I76_CLOUD_SPAN=0,0.05` reads the whole flat sheet as cloud and puts the map under an overcast to be examined at
+leisure (Flat clouds only), and `I76_CLOUD_SHINE=0` takes the hull's share back out again for the pair. The two are
+for captures; neither is a setting a player would want.

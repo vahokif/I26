@@ -266,10 +266,6 @@ i76_cloud_scroll={
 "type": "float",
 "value": 0.02997
 }
-i76_cloud_speed={
-"type": "float",
-"value": 1.0
-}
 i76_cloud_span={
 "type": "vec2",
 "value": Vector2(0.03, 0.75)
@@ -288,6 +284,42 @@ i76_cloud_shine={
 }
 i76_cloud_tex={
 "type": "sampler2D",
+"value": ""
+}
+i76_cloud_soft={
+"type": "float",
+"value": 250.0
+}
+i76_cloud_volumetric={
+"type": "bool",
+"value": false
+}
+i76_cloud_layer={
+"type": "vec4",
+"value": Vector4(1500, 450, 5000, 200)
+}
+i76_cloud_drift={
+"type": "vec4",
+"value": Vector4(0, 0, -0.70710678, -0.70710678)
+}
+i76_cloud_noise={
+"type": "vec4",
+"value": Vector4(200, 7200, 1.5, 0.7)
+}
+i76_cloud_reach={
+"type": "vec4",
+"value": Vector4(13000, 60000, 6371000, 0)
+}
+i76_cloud_eye={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+i76_cloud_cover_map={
+"type": "sampler2D",
+"value": ""
+}
+i76_cloud_push={
+"type": "sampler3D",
 "value": ""
 }
 

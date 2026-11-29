@@ -55,6 +55,9 @@ public partial class Main
         }
         m.Shader = GD.Load<Shader>(path);
         foreach (var (name, v) in keep) m.SetShaderParameter(name, v);
+        // the clouds' shade on the ground reads whichever layer the sky draws (docs/cloud-shadows.md)
+        I76.Game.World.CloudShadow.SetLayer(vol ? m : null);
+        if (vol) I76.Game.World.CloudShadow.SetDrift(_cloudClock, CloudEye());
         GD.Print($"sky: {(vol ? "volumetric" : "flat")} clouds");
     }
 
@@ -125,7 +128,12 @@ public partial class Main
         if (_modernSkyMat is not { } m || m.Shader.ResourcePath == FlatSkyPath) return;
         _cloudClock = I76.Game.Sim.SimClock.Ticks is not null ? (I76.Game.Sim.SimClock.Now + (_sim?.Alpha ?? 0f)) * (double)I76.Game.Sim.SimClock.Tick : _cloudClock + delta;
         m.SetShaderParameter("cloud_time", (float)_cloudClock);
+        I76.Game.World.CloudShadow.SetDrift(_cloudClock, CloudEye());   // the shade drifts with its clouds, on the same clock
     }
+
+    /// <summary>The eye in game coordinates, as the sky's game_eye has it.</summary>
+    private System.Numerics.Vector3 CloudEye() =>
+        _origin + I76.Game.Sim.Coords.ToGame(GetViewport()?.GetCamera3D()?.GlobalPosition ?? Vector3.Zero);
 
     private static ImageTexture3D Volume(byte[] data, int n)
     {

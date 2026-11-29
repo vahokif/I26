@@ -3,24 +3,36 @@ using Godot;
 namespace I76.Game.World;
 
 /// <summary>
-/// The shadow of the mission sky's own clouds (docs/cloud-shadows.md). A shader slides a point of the world up
-/// the sun onto the sky's dome and takes the sun out of it wherever the sheet shows cloud, so a shadow arrives
-/// under the cloud hanging over it and the two drift together. Nothing is drawn and no light is cast: that is
-/// what lets it cover the whole extended terrain without a shadow cascade, and cost a texture fetch instead. The
-/// sheet is where the sky puts it — over the eye, out to the dome's own edge — so the shade reaches the ground the
-/// sky can have cloud over and no further, which is the difference between a cloud shadow and a cloud seen
-/// through a distant mountain. Only the modern look asks for it — the 1997 look lights the world from the mission's
-/// own ramp and has no sun to lose (docs/deviations.md).
-/// The strength, the sky's fill and the look are decided here; the shaders only multiply by the result.
+/// The shadow of the mission sky's own clouds (docs/cloud-shadows.md). A shader follows a point of the world up
+/// the sun to the clouds the sky draws and takes the sun out of it as far as the cloud there stops it, so a shadow
+/// arrives under the cloud hanging over it and the two drift together. With Volumetric clouds that is the sky's
+/// layer, fixed in the world: the same cover, the same wind on the same clock (<see cref="SetLayer"/>,
+/// <see cref="SetDrift"/>), so every player sees a shade under the same cloud. With Flat clouds it is the flat
+/// sky's dome over the eye, out to the dome's own edge. Nothing is drawn and no light is cast: that is what lets it
+/// cover the whole extended terrain without a shadow cascade, at a few texture fetches. Only the modern look asks
+/// for it — the 1997 look lights the world from the mission's own ramp and has no sun to lose (docs/deviations.md).
+/// The strength, the softness, the sky's fill and the look are decided here; the shaders only multiply by the result.
 /// </summary>
 public static class CloudShadow
 {
     /// <summary>
-    /// How much of the sun a thick cloud takes by day. What is left is the sky's fill, which the shaders give
-    /// back, so this is the depth of the shade and not of black: 0.65 leaves a desert shade about half as bright
-    /// as the sun beside it. I76_CLOUD_SHADOW overrides it (0 turns the feature off).
+    /// How much of the sun the thickest cloud takes by day (straight up, as the sky draws it; what a thinner one
+    /// takes goes with its optical depth, so a veil takes a few per cent of this). What is left is the sky's fill, which the shaders give back, so this is the depth of the shade and not of
+    /// black. Low on purpose: under a layer 1.5 km up most of the ground's light is the bright sky around the cloud,
+    /// and a real cloud's shade on a desert is a soft dimming rather than a dark stain. I76_CLOUD_SHADOW overrides it
+    /// (0 turns the feature off).
     /// </summary>
-    public static readonly float DayStrength = Env("I76_CLOUD_SHADOW", 0.65f);
+    public const float DefaultStrength = 0.35f;
+    public static readonly float DayStrength = StrengthFrom(System.Environment.GetEnvironmentVariable("I76_CLOUD_SHADOW"));
+
+    /// <summary>
+    /// Metres of ground a shade's edge spreads over: the cover is read at a mip level this coarse. A cloud's own edge
+    /// is a veil, and its shade's penumbra on the ground is wider still; the fine structure the sky draws on the
+    /// cloud would only crawl under a car. I76_CLOUD_SOFT overrides it, within <see cref="SoftRange"/>.
+    /// </summary>
+    public const float DefaultSoft = 250f;
+    public static readonly (float Min, float Max) SoftRange = (20f, 2000f);
+    public static readonly float Soft = SoftFrom(System.Environment.GetEnvironmentVariable("I76_CLOUD_SOFT"));
 
     /// <summary>
     /// The same by moonlight, which is a fiftieth of daylight and needs the ground lit enough to drive on.
@@ -43,18 +55,10 @@ public static class CloudShadow
     /// </summary>
     public static readonly float Shine = Env("I76_CLOUD_SHINE", 0.6f);
 
-    /// <summary>
-    /// Graphic Detail's Cloud Speed, and what each choice divides the scroll by. The sky and the shade read one
-    /// global, so a quarter speed is a quarter for both and a shadow cannot run ahead of its cloud.
-    /// </summary>
-    public static readonly string[] SpeedNames = ["Normal", "Half", "Quarter"];
-    public static readonly float[] Speeds = [1.0f, 0.5f, 0.25f];
-
     private static float _strength;       // the mission's, before the look turns it off
     private static bool _mode1997;
     private static bool _enabled = true;  // Graphic Detail's Cloud Shadows
     private static bool _sceneOff;        // a scene that lights itself is up: the garage, with its own noon
-    private static int _speed;
     private static Vector3 _fill;
 
     /// <summary>
@@ -74,8 +78,10 @@ public static class CloudShadow
         ObjectLight.Set("i76_cloud_dome", new Vector2(radius, drop));
         ObjectLight.Set("i76_cloud_scroll", Param(sky, "scroll_per_second", 0.02997f));
         ObjectLight.Set("i76_cloud_shine", Shine);
+        ObjectLight.Set("i76_cloud_soft", Soft);
         _sceneOff = false;    // a mission's own sky: whatever scene was up before this is gone
-        ObjectLight.Set("i76_cloud_speed", Speeds[_speed]);
+        // a new sky starts flat; Main's ApplyClouds hands over the volumetric layer when it swaps the shader in
+        if (!sky.Shader.ResourcePath.Contains("volumetric")) SetLayer(null);
         // the sheet's open-sky and cloud colours, measured per mission (SkyColours.Measure), read as the sky reads
         // them; the cover ramp over that cloudiness is the sky's, with the capture hook over it: I76_CLOUD_SPAN=0,0.05
         // reads the whole sheet as cloud, which is how a shade is looked at without waiting for one to blow over the car
@@ -130,21 +136,60 @@ public static class CloudShadow
     }
 
     /// <summary>
-    /// Graphic Detail's Cloud Speed: an index into <see cref="Speeds"/>. Both the sky's drift and the shade's
-    /// multiply the engine's own clock, so a change slides the pattern once rather than carrying its place over;
-    /// what cannot happen is the two parting company.
+    /// The volumetric layer, off the sky's own material (sky_volumetric.gdshaderinc), or null when the sky is flat:
+    /// the cover map, the noise that pushes it about, the floor, depth, repeat and shear, the wind's way, the haze.
+    /// The shade reads the cover through the same placement as the sky (cloud_layer.gdshaderinc), so these are the
+    /// only numbers it needs, and none of them is written twice.
     /// </summary>
-    public static void SetSpeed(int choice)
+    public static void SetLayer(ShaderMaterial? vol)
     {
-        _speed = SpeedFor(choice);
-        ObjectLight.Set("i76_cloud_speed", Speeds[_speed]);
+        if (vol is null || vol.GetShaderParameter("cover_map").As<Texture2D>() is not { } cover
+            || vol.GetShaderParameter("shape_noise_far").As<Texture3D>() is not { } noise)
+        {
+            ObjectLight.Set("i76_cloud_volumetric", false);
+            return;
+        }
+        // textures through the rendering server, as the flat sheet: ObjectLight would put a freed one back later
+        RenderingServer.GlobalShaderParameterSet("i76_cloud_cover_map", cover);
+        RenderingServer.GlobalShaderParameterSet("i76_cloud_push", noise);
+        ObjectLight.Set("i76_cloud_layer", new Vector4(Param(vol, "cloud_floor", 1500f), Param(vol, "cloud_depth", 450f),
+            Param(vol, "cover_tile", 5000f), Param(vol, "shear", 200f)));
+        ObjectLight.Set("i76_cloud_noise", new Vector4(Param(vol, "warp", 200f), Param(vol, "push_scale", 7200f),
+            Param(vol, "stretch", 1.5f), Param(vol, "slant_thin", 0.7f)));
+        ObjectLight.Set("i76_cloud_reach", new Vector4(Param(vol, "haze_distance", 13000f), Param(vol, "max_distance", 60000f),
+            Param(vol, "planet_radius", 6371000f), 0f));
+        _wind = vol.GetShaderParameter("wind").VariantType == Variant.Type.Vector2 ? vol.GetShaderParameter("wind").AsVector2() : new Vector2(-129f, -129f);
+        ObjectLight.Set("i76_cloud_volumetric", true);
     }
 
-    /// <summary>The setting, with I76_CLOUD_SPEED (0 or normal, 1 or half, 2 or quarter) over it: the capture hook for the drift.</summary>
-    public static int SpeedFor(int setting) => System.Environment.GetEnvironmentVariable("I76_CLOUD_SPEED")?.ToLowerInvariant() switch
+    private static Vector2 _wind;
+
+    /// <summary>
+    /// Each frame with the volumetric layer: the wind's drift on the sky's own clock (its cloud_time, the mission's
+    /// sim seconds) and the eye in game coordinates, as the sky's game_eye has them. Not held by ObjectLight: the next
+    /// frame sets them again.
+    /// </summary>
+    public static void SetDrift(double cloudTime, System.Numerics.Vector3 gameEye)
     {
-        "0" or "normal" => 0, "1" or "half" => 1, "2" or "quarter" => 2, _ => Math.Clamp(setting, 0, Speeds.Length - 1),
-    };
+        var d = Drift(_wind, cloudTime);
+        RenderingServer.GlobalShaderParameterSet("i76_cloud_drift", new Vector4(d.X, d.Y, WindDir(_wind).X, WindDir(_wind).Y));
+        RenderingServer.GlobalShaderParameterSet("i76_cloud_eye", new Vector3(gameEye.X, gameEye.Y, gameEye.Z));
+    }
+
+    /// <summary>How far the wind has carried the layer by <paramref name="cloudTime"/> (game x, z metres): the sky's wind x cloud_time.</summary>
+    public static Vector2 Drift(Vector2 wind, double cloudTime) => new((float)(wind.X * cloudTime), (float)(wind.Y * cloudTime));
+
+    /// <summary>The wind's way, as the sky's wind_dir().</summary>
+    public static Vector2 WindDir(Vector2 wind) => wind.LengthSquared() > 1e-6f ? wind.Normalized() : new Vector2(-0.70710678f, -0.70710678f);
+
+    /// <summary>I76_CLOUD_SHADOW, or the default: 0 to 1, a value past either end held at it.</summary>
+    public static float StrengthFrom(string? env) => Parse(env) is { } v ? Mathf.Clamp(v, 0f, 1f) : DefaultStrength;
+
+    /// <summary>I76_CLOUD_SOFT, or the default: metres, held within <see cref="SoftRange"/>.</summary>
+    public static float SoftFrom(string? env) => Parse(env) is { } v ? Mathf.Clamp(v, SoftRange.Min, SoftRange.Max) : DefaultSoft;
+
+    private static float? Parse(string? s) =>
+        float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && float.IsFinite(v) ? v : null;
 
     /// <summary>
     /// Where the sun above a point of the world (Godot frame, so the eye is at the origin) meets the sky's sheet,
@@ -173,6 +218,83 @@ public static class CloudShadow
     {
         var e = hit.Y / Mathf.Max(hit.Length(), 1f);
         var t = Mathf.Clamp(e / 0.12f, 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    /// <summary>The volumetric layer's numbers the shade reads (sky_volumetric's uniforms; game frame, metres).</summary>
+    public readonly record struct Layer(float Floor, float Depth = 450f, float Tile = 5000f, float Shear = 200f,
+        float Stretch = 1.5f, float SlantThin = 0.7f, float Haze = 13000f, float MaxDistance = 60000f, float Planet = 6371000f);
+
+    /// <summary>The smallest t ≥ 0 where h0 + gy t + k t² is x, or -1 (cloud_layer.gdshaderinc's i76_first_at).</summary>
+    public static float FirstAt(float h0, float gy, float k, float x)
+    {
+        float c = h0 - x;
+        if (k < 1e-12f) { float t = -c / gy; return MathF.Abs(gy) > 1e-6f && t >= 0f ? t : -1f; }
+        float disc = gy * gy - 4f * k * c;
+        if (disc < 0f) return -1f;
+        float sq = MathF.Sqrt(disc);
+        float q = -0.5f * (gy + (gy >= 0f ? sq : -sq));
+        float r1 = q / k, r2 = MathF.Abs(q) > 1e-12f ? c / q : r1;
+        float lo = MathF.Min(r1, r2), hi = MathF.Max(r1, r2);
+        return lo >= 0f ? lo : hi >= 0f ? hi : -1f;
+    }
+
+    /// <summary>
+    /// Where the layer reads its cover for a point at game x, z <paramref name="xz"/>, <paramref name="hf"/> of the way up,
+    /// with the wind's <paramref name="drift"/> and the coarse noise's <paramref name="push"/>: in repeats of the cover.
+    /// The sky's cover_at_uv and the shade both place it this way (cloud_layer.gdshaderinc).
+    /// </summary>
+    public static Vector2 CoverUv(Vector2 xz, float hf, Layer l, Vector2 drift, Vector2 windDir, Vector2 push) =>
+        (xz - drift + windDir * (l.Shear * hf) + push) / l.Tile;
+
+    /// <summary>
+    /// How much of the sun reaches a point (game frame; the eye too) under the volumetric layer: the shaders'
+    /// i76_cloud_shade with i76_cloud_layer_shade, as a number a test can hold. <paramref name="cover"/> is the
+    /// cover map read at a uv and a mip level (the flat sky's density there, 0..1); the coarse noise's push is taken
+    /// as <paramref name="push"/> (zero by default). 1 where the way up the sun misses the layer, the sun is low, or
+    /// the cloud is past the sky's reach; 1 - strength under the thickest cloud (the shade goes with the optical depth up the sun, so a veil barely registers).
+    /// </summary>
+    public static float LayerShade(Vector3 point, Vector3 eye, Vector3 sun, Layer l, Vector2 drift, Vector2 windDir,
+        Func<Vector2, float, float> cover, float strength, float soft, int coverSize = 1024, Vector2 push = default)
+    {
+        if (strength <= 0f) return 1f;
+        strength *= SmoothStep(0.08f, 0.3f, sun.Y);
+        if (strength <= 0f) return 1f;
+        var p = point - eye;
+        float h0 = eye.Y + p.Y - l.Floor + (p.X * p.X + p.Z * p.Z) / (2f * l.Planet);
+        float gy = sun.Y + (p.X * sun.X + p.Z * sun.Z) / l.Planet;
+        float k = (sun.X * sun.X + sun.Z * sun.Z) / (2f * l.Planet);
+        float tm = FirstAt(h0, gy, k, 0.5f * l.Depth);
+        if (tm < 0f) return 1f;
+        float dist = (p + sun * tm).Length();
+        if (dist >= l.MaxDistance) return 1f;
+        float x = dist / l.Haze;
+        strength *= MathF.Exp(-x * x);
+        if (strength < 0.002f) return 1f;
+        float lod = CoverLod(soft, l.Tile, coverSize);
+        float od = 0f;
+        for (int j = 0; j < 3; j++)
+        {
+            float hf = (j + 0.5f) / 3f;
+            float t = tm + (hf - 0.5f) * l.Depth / (gy + 2f * k * tm);
+            if (t < 0f) continue;
+            var at = point + sun * t;
+            float c = SmoothStep(0.03f, 0.75f, cover(CoverUv(new Vector2(at.X, at.Z), hf, l, drift, windDir, push), lod));
+            od -= MathF.Log(1f - 0.92f * c);
+        }
+        float tau = od / 3f * MathF.Pow(Math.Clamp(sun.Y, 0.02f, 1f), l.SlantThin - 1f);
+        return 1f - strength * MathF.Min(tau / ThickestDepth, 1f);
+    }
+
+    /// <summary>The optical depth of the thickest cloud straight up: the sky lets 8% through it (-ln 0.08).</summary>
+    public const float ThickestDepth = 2.5257f;
+
+    /// <summary>The cover's mip level for a softness: a texel of that level spans <paramref name="soft"/> metres.</summary>
+    public static float CoverLod(float soft, float tile, int coverSize) => MathF.Log2(MathF.Max(soft / (tile / coverSize), 1f));
+
+    private static float SmoothStep(float a, float b, float x)
+    {
+        float t = Math.Clamp((x - a) / (b - a), 0f, 1f);
         return t * t * (3f - 2f * t);
     }
 

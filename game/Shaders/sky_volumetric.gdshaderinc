@@ -15,6 +15,7 @@
 // sky_volumetric.gdshader half, sky_volumetric_quarter.gdshader a quarter), their light in the full pass, which lays them
 // over the sky. The radiance cube map keeps the flat clouds.
 #include "sky_modern.gdshaderinc"
+#include "cloud_layer.gdshaderinc"   // the layer's placement, which its shade on the ground reads too (cloud_shadow.gdshaderinc)
 
 uniform sampler2D cover_map : filter_linear_mipmap, repeat_enable;   // the flat sky's cloud density 0..1 over a repeat of `clouds` (CloudNoise.Cover)
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap, repeat_enable;   // `clouds` with mipmaps (cloud_albedo's colours)
@@ -56,19 +57,6 @@ uniform float max_step = 100.0;
 // height over the layer's floor of a point at p from the eye at e (game frame), the floor falling d^2/2R with the distance d
 float floor_height(vec3 e, vec3 p) { return e.y + p.y - cloud_floor + dot(p.xz, p.xz) / (2.0 * planet_radius); }
 
-// the smallest t >= 0 where the ray's height over the floor, h0 + gy t + k t^2, is x (or -1: never)
-float first_at(float h0, float gy, float k, float x) {
-	float c = h0 - x;
-	if (k < 1e-12) { float t = -c / gy; return (abs(gy) > 1e-6 && t >= 0.0) ? t : -1.0; }
-	float disc = gy * gy - 4.0 * k * c;
-	if (disc < 0.0) return -1.0;
-	float sq = sqrt(disc);
-	float q = -0.5 * (gy + (gy >= 0.0 ? sq : -sq));
-	float r1 = q / k, r2 = abs(q) > 1e-12 ? c / q : r1;
-	float lo = min(r1, r2), hi = max(r1, r2);
-	return lo >= 0.0 ? lo : (hi >= 0.0 ? hi : -1.0);
-}
-
 // the wind's way over game x, z (its speed is wind)
 vec2 wind_dir() { return dot(wind, wind) > 1e-6 ? normalize(wind) : vec2(-0.70710678, -0.70710678); }
 
@@ -81,22 +69,12 @@ float cover_at_uv(vec3 e, vec3 p, float lod, bool push_it, out float hf, out vec
 	// carried by the wind: the cover and the noise together
 	vec2 w = e.xz + p.xz - wind * cloud_time;
 	vec2 wd = wind_dir();
-	vec2 ws = w - wd * dot(w, wd) * (1.0 - 1.0 / stretch);
-	q = vec3(ws.x, hf * cloud_depth, ws.y);
-	vec2 uv = w + wd * (shear * hf);
-	if (push_it) {
-		// (the same push all the way up: one varying with height laid the layer in strata, lines along every slanting cloud;
-		// gentle, a push that changed faster than the distance folded the cover over on itself; and smooth: read linearly
-		// the noise creased the cover along its texel grid, parallel lines across the sky, so the place within a texel is
-		// eased first, a smooth slope across the grid)
-		float nn = float(textureSize(shape_noise_far, 0).x);
-		vec2 tc = q.xz / push_scale * nn + 0.5;
-		vec2 fc = fract(tc);
-		tc = (floor(tc) + fc * fc * (3.0 - 2.0 * fc) - 0.5) / nn;
-		vec2 push = vec2(textureLod(shape_noise_far, vec3(tc.x, 0.5 / nn, tc.y), 0.0).r, textureLod(shape_noise_far, vec3(tc.y + 0.37, 9.5 / nn, tc.x + 0.61), 0.0).r) - 0.5;
-		uv += push * (2.0 * warp);
-	}
-	uv /= cover_tile;
+	q = i76_layer_q(w, hf, wd, stretch, cloud_depth);
+	// (the same push all the way up: one varying with height laid the layer in strata, lines along every slanting cloud;
+	// gentle, a push that changed faster than the distance folded the cover over on itself; and smooth: read linearly
+	// the noise creased the cover along its texel grid, parallel lines across the sky, so the place within a texel is
+	// eased first, a smooth slope across the grid)
+	vec2 uv = i76_layer_cover_uv(w, hf, wd, shear, push_it ? i76_layer_push(q.xz, shape_noise_far, push_scale, warp) : vec2(0.0), cover_tile);
 	cuv = uv;
 	// the cover a few mip levels coarser: the clouds' depth follows it (the fine cover's wisps as the depth of every cloud's
 	// floor and roof made them corrugated, and seen slanting each fold was a bright line)
@@ -186,9 +164,9 @@ vec4 march(vec3 eyedir, vec3 cam) {
 	// where the ray is in the layer: its height over the curved floor is h0 + g.y t + k t^2
 	float h0 = e.y - cloud_floor, k = dot(g.xz, g.xz) / (2.0 * planet_radius);
 	float t0, t1;
-	if (h0 < 0.0) { t0 = first_at(h0, g.y, k, 0.0); t1 = first_at(h0, g.y, k, cloud_depth); }
-	else if (h0 <= cloud_depth) { t0 = 0.0; float a = first_at(h0, g.y, k, 0.0), b = first_at(h0, g.y, k, cloud_depth); t1 = a < 0.0 ? b : (b < 0.0 ? a : min(a, b)); }
-	else { t0 = first_at(h0, g.y, k, cloud_depth); float a = first_at(h0, g.y, k, 0.0); t1 = a >= 0.0 ? a : t0 + 4.0 * cloud_depth / max(abs(g.y), 0.05); }
+	if (h0 < 0.0) { t0 = i76_first_at(h0, g.y, k, 0.0); t1 = i76_first_at(h0, g.y, k, cloud_depth); }
+	else if (h0 <= cloud_depth) { t0 = 0.0; float a = i76_first_at(h0, g.y, k, 0.0), b = i76_first_at(h0, g.y, k, cloud_depth); t1 = a < 0.0 ? b : (b < 0.0 ? a : min(a, b)); }
+	else { t0 = i76_first_at(h0, g.y, k, cloud_depth); float a = i76_first_at(h0, g.y, k, 0.0); t1 = a >= 0.0 ? a : t0 + 4.0 * cloud_depth / max(abs(g.y), 0.05); }
 	if (t0 < 0.0 || t0 >= max_distance) return vec4(0.0, 0.0, 0.0, 1.0);   // r 0: no layer this way
 	if (t1 < 0.0) t1 = max_distance;
 	t1 = min(t1, max_distance);
@@ -253,7 +231,7 @@ vec4 clouds_light(vec3 eyedir, vec3 cam, vec4 v) {
 	// where along this pixel's own view the clouds are seen: where it reaches the height the reduced pass found them at
 	// (the distance itself, blended between the reduced pass's pixels, put the shading's samples hundreds of metres off
 	// along a low view, by a different amount in each 2x2 block: stair-stepped streaks that crawled in motion)
-	float tm = v.g > 0.5 ? first_at(e.y - cloud_floor, g.y, dot(g.xz, g.xz) / (2.0 * planet_radius), clamp(v.r, 0.0, 1.0) * cloud_depth) : -1.0;
+	float tm = v.g > 0.5 ? i76_first_at(e.y - cloud_floor, g.y, dot(g.xz, g.xz) / (2.0 * planet_radius), clamp(v.r, 0.0, 1.0) * cloud_depth) : -1.0;
 	if (tm > 0.0 && tm < max_distance) {
 		float cover_texel = cover_tile / float(textureSize(cover_map, 0).x);
 		vec3 p = g * tm;

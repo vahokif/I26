@@ -23,3 +23,8 @@ The Sim and Net tests need no game install. Tests that read game files need `I76
 
 Run the suite before sending a change, and check visual changes in both looks (modern and `--1997`).
 Pull requests: one logical change each, with a description of how you checked it.
+
+A change to what the game draws (shaders, lighting, sky, effects, HUD, camera, menus) needs before and
+after screenshots in the pull request's description: the same place, camera and settings with the change
+off and on, at a size where the difference shows, and a shot of the 1997 look if it should be unchanged.
+Put them in the description, not in the repository.

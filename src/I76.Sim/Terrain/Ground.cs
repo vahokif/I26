@@ -106,9 +106,14 @@ public sealed class TerrainGround(TerrainTiles tiles, Surface[] surfaces, Outsid
     }
 
     /// <summary>Bilinear, floor of the sample coordinate, times 0.1 (or the drawn ground's, <see cref="Smooth"/>).</summary>
-    public float Height(double x, double z)
+    public float Height(double x, double z) => Drawn is { } d && d.TryQuery(x, z, out float dh, out _) ? dh : OriginalHeight(x, z);
+
+    /// <summary>
+    /// The original's heightfield whatever <see cref="Smooth"/> says: for what only reads the roads' heights, which the drawn ground
+    /// holds within 4 cm of it (the AI's road network), so a mission's build need not make the drawn ground along every road.
+    /// </summary>
+    public float OriginalHeight(double x, double z)
     {
-        if (Drawn is { } d && d.TryQuery(x, z, out float dh, out _)) return dh;
         if (Flat(x, z)) return 0;
         float fx = Scale * (float)x, fz = Scale * (float)z;
         int sx = (int)MathF.Floor(fx), sz = (int)MathF.Floor(fz);

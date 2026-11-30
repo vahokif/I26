@@ -576,7 +576,7 @@ public sealed partial class MissionSetup
         combat.NitroRules = vfs.Install.IsNitro;
         combat.FreeForAll = network && meleeRules?.TeamPlay != true;
         combat.Team = v => teamOf.TryGetValue(v, out var t) ? t : ms?.Host.Of(v)?.Team ?? 0;
-        if (ms is not null) { ms.Combat = combat; ms.Host.Combat = combat; ms.Host.Roads = Ai.RoadNetwork.Build(w.Mission, (x, z) => terrain.Height(x, z)); }
+        if (ms is not null) { ms.Combat = combat; ms.Host.Combat = combat; ms.Host.Roads = Ai.RoadNetwork.Build(w.Mission, (x, z) => terrain.OriginalHeight(x, z)); }   // road points: the drawn ground is within 4 cm there
         // each car's damage state, in load order (the original draws one rand() per special)
         foreach (var (p, _, v) in cars)
             if (v.Build is { } b && v.ObjectClass is not (8 or 9)) v.Health = I76.Sim.Damage.VehicleDamage.Create(v, b, world.IsPlayerSide(v), rand);

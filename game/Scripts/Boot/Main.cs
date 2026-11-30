@@ -1011,7 +1011,9 @@ public partial class Main : Node3D
         var setup = I76.Sim.Missions.MissionSetup.Build(builder.Vfs, w, builder.Assembler!, requested, origin, script: _opt.Ai == "script",
             rand: new I76.Sim.Rng.CrtRand(randSeed), melee: roster,
             // one player at one machine: the poems may come in any order (from the same seed, so a run repeats)
-            seed: unchecked((int)randSeed));
+            seed: unchecked((int)randSeed),
+            // Smooth Terrain Physics (Play Options; --smooth-terrain): the cars on the modern look's drawn ground, whatever the look
+            smoothTerrain: _opt.SmoothTerrain ?? I76.Game.Shell.ShellSettings.Load().SmoothTerrain);
         return (setup, randSeed, roster);
     }
 

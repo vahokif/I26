@@ -13,7 +13,9 @@ public readonly record struct GroundBox(Vector2 Centre, Vector2 AxisU, float Hal
     /// <summary>Whether the box, grown by <paramref name="margin"/> on every side, overlaps the rectangle [min, max] (separating axes).</summary>
     public bool Overlaps(Vector2 min, Vector2 max, float margin)
     {
-        var u = AxisU.LengthSquared() < 1e-8f ? Vector2.UnitX : Vector2.Normalize(AxisU);
+        // in scalars (DetMath.Dot): the modern terrain's held cells, which the simulation's smooth ground is built from, are the same on every processor
+        float l2 = DetMath.Dot(AxisU, AxisU);
+        var u = l2 < 1e-8f ? Vector2.UnitX : AxisU / MathF.Sqrt(l2);
         var v = new Vector2(-u.Y, u.X);
         float hu = HalfU + margin, hv = HalfV + margin;
         // the box's own reach along x and z against the rectangle's
@@ -22,8 +24,8 @@ public readonly record struct GroundBox(Vector2 Centre, Vector2 AxisU, float Hal
         // the rectangle's reach along the box's axes
         var c = (min + max) * 0.5f - Centre;
         var h = (max - min) * 0.5f;
-        if (MathF.Abs(Vector2.Dot(c, u)) > hu + MathF.Abs(u.X) * h.X + MathF.Abs(u.Y) * h.Y) return false;
-        if (MathF.Abs(Vector2.Dot(c, v)) > hv + MathF.Abs(v.X) * h.X + MathF.Abs(v.Y) * h.Y) return false;
+        if (MathF.Abs(DetMath.Dot(c, u)) > hu + MathF.Abs(u.X) * h.X + MathF.Abs(u.Y) * h.Y) return false;
+        if (MathF.Abs(DetMath.Dot(c, v)) > hv + MathF.Abs(v.X) * h.X + MathF.Abs(v.Y) * h.Y) return false;
         return true;
     }
 }
@@ -44,12 +46,12 @@ public static class GroundFootprints
     {
         var place = Affine.FromEngine(p.Object.Rotation, pos);
         var u = place.Rotate(Vector3.UnitX); var w = place.Rotate(Vector3.UnitZ);
-        float lu = new Vector2(u.X, u.Z).Length(), lw = new Vector2(w.X, w.Z).Length();
+        float lu = MathF.Sqrt(u.X * u.X + u.Z * u.Z), lw = MathF.Sqrt(w.X * w.X + w.Z * w.Z);
         foreach (var part in model.Parts)
         {
             if (part.Mesh.Vertices.Length == 0) continue;
             var mn = new Vector3(float.MaxValue); var mx = new Vector3(float.MinValue);
-            foreach (var v in part.Mesh.Vertices) { var q = part.ToModel.Apply(v); mn = Vector3.Min(mn, q); mx = Vector3.Max(mx, q); }
+            foreach (var v in part.Mesh.Vertices) { var q = part.ToModel.Apply(v); mn = DetMath.Min(mn, q); mx = DetMath.Max(mx, q); }
             var centre = place.Apply((mn + mx) * 0.5f);
             // the part's lowest corner in the world, against the ground under its middle
             float lowest = float.MaxValue;
@@ -109,8 +111,8 @@ public static class GroundFootprints
             if (model is null) continue;
             var verts = model.Parts.SelectMany(part => part.Mesh.Vertices.Select(v => part.ToModel.Apply(v))).ToList();
             if (verts.Count == 0) continue;
-            var mn = verts.Aggregate(new Vector3(float.MaxValue), Vector3.Min);
-            var mx = verts.Aggregate(new Vector3(float.MinValue), Vector3.Max);
+            var mn = verts.Aggregate(new Vector3(float.MaxValue), DetMath.Min);
+            var mx = verts.Aggregate(new Vector3(float.MinValue), DetMath.Max);
             var place = Affine.FromEngine(p.Object.Rotation, world.GroundedPosition(p));
             // along the model's longer side; each end's height is its highest vertex within a metre of it
             bool alongX = mx.X - mn.X >= mx.Z - mn.Z;

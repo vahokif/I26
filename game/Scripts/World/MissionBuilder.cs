@@ -496,6 +496,8 @@ public sealed class MissionBuilder(AssetVfs vfs)
         Stage("build start");
         var asm = Assembler = new ModelAssembler(vfs);
         var world = World = new MissionWorld(vfs, asm, msnPath);
+        // Smooth Terrain Physics stands the cars on the surface drawn here (one surface for the drawing and the simulation)
+        world.ModernSurfaceSource = () => TerrainNode.SurfaceFor(world);
         WorldLoaded?.Invoke(world);
         GroundListDrawn = I76.Game.Editor.EditorSession.Active && !I76.Game.Editor.EditorSession.Playtest || RoadPieceObjects.GroundListDrawn(world.Mission);
         // a map too big to hold at once streams its ground (TerrainNode); its modern look is built with the rest, not deferred

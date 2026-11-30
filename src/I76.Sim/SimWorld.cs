@@ -41,6 +41,26 @@ public sealed partial class SimWorld(IGround ground, CrtRand rand)
     public bool IsPlayerSide(Vehicle? v) => v is not null && (ReferenceEquals(v, Player) || Coop && Humans.Contains(v));
     public VehicleStep Step { get; } = new(ground, rand) { ExternalContacts = true };
 
+    /// <summary>
+    /// Smooth Terrain Physics (Play Options; online the host's; docs/deviations.md): the cars drive and collide on the modern look's
+    /// drawn ground (<see cref="Terrain.TerrainGround.Smooth"/>), whatever the look, rather than the original's heightfield. Off by
+    /// default. A rule of the game, so the snapshot carries it and a restore takes it back.
+    /// </summary>
+    public bool SmoothTerrain
+    {
+        get => _smoothTerrain;
+        set { _smoothTerrain = value; if (TerrainOf(Ground) is { } t) t.Smooth = value; }
+    }
+    private bool _smoothTerrain;
+
+    /// <summary>The heightfield under a ground (a mission's under its structures), or null.</summary>
+    public static Terrain.TerrainGround? TerrainOf(Terrain.IGround g) => g switch
+    {
+        Collision.WorldGround wg => wg.Terrain,
+        Terrain.TerrainGround t => t,
+        _ => null,
+    };
+
     /// <summary>AI-driven vehicles and what they do this frame (placeholder behaviours until the FSM runs them).</summary>
     public Dictionary<Vehicle, (Ai.AiBlock Ai, Func<Vehicle, System.Numerics.Vector3?> Target)> Ai { get; } = [];
     /// <summary>Each car's collide callback for a car-against-car contact (the original calls A's, then B's).</summary>

@@ -176,7 +176,9 @@ public partial class TerrainNode : Node3D
     /// </summary>
     internal static ITerrainSurface SurfaceFor(MissionWorld world)
     {
-        var surf = MakeSurface(world);
+        // made once a mission (the drawing, the horizon's floor and Smooth Terrain Physics share it); in the map editor each time, as
+        // its edits change the surface in place
+        var surf = I76.Game.Editor.EditorSession.Active ? MakeSurface(world) : Made.GetValue(world, w => new Lazy<ITerrainSurface>(() => MakeSurface(w))).Value;
         if (TerrainSurface.FreeAll) ReportFreeGap(world, surf);
         return surf;
     }
@@ -212,6 +214,8 @@ public partial class TerrainNode : Node3D
             GD.Print($"terrain: I76_TERRAIN_FREE=1: drawn ground off the simulation's on drivable cells ({gaps.Count} points): median {gaps[gaps.Count / 2]:0.00} m, 99% {gaps[(int)(gaps.Count * 0.99)]:0.00} m, worst {gaps[^1]:0.00} m");
         });
     }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MissionWorld, Lazy<ITerrainSurface>> Made = new();
 
     private static ITerrainSurface MakeSurface(MissionWorld world)
     {

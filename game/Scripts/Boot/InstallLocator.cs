@@ -21,6 +21,7 @@ namespace I76.Game.Boot;
 ///   --password WORD   (with --host-listen: the game needs it; with --connect or --join-anet: the one to join with; never saved)
 ///   --restrict a,b,c   (with --host-listen: WEAPON RESTRICTIONS, as i26-server's: all, slugs, mortars, missiles, flames, droppers, a .gdf, class:tier; specials, jammer, nitro, blower ...)
 ///   --turrets  (with --host-listen: cars may carry several roof turrets; else the host form's setting)
+///   --smooth-terrain | --no-smooth-terrain   (Smooth Terrain Physics, the cars on the modern look's drawn ground: for single player and a listen host; else the settings)
 ///   --hidden   (with --host-listen: the game allows the hidden weapons and cars; else the Hidden Weapons & Cars setting)
 ///   --invite-only   (with --host-listen: each join waits for the host's Ctrl+Y / Ctrl+N, Ctrl+H to ask about the next first)
 ///   --join-anet HOST[:PORT] [--session NAME] [--name N] [--car X.vcf] [--team T]   (a game listed on that anet server: the one named, else the first)
@@ -158,6 +159,10 @@ public sealed class LaunchOptions
     public bool? Crosshair { get; set; }
     /// <summary>--turrets-1997 / --turrets-1998: whether a listen server's turrets turn as the 1997 CD build's (null: the host form's setting).</summary>
     public bool? Turrets1997 { get; set; }
+    /// <summary>--smooth-terrain / --no-smooth-terrain: Smooth Terrain Physics for a single-player start (null: Play Options' setting).</summary>
+    public bool? SmoothTerrain { get; set; }
+    /// <summary>The same for a listen server: --smooth-terrain / --no-smooth-terrain, or the shell's host form (null: its setting).</summary>
+    public bool? HostSmoothTerrain { get; set; }
     /// <summary>--map-downloads ask|always|never: a host's custom map this install lacks (null: the setting).</summary>
     public int? MapDownloads { get; set; }
     /// <summary>--seed N: every mission's rand stream starts at N (spawn points, AI choices, damage rolls, debris), to reproduce a run.</summary>
@@ -337,6 +342,8 @@ public sealed class LaunchOptions
                 case "--crosshair": o.Crosshair = true; break;
                 case "--turrets-1997": o.Turrets1997 = true; break;
                 case "--turrets-1998": o.Turrets1997 = false; break;
+                case "--smooth-terrain": o.SmoothTerrain = o.HostSmoothTerrain = true; break;
+                case "--no-smooth-terrain": o.SmoothTerrain = o.HostSmoothTerrain = false; break;
                 case "--no-crosshair": o.Crosshair = false; break;
                 case "--map-downloads":
                 {

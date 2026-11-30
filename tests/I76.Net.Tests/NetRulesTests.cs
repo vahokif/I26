@@ -333,6 +333,33 @@ public class NetRulesTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.False(new ServerOptions { Install = install }.Turrets1997);
     }
 
+    /// <summary>
+    /// The host's Smooth Terrain Physics is the server's ground (its mission built on the drawn ground), reaches the players in the join
+    /// accept (their mirror stands its prediction on the same ground) and the listing, and goes across a host migration with the options.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheHostsSmoothTerrainIsTheServersAndReachesTheClients(bool on)
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m01", Port = 0, SmoothTerrain = on });
+        Assert.Equal(on, server.Host.Setup.World.SmoothTerrain);
+        Assert.Equal(on, I76.Sim.SimWorld.TerrainOf(server.Host.Setup.World.Ground)!.Smooth);
+        server.Start();
+        using var a = Connect(server, "Alice");
+        Pump(() => a.State == ClientState.Joined, a);
+        Assert.Equal(ClientState.Joined, a.State);
+        Assert.Equal(on, a.Accept!.SmoothTerrain);
+        var mirror = new ClientWorld(HostTests.Mirror("m01"), a.Accept);
+        Assert.Equal(on, mirror.Setup.World.SmoothTerrain);
+        Assert.Equal(on, I76.Sim.SimWorld.TerrainOf(mirror.Setup.World.Ground)!.Smooth);
+        Assert.Equal(on, server.Invoke(h => h.Info()).SmoothTerrain);
+        var json = new System.Text.Json.JsonSerializerOptions { IncludeFields = true };
+        Assert.Equal(on, System.Text.Json.JsonSerializer.Deserialize<ServerOptions>(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(server.Options with { Install = "" }, json), json)!.SmoothTerrain);
+        Assert.False(new ServerOptions { Install = install }.SmoothTerrain);
+    }
+
     private static MeleeClient Connect(NetMeleeServer server, string name)
     {
         var c = new MeleeClient();

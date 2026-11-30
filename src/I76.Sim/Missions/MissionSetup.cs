@@ -323,7 +323,7 @@ public sealed partial class MissionSetup
     /// </param>
     public static MissionSetup Build(AssetVfs vfs, MissionWorld w, ModelAssembler asm, string? requested = null,
         System.Numerics.Vector3 origin = default, bool script = true, CrtRand? rand = null, IReadOnlyList<string>? melee = null,
-        MeleeRules? meleeRules = null, int seed = 1, CoopSetup? coop = null)
+        MeleeRules? meleeRules = null, int seed = 1, CoopSetup? coop = null, bool smoothTerrain = false)
     {
         if (melee is not null) coop = null;
         if (coop is not null && (coop.Cars.Count is < 1 or > 8)) throw new ArgumentOutOfRangeException(nameof(coop), "a co-op game has 1 to 8 humans");
@@ -332,7 +332,11 @@ public sealed partial class MissionSetup
         var settings = WorldSettings.Read(w.Mission);
         var surfaces = settings is null ? Enumerable.Repeat(new Surface(1.9f, 0.03f, 0, 0, 0), 8).ToArray() : TerrainGround.ReadSurfaces(settings);
         // past the map's tiles: the outside ground (the one the drawing reads too), the same on every machine
-        var terrain = new TerrainGround(w.Terrain, surfaces, w.Outside);
+        var terrain = new TerrainGround(w.Terrain, surfaces, w.Outside)
+        {
+            // Smooth Terrain Physics: the modern look's surface (the drawing's own when the game gives it, MissionWorld.ModernSurfaceSource), made when first turned on
+            DrawnSource = () => new DrawnGround(w.ModernSurfaceSource?.Invoke() ?? TerrainSurface.ForWorld(w), w.Terrain),
+        };
         var statics = new StaticWorld();
         var staticOf = new Dictionary<Placement, StaticObject>();
         var classes = new Dictionary<string, Func<string, uint>>(StringComparer.OrdinalIgnoreCase);
@@ -392,7 +396,7 @@ public sealed partial class MissionSetup
         }
         var ground = new WorldGround(terrain, statics);
         rand ??= new CrtRand(1);
-        var world = new SimWorld(ground, rand);
+        var world = new SimWorld(ground, rand) { SmoothTerrain = smoothTerrain };   // before the cars are stood on the ground
 
         static bool IsCar(string? d) => d?.EndsWith(".vcf", StringComparison.OrdinalIgnoreCase) == true;
         var def = string.IsNullOrEmpty(requested) ? null : requested.EndsWith(".vcf", StringComparison.OrdinalIgnoreCase) ? requested : requested + ".vcf";

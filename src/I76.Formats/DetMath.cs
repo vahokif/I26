@@ -309,6 +309,20 @@ public static class DetMath
         return Math.ScaleB(y, (int)k);
     }
 
+    /// <summary>
+    /// The hyperbolic tangent from <see cref="Exp(double)"/>: (1 − e^−2|x|) / (1 + e^−2|x|), its odd series below 1e-4 (where the
+    /// difference would lose digits) and ±1 past 22. Within a few ulp of the C library's away from 0, absolutely within 1e-16 near it.
+    /// </summary>
+    public static double Tanh(double x)
+    {
+        if (double.IsNaN(x)) return x;
+        double ax = Math.Abs(x), r;
+        if (ax > 22) r = 1;
+        else if (ax < 1e-4) r = ax - ax * ax * ax / 3;
+        else { double e = Exp(-2 * ax); r = (1 - e) / (1 + e); }
+        return double.IsNegative(x) ? -r : r;
+    }
+
     // ---- logarithm (musl log.c, from msun e_log.c) ----
     private const double Lg1 = 6.666666666666735130e-01, Lg2 = 3.999999999940941908e-01, Lg3 = 2.857142874366239149e-01,
         Lg4 = 2.222219843214978396e-01, Lg5 = 1.818357216161805012e-01, Lg6 = 1.531383769920937332e-01, Lg7 = 1.479819860511658591e-01;

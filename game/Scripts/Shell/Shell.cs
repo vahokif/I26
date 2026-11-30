@@ -84,6 +84,8 @@ public sealed record NetLaunch(int Mode)
     public bool Crosshair { get; init; }
     /// <summary>Hosting: the turrets turn as the 1997 CD build's (the form's Turrets; off: the 1998 build's).</summary>
     public bool Turrets1997 { get; init; }
+    /// <summary>Hosting: Smooth Terrain Physics, the cars on the modern look's drawn ground (GAME OPTIONS' SMOOTH TERRAIN PHYSICS; off).</summary>
+    public bool SmoothTerrain { get; init; }
     /// <summary>Hosting: the form's Bots, players the server drives (up to the free seats), and how well.</summary>
     public int Bots { get; init; }
     public I76.Sim.Missions.BotSkill BotSkill { get; init; } = I76.Sim.Missions.BotSkill.Normal;
@@ -1263,6 +1265,12 @@ public sealed class ShellSettings
     /// Offline only: a network game's is the host's (<see cref="HostTurrets1997"/>).
     /// </summary>
     public bool Turrets1997 { get; set; }
+    /// <summary>
+    /// The port's own: Smooth Terrain Physics (Play Options; shell.cfg [port] smooth_terrain, written only when on): the cars drive and
+    /// collide on the modern look's drawn ground, cliffs and all, rather than the original's heightfield, in either look, from the next
+    /// mission start. Offline only: a network game's is the host's (<see cref="HostSmoothTerrain"/>); a savestate keeps its own.
+    /// </summary>
+    public bool SmoothTerrain { get; set; }
     /// <summary>The port's own: a mission's briefing plays while the mission builds, in either look (Play Options' Load During Briefing; [port] briefing_while_loading, on, written only when off). Off: the build behind the loading card, then the briefing, as the original's.</summary>
     public bool BriefingWhileLoading { get; set; } = true;
     /// <summary>
@@ -1313,6 +1321,8 @@ public sealed class ShellSettings
     public bool HostCrosshair { get; set; }
     /// <summary>The port's own: a hosted game's turrets turn as the 1997 CD build's (the host form's Turrets; shell.cfg [port] host_turret_slew = 1997, written only then).</summary>
     public bool HostTurrets1997 { get; set; }
+    /// <summary>The port's own: a hosted game's Smooth Terrain Physics (GAME OPTIONS' SMOOTH TERRAIN PHYSICS; shell.cfg [port] host_smooth_terrain, written only when on).</summary>
+    public bool HostSmoothTerrain { get; set; }
     /// <summary>The port's own: CB Voice (Play Options; shell.cfg [port] cb_voice, written only when off): push-to-talk voice in network games. Off neither sends nor plays it.</summary>
     public bool CbVoice { get; set; } = true;
     /// <summary>The port's own: the microphone CB Voice uses (shell.cfg [port] cb_mic; Play Options steps through the sound system's list). Empty is the system default.</summary>
@@ -1476,6 +1486,9 @@ public sealed class ShellSettings
         // no version step: absent, the 1998 build's turrets
         s.Turrets1997 = (int)c.GetValue("port", "turret_slew", 1998) == 1997;
         s.HostTurrets1997 = (int)c.GetValue("port", "host_turret_slew", 1998) == 1997;
+        // no version step: absent, off (the original's ground)
+        s.SmoothTerrain = (bool)c.GetValue("port", "smooth_terrain", false);
+        s.HostSmoothTerrain = (bool)c.GetValue("port", "host_smooth_terrain", false);
         s.CbVoice = (bool)c.GetValue("port", "cb_voice", true);
         // no version step: absent (never chosen, or the old implicit default) is none; a saved device stays
         s.CbMic = (string)c.GetValue("port", "cb_mic", "");
@@ -1590,6 +1603,8 @@ public sealed class ShellSettings
         if (HostCrosshair) c.SetValue("port", "host_crosshair", true);
         if (Turrets1997) c.SetValue("port", "turret_slew", 1997);
         if (HostTurrets1997) c.SetValue("port", "host_turret_slew", 1997);
+        if (SmoothTerrain) c.SetValue("port", "smooth_terrain", true);
+        if (HostSmoothTerrain) c.SetValue("port", "host_smooth_terrain", true);
         if (!CbVoice) c.SetValue("port", "cb_voice", false);
         if (CbMic.Length > 0) c.SetValue("port", "cb_mic", CbMic);
         if (HiddenContent) c.SetValue("port", "hidden_content", true);

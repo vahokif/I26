@@ -49,6 +49,27 @@ public sealed class TerrainGround(TerrainTiles tiles, Surface[] surfaces, Outsid
     /// <summary>The heightfield's tiles (read only: the Developer panel's landmarks scan them).</summary>
     public TerrainTiles Tiles => tiles;
 
+    /// <summary>
+    /// Where the modern look's drawn ground comes from for <see cref="Smooth"/> (the mission build's: the same surface the drawing
+    /// makes), asked for the first time the ground turns smooth; null: it cannot.
+    /// </summary>
+    public Func<DrawnGround>? DrawnSource { get; set; }
+    private DrawnGround? _drawnMade;
+
+    /// <summary>The drawn ground the cars stand on while <see cref="Smooth"/>; null: the original's heightfield.</summary>
+    public DrawnGround? Drawn { get; private set; }
+
+    /// <summary>
+    /// Smooth Terrain Physics (docs/deviations.md): height and normal are the modern look's drawn triangles (<see cref="DrawnGround"/>)
+    /// wherever the drawing has a chunk; elsewhere, and while off (the default), the original's heightfield and normal rule below.
+    /// The surface ids and the impassable flags stay the samples' either way.
+    /// </summary>
+    public bool Smooth
+    {
+        get => Drawn is not null;
+        set => Drawn = value ? _drawnMade ??= DrawnSource?.Invoke() : null;
+    }
+
     public static Surface[] ReadSurfaces(WorldSettings w)
     {
         var s = new Surface[8];
@@ -84,9 +105,10 @@ public sealed class TerrainGround(TerrainTiles tiles, Surface[] surfaces, Outsid
         return fx >= 0 && fz >= 0 && fx <= 0x2800 && fz <= 0x2800;
     }
 
-    /// <summary>Bilinear, floor of the sample coordinate, times 0.1.</summary>
+    /// <summary>Bilinear, floor of the sample coordinate, times 0.1 (or the drawn ground's, <see cref="Smooth"/>).</summary>
     public float Height(double x, double z)
     {
+        if (Drawn is { } d && d.TryQuery(x, z, out float dh, out _)) return dh;
         if (Flat(x, z)) return 0;
         float fx = Scale * (float)x, fz = Scale * (float)z;
         int sx = (int)MathF.Floor(fx), sz = (int)MathF.Floor(fz);
@@ -118,6 +140,7 @@ public sealed class TerrainGround(TerrainTiles tiles, Surface[] surfaces, Outsid
     /// </summary>
     public Vector3 Normal(double x, double z)
     {
+        if (Drawn is { } d && d.TryQuery(x, z, out _, out var dn)) return dn;
         bool inRange = InRange(x, z);
         if (!inRange && Flat(x, z)) return Vector3.UnitY;
         double fx = Scale * x, fz = Scale * z;
@@ -138,7 +161,8 @@ public sealed class TerrainGround(TerrainTiles tiles, Surface[] surfaces, Outsid
         return new Vector3(gx * inv, inv, gz * inv);
     }
 
-    public (float Height, Vector3 Normal) Query(double x, double y, double z) => (Height(x, z), Normal(x, z));
+    public (float Height, Vector3 Normal) Query(double x, double y, double z) =>
+        Drawn is { } d && d.TryQuery(x, z, out float h, out var n) ? (h, n) : (Height(x, z), Normal(x, z));
     public float BareHeight(double x, double z) => Height(x, z);
     public Vector3 BareNormal(double x, double z) => Normal(x, z);
 

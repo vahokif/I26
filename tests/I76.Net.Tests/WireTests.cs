@@ -12,10 +12,10 @@ public class WireTests
     private static readonly I76.Formats.Imaging.CarPaint Red = new(new I76.Formats.Imaging.PaintColour(200, 10, 20), new I76.Formats.Imaging.PaintColour(1, 2, 3), I76.Formats.Imaging.PaintFinish.Metallic);
 
     [Fact]
-    public void TheProtocolIs27()
+    public void TheProtocolIs28()
     {
-        Assert.Equal(27, Protocol.Version);   // 27: the co-op lobby's rename, and the sim's portable maths (DetMath), whose games part from 26's
-        Assert.Equal(18, I76.Sim.Save.SnapshotHeader.CurrentVersion);
+        Assert.Equal(28, Protocol.Version);   // 28: the host's Smooth Terrain Physics (27: the co-op lobby's rename, and the sim's portable maths)
+        Assert.Equal(19, I76.Sim.Save.SnapshotHeader.CurrentVersion);
     }
 
     /// <summary>The host's ignition lock (protocol 23): the join accept's last byte and one of the listing's host rules; an older listing without them reads as off.</summary>
@@ -35,6 +35,11 @@ public class WireTests
             var r2 = new NetReader(w.Span);
             r2.U8();
             Assert.Equal(on, JoinAccept.Read(ref r2).Turrets1997);
+            w.Clear();
+            (acc with { SmoothTerrain = on }).Write(w);
+            var r3 = new NetReader(w.Span);
+            r3.U8();
+            Assert.Equal(on, JoinAccept.Read(ref r3).SmoothTerrain);
             w.Clear();
             var info = new SessionInfo(7, Protocol.Version, "Night", "M05.MSN", 1, 8, false, false, 0, 0, false, [], IgnitionStaysOn: on);
             info.Write(w);
@@ -233,7 +238,7 @@ public class WireTests
         Assert.Equal((11138u, 0xdeadbeefu, 32768u, 0x12345678u), (fp.MapSize, fp.MapCrc, fp.TerrainSize, fp.TerrainCrc));
 
         // the server's rate rides in the accept; one that is not offered is refused, and so is a client of the old protocol
-        Assert.Equal(27, Protocol.Version);
+        Assert.Equal(28, Protocol.Version);
         Assert.Equal(20, acc2.RateHz);
         w.Clear();
         (acc with { RateHz = 60 }).Write(w);
@@ -602,8 +607,8 @@ public class RestrictionWireTests
             var back = SessionInfo.TryRead(w.Span)!;
             Assert.Equal(r, back.Restricted);
             Assert.Equal(Info(r, false) with { Drivers = [] }, back with { Drivers = [] });
-            // without the specials' bytes (a protocol 24 host): the weapons as they were, no specials
-            var older = SessionInfo.TryRead(w.Span[..^(1 + r.Specials.Count)])!;
+            // without the specials' bytes (a protocol 24 host; and Smooth Terrain Physics' after them): the weapons as they were, no specials
+            var older = SessionInfo.TryRead(w.Span[..^(2 + r.Specials.Count)])!;
             Assert.Empty(older.Restricted.Specials);
             Assert.Equal(r with { Specials = [] }, older.Restricted);
         }
@@ -611,7 +616,7 @@ public class RestrictionWireTests
         var x = new NetWriter();
         Info(I76.Sim.Trip.WeaponRestrictions.None.WithSpecials([1]), false).Write(x);
         var bytes = x.Span.ToArray();
-        bytes[^2] = 12;
+        bytes[^3] = 12;   // the count (then the one type and Smooth Terrain Physics' byte)
         Assert.Null(SessionInfo.TryRead(bytes));
     }
 

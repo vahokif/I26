@@ -504,16 +504,18 @@ public sealed class TerrainSurface : ITerrainSurface
                 foreach (var rs in roads)
                 {
                     float r = rs.Half + (float)RoadMargin;
-                    var lo = Vector2.Min(rs.A, rs.B) - new Vector2(r + 1);
-                    var hi = Vector2.Max(rs.A, rs.B) + new Vector2(r + 1);
+                    var lo = DetMath.Min(rs.A, rs.B) - new Vector2(r + 1);
+                    var hi = DetMath.Max(rs.A, rs.B) + new Vector2(r + 1);
                     for (int z = Math.Max(0, (int)MathF.Floor(lo.Y) - _sz0); z <= Math.Min(_h - 2, (int)MathF.Floor(hi.Y) - _sz0); z++)
                         for (int x = Math.Max(0, (int)MathF.Floor(lo.X) - _sx0); x <= Math.Min(_w - 2, (int)MathF.Floor(hi.X) - _sx0); x++)
                         {
                             // the cell (a unit square) against the segment: its middle's distance less the square's half-diagonal
                             var c = new Vector2(_sx0 + x + 0.5f, _sz0 + z + 0.5f);
                             var ab = rs.B - rs.A;
-                            float t = ab.LengthSquared() > 0 ? Math.Clamp(Vector2.Dot(c - rs.A, ab) / ab.LengthSquared(), 0, 1) : 0;
-                            if (Vector2.Distance(c, rs.A + ab * t) <= r + 0.7072f) _near[z * _w + x] = true;
+                            float ab2 = DetMath.Dot(ab, ab);
+                            float t = ab2 > 0 ? Math.Clamp(DetMath.Dot(c - rs.A, ab) / ab2, 0, 1) : 0;
+                            var off = c - (rs.A + ab * t);
+                            if (MathF.Sqrt(DetMath.Dot(off, off)) <= r + 0.7072f) _near[z * _w + x] = true;
                         }
                 }
         }
@@ -690,7 +692,7 @@ public sealed class TerrainSurface : ITerrainSurface
         for (int it = 0; it < 8; it++)
         {
             double u = x / sigma, cdf = Phi(u);
-            double f = sigma * Math.Exp(-0.5 * u * u) * 0.3989422804014327 + x * cdf - v;
+            double f = sigma * DetMath.Exp(-0.5 * u * u) * 0.3989422804014327 + x * cdf - v;
             x = Math.Max(-4 * sigma, x - f / Math.Max(cdf, 1e-4));
         }
         return x;
@@ -700,7 +702,7 @@ public sealed class TerrainSurface : ITerrainSurface
     private static double Phi(double u)
     {
         double z = Math.Abs(u) / Math.Sqrt(2), t = 1 / (1 + 0.3275911 * z);
-        double erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.Exp(-z * z);
+        double erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * DetMath.Exp(-z * z);
         return u >= 0 ? 0.5 * (1 + erf) : 0.5 * (1 - erf);
     }
 
@@ -905,7 +907,18 @@ public sealed class TerrainSurface : ITerrainSurface
                 foreach (var q in path.Points) yield return new Vector2(q.X, q.Z) * k;
     }
 
-    /// <summary>Every road of the mission as <see cref="RoadSpan"/>s (its points' edges from the file, metres to sample coordinates).</summary>
+    /// <summary>
+    /// The modern look's surface for a mission, made here (no bake cache): what the drawing makes of the same world (TerrainNode), a
+    /// <see cref="BlockedSurface"/> for a map too big to hold at once. The simulation's smooth ground (<see cref="DrawnGround"/>) is
+    /// built on it when the game gives none of its own.
+    /// </summary>
+    public static ITerrainSurface ForWorld(MissionWorld world)
+    {
+        var pins = world.Footprints();
+        if (world.Terrain.Huge) return new BlockedSurface(world.Terrain, pins: pins);
+        return new TerrainSurface(world.Terrain, Seeds(world).ToList(), world.Outside, pins, Links(world), Roads(world), Spawns(world));
+    }
+
     /// <summary>Where cars start (vehicle placements, spawn points), in sample coordinates.</summary>
     public static List<Vector2> Spawns(MissionWorld w)
     {
@@ -913,6 +926,7 @@ public sealed class TerrainSurface : ITerrainSurface
         return w.Placements.Where(p => p.Object.ObjectType == 1).Select(p => new Vector2(p.Object.Position.X, p.Object.Position.Z) * k).ToList();
     }
 
+    /// <summary>Every road of the mission as <see cref="RoadSpan"/>s (its points' edges from the file, metres to sample coordinates).</summary>
     public static List<RoadSpan> Roads(MissionWorld w)
     {
         var k = (float)MissionWorld.SampleScale;
@@ -923,7 +937,8 @@ public sealed class TerrainSurface : ITerrainSurface
             {
                 var l = new Vector2(Bin.F32(p.Raw, 0), Bin.F32(p.Raw, 8)) * k;
                 var r = new Vector2(Bin.F32(p.Raw, 12), Bin.F32(p.Raw, 20)) * k;
-                float half = Vector2.Distance(l, r) * 0.5f;
+                var lr = l - r;
+                float half = MathF.Sqrt(DetMath.Dot(lr, lr)) * 0.5f;
                 return half is > 0.05f and < 40 ? ((l + r) * 0.5f, half) : (new Vector2(p.X, p.Z) * k, 2f);
             }
             for (int j = 0; j + 1 < seg.Points.Count; j++)
@@ -1116,7 +1131,7 @@ public sealed class TerrainSurface : ITerrainSurface
         if (held)
         {
             double s = Smooth(_ht, fx, fz);
-            double y0 = b + Tolerance * Math.Tanh((s - b) / Tolerance);
+            double y0 = b + Tolerance * DetMath.Tanh((s - b) / Tolerance);
             // ground a car only comes down onto is cut where a wall leaning back from reached ground passes over it (a ledge in the
             // wall), as the wall's own points are; not where it meets drivable ground
             double yh = firm || drive ? y0 : Lean(y0, fx, fz, px, pz);
@@ -1135,7 +1150,7 @@ public sealed class TerrainSurface : ITerrainSurface
         double face = FaceWeight(fx, fz);
         double sb = Soft(fx, fz, face);
         // no further than the freedom, MaxFree at most: a wall or a tower thinner than the blur keeps its height (TallTerrainTests)
-        double y = Lean(b + allow * Math.Tanh((sb - b) / allow), fx, fz, px, pz, b - allow);
+        double y = Lean(b + allow * DetMath.Tanh((sb - b) / allow), fx, fz, px, pz, b - allow);
         // the softened surface's normal (game frame), and how steep it is
         const double e = 0.25;
         double gx, gz;
@@ -1149,19 +1164,21 @@ public sealed class TerrainSurface : ITerrainSurface
             gx = (Smooth(_hb, fx + e, fz) - Smooth(_hb, fx - e, fz)) / (2 * e * Spacing);
             gz = (Smooth(_hb, fx, fz + e) - Smooth(_hb, fx, fz - e)) / (2 * e * Spacing);
         }
-        var nrm = Vector3.Normalize(new Vector3((float)-gx, 1, (float)-gz));
+        // normalised in scalars, the same on every processor (the simulation's smooth ground is built from these points)
+        float nx = (float)-gx, nz = (float)-gz, nl = MathF.Sqrt(nx * nx + 1f + nz * nz);
+        var nrm = new Vector3(nx / nl, 1 / nl, nz / nl);
         double grad = Math.Sqrt(gx * gx + gz * gz);
         double steep = SmoothStep(0.5, 2.0, grad);
         double r = steep * (1.6 * Noise.Fbm(px / 14, y / 10, pz / 14, 3)   // bulges and gullies
                           + 0.7 * Noise.Fbm(px / 9, y / 2.2, pz / 9, 2))    // ledges: flattened along the height
                  + (1 - steep) * 0.5 * Noise.Fbm(px / 11, y / 11, pz / 11, 2);
-        r = allow * Math.Tanh(r / allow);
+        r = allow * DetMath.Tanh(r / allow);
         var p = new Vector3((float)px, (float)y, (float)pz) + nrm * (float)r;
         if (drive && !FreeAll)
         {
             // drivable ground off the cars' ground: no further from the simulation's than the bound, which eases in from the held cells
             double g = Tolerance + (Gap - Tolerance) * SmoothStep(0, GapEase, Bilerp(_sd, fx, fz));
-            double dy = p.Y - b, yb = b + g * Math.Tanh(dy / g);
+            double dy = p.Y - b, yb = b + g * DetMath.Tanh(dy / g);
             // but not a cliff's rim or foot: flat cells along a wall (the blurred 3x3 extremes RimMin and more apart) step with the
             // samples' outline, so they go free with the wall, as far as its freedom allows
             double rim = Rim(fx, fz);
@@ -1271,7 +1288,7 @@ public sealed class TerrainSurface : ITerrainSurface
                 double tx = -gz / len, tz = gx / len, sum = 0, wsum = 0;
                 for (int k = -AnisoTaps; k <= AnisoTaps; k++)
                 {
-                    double d = k * AnisoReach / AnisoTaps, w = Math.Exp(-0.5 * d * d / (AnisoSigma * AnisoSigma));
+                    double d = k * AnisoReach / AnisoTaps, w = DetMath.Exp(-0.5 * d * d / (AnisoSigma * AnisoSigma));
                     sum += w * Smooth(_ht, fx + tx * d, fz + tz * d); wsum += w;
                 }
                 f = sum / wsum;

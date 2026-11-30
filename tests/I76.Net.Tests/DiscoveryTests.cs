@@ -11,9 +11,9 @@ public class DiscoveryTests
 {
     /// <summary>
     /// The host's rules a listing ends with after the makes and models (protocol 23): Co-op Damage, Co-op Scaling, Rolling Start, the
-    /// ignition lock, the 1997 turrets; then the restricted specials' count (protocol 25; none here).
+    /// ignition lock, the 1997 turrets; then the restricted specials' count (protocol 25; none here); then Smooth Terrain Physics (protocol 28).
     /// </summary>
-    internal const int Rules = 6;
+    internal const int Rules = 7;
 
     /// <summary>What a listing with no drivers and no arena name ends with after the crosshair byte: the arena name's length and the drivers' names' count (protocol 22), then <see cref="Rules"/>.</summary>
     internal const int Names = 2 + Rules;
@@ -94,13 +94,16 @@ public class DiscoveryTests
     [Fact]
     public void TheGamesHostRulesAreListed()
     {
-        var info = new SessionInfo(1, Protocol.Version, "g", "t01", 1, 4, false, false, 0, 0, false, [], Coop: true, CoopDamage: 0.75f, CoopScale: 2, RollingStart: true, IgnitionStaysOn: true, Turrets1997: true);
+        var info = new SessionInfo(1, Protocol.Version, "g", "t01", 1, 4, false, false, 0, 0, false, [], Coop: true, CoopDamage: 0.75f, CoopScale: 2, RollingStart: true, IgnitionStaysOn: true, Turrets1997: true, SmoothTerrain: true);
         var w = new NetWriter();
         info.Write(w);
         var back = SessionInfo.TryRead(w.Span)!;
-        Assert.Equal((0.75f, 2, true, true, true), (back.CoopDamage, back.CoopScale, back.RollingStart, back.IgnitionStaysOn, back.Turrets1997));
+        Assert.Equal((0.75f, 2, true, true, true, true), (back.CoopDamage, back.CoopScale, back.RollingStart, back.IgnitionStaysOn, back.Turrets1997, back.SmoothTerrain));
         var older = SessionInfo.TryRead(w.Span[..^Rules])!;
-        Assert.Equal((1f, 0, false, false, false), (older.CoopDamage, older.CoopScale, older.RollingStart, older.IgnitionStaysOn, older.Turrets1997));
+        Assert.Equal((1f, 0, false, false, false, false), (older.CoopDamage, older.CoopScale, older.RollingStart, older.IgnitionStaysOn, older.Turrets1997, older.SmoothTerrain));
+        // a protocol 25-27 host: its listing ends at the specials, so the ground is the original's
+        Assert.True(SessionInfo.TryRead(w.Span[..^1])!.Turrets1997);
+        Assert.False(SessionInfo.TryRead(w.Span[..^1])!.SmoothTerrain);
     }
 
     [Fact]

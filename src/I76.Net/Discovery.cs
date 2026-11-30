@@ -26,7 +26,7 @@ public sealed record SessionInfo(ulong Id, ushort Version, string Name, string A
     I76.Sim.Missions.MeleeKind Kind = I76.Sim.Missions.MeleeKind.Combat, I76.Sim.Missions.MeleeGoal Goal = I76.Sim.Missions.MeleeGoal.None, int GoalValue = 0, byte Teams = 2,
     byte[]? MapHash = null, bool MapShared = false, uint MapSize = 0, bool Locked = false,
     I76.Sim.Trip.WeaponRestrictions? Restrictions = null, bool Hidden = false, bool HiddenKnown = true, bool Coop = false, byte RateHz = 0, bool Lobby = false, bool Turrets = false, bool CarReset = false, bool Cb = true, bool Crosshair = false,
-    string ArenaName = "", float CoopDamage = 1f, int CoopScale = 0, bool RollingStart = false, bool IgnitionStaysOn = false, bool Turrets1997 = false)
+    string ArenaName = "", float CoopDamage = 1f, int CoopScale = 0, bool RollingStart = false, bool IgnitionStaysOn = false, bool Turrets1997 = false, bool SmoothTerrain = false)
 {
     /// <summary>
     /// Whether a joiner's own check lets hidden cars and weapons through: the game allows them, or it does not say
@@ -100,6 +100,8 @@ public sealed record SessionInfo(ulong Id, ushort Version, string Name, string A
         var specials = rs.Specials.Take(I76.Sim.Trip.WeaponRestrictions.MaxSpecial).ToList();
         u.U8((byte)specials.Count);
         foreach (int sp in specials) u.U8((byte)sp);
+        // the cars drive on the modern look's drawn ground (protocol 28, the host's Smooth Terrain Physics); an older host says nothing: no
+        u.Bool(SmoothTerrain);
         // (the drivers' makes and models follow the tail, a count byte and a string each)
         var shown = Shown(AnswerBytes - w.Length - 1 - t.Length - 1 - u.Length);
         w.U8((byte)shown.Count);
@@ -183,8 +185,9 @@ public sealed record SessionInfo(ulong Id, ushort Version, string Name, string A
                 for (int i = 0; i < n; i++) specials[i] = r.U8();
                 restricted = restricted.WithSpecials(specials);
             }
+            bool smooth = r.Remaining >= 1 && r.Bool();
             return new SessionInfo(id, version, name, arena, players, max, team, invite, score, limit, over, drivers, kind, goal, value, teams, hash, shared, size, locked,
-                restricted.IsEmpty ? null : restricted, hidden, Coop: coop, RateHz: rate, Lobby: lobby, Turrets: turrets, CarReset: carReset, Cb: cb, Crosshair: crosshair, ArenaName: arenaName, CoopDamage: coopDamage, CoopScale: coopScale, RollingStart: rolling, IgnitionStaysOn: ignition, Turrets1997: turrets1997);
+                restricted.IsEmpty ? null : restricted, hidden, Coop: coop, RateHz: rate, Lobby: lobby, Turrets: turrets, CarReset: carReset, Cb: cb, Crosshair: crosshair, ArenaName: arenaName, CoopDamage: coopDamage, CoopScale: coopScale, RollingStart: rolling, IgnitionStaysOn: ignition, Turrets1997: turrets1997, SmoothTerrain: smooth);
         }
         catch (WireException) { return null; }
         catch (IndexOutOfRangeException) { return null; }

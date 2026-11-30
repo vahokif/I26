@@ -39,7 +39,7 @@ public sealed class MeleeMode : IHostMode
             Network = true, TeamPlay = _o.TeamPlay || _o.Kind == MeleeKind.Ctf, MaxScore = _o.MaxScore, TimeLimit = _o.TimeLimit, RespawnDelay = _o.RespawnDelay,
             Kind = _o.Kind, Goal = _o.Goal, GoalValue = _o.GoalValue, CtfTeams = Math.Clamp(_o.CtfTeams, 2, 4), IgnitionStaysOn = _o.IgnitionStaysOn,
         };
-        Setup = MissionSetup.Build(c.Vfs, c.World, c.Asm, rand: new CrtRand(unchecked((uint)_o.Seed)), melee: roster, meleeRules: rules, seed: _o.Seed);
+        Setup = MissionSetup.Build(c.Vfs, c.World, c.Asm, rand: new CrtRand(unchecked((uint)_o.Seed)), melee: roster, meleeRules: rules, seed: _o.Seed, smoothTerrain: _o.SmoothTerrain);
         Game = Setup.Melee!;
         Build = new SessionBuild { Mission = c.Arena.ToLowerInvariant(), Install = SessionBuild.InstallIdentity(c.Install, c.Arena), Melee = roster, Rules = rules };
     }

@@ -10,6 +10,7 @@ namespace I76.Sim
         {
             a.For<SimWorld>()
                 .Saved(nameof(Vehicles), nameof(Player), nameof(Humans), nameof(Step), nameof(Ai), nameof(Time), nameof(CameraRange))
+                .Saved(nameof(_smoothTerrain))
                 .Structural("the mission build's ground and rand stream (whose seed the session saves)", nameof(Ground), nameof(Rand))
                 .Structural("the session's options", nameof(Far))
                 .Structural("the mission build's co-op flag", nameof(Coop))
@@ -28,6 +29,8 @@ namespace I76.Sim
         internal void Save(SaveWriter w)
         {
             w.F32(Time); w.F32(CameraRange); w.F32(Step.FrameDelta); w.Bool(Step.Wrecked);
+            // the ground the cars drive on (Smooth Terrain Physics): a rule of the game, which a restore takes back (format 19)
+            w.Bool(SmoothTerrain);
             // the cars another model drives (the game's placeholder chase): which still are, and their blocks; their targets are the host's
             var ai = Ai.OrderBy(kv => kv.Key.NetId).ToList();
             w.VarU((ulong)ai.Count);
@@ -37,6 +40,7 @@ namespace I76.Sim
         internal void Load(SaveReader r)
         {
             Time = r.F32(); CameraRange = r.F32(); Step.FrameDelta = r.F32(); Step.Wrecked = r.Bool();
+            SmoothTerrain = r.Bool();
             var keep = new HashSet<Vehicle>();
             for (int k = r.Count(); k > 0; k--)
             {

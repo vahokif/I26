@@ -13,7 +13,7 @@ namespace I76.Net;
 public static class Protocol
 {
     /// <summary>Bumped whenever a message's layout changes; a client of another version is turned away.</summary>
-    public const ushort Version = 27;
+    public const ushort Version = 28;
     /// <summary>The first thing in a join request, so that stray packets are refused before they are read.</summary>
     public const string Magic = "I76N";
     public const int DefaultPort = 7676;
@@ -354,7 +354,12 @@ public sealed record JoinAccept(byte Slot, int CarSerial, string Arena, uint Ser
         w.Bool(IgnitionStaysOn);
         // protocol 23: the turrets turn as the 1997 CD build's (the host's Turrets), for the client's prediction
         w.Bool(Turrets1997);
+        // protocol 28: the cars drive on the modern look's drawn ground (the host's Smooth Terrain Physics), for the client's prediction
+        w.Bool(SmoothTerrain);
     }
+
+    /// <summary>The host's Smooth Terrain Physics: the cars drive and collide on the modern look's drawn ground (protocol 28; GAME OPTIONS' SMOOTH TERRAIN PHYSICS, i26-server's --smooth-terrain).</summary>
+    public bool SmoothTerrain { get; init; }
 
     /// <summary>The host's Turrets: the 1997 CD build's turret slew rather than the 1998 build's (protocol 23; the host form's Turrets, i26-server's --turrets-1997).</summary>
     public bool Turrets1997 { get; init; }
@@ -406,7 +411,8 @@ public sealed record JoinAccept(byte Slot, int CarSerial, string Arena, uint Ser
         bool crosshair = r.Bool();
         bool ignition = r.Bool();
         bool turrets1997 = r.Bool();
-        return new JoinAccept(slot, car, arena, tick, def, team, max, limit, respawn, cars, dead, kind, goal, value, teams, hz, mapSize, mapCrc, terSize, terCrc, mapHash) { Coop = coop, Cb = cb, Crosshair = crosshair, IgnitionStaysOn = ignition, Turrets1997 = turrets1997 };
+        bool smooth = r.Bool();
+        return new JoinAccept(slot, car, arena, tick, def, team, max, limit, respawn, cars, dead, kind, goal, value, teams, hz, mapSize, mapCrc, terSize, terCrc, mapHash) { Coop = coop, Cb = cb, Crosshair = crosshair, IgnitionStaysOn = ignition, Turrets1997 = turrets1997, SmoothTerrain = smooth };
     }
 
     /// <summary>The server's simulation rate, which every client runs at.</summary>

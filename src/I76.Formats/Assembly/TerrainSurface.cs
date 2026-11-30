@@ -1169,12 +1169,44 @@ public sealed class TerrainSurface : ITerrainSurface
             float k = Math.Abs(dy) > 1e-9 ? (float)((yb - b) / dy) : 1;
             p = new Vector3((float)px + (p.X - (float)px) * k, (float)yb, (float)pz + (p.Z - (float)pz) * k);
         }
+        if (!FreeAll) p = NoTrough(p, b, fx, fz);
         shadeY = p.Y;
         return p;
     }
 
+    /// <summary>
+    /// How deep free ground beside the held ground may sink below the simulation's, metres per metre from the held cells' edge
+    /// (<see cref="NoTrough"/>): 0.75 m at the edge of the ease (<see cref="GapEase"/>), where the free ground takes over.
+    /// </summary>
+    public const double DigSlope = 0.05;
+
+    /// <summary>
+    /// Beside the held ground (a road's ribbon, an object, a spawn) free ground in the low part of its surroundings (a gully's floor, a
+    /// wall's foot) may sink below the simulation's ground only by <see cref="DigSlope"/> a metre from the held cells' edge: the softened
+    /// wall foot and the relief deepened the gullies beside M13's canyon roads by up to 7 m a few metres from the road's edge, a ditch
+    /// the simulation does not have. A rim beside a road (its upper part) still rounds off freely.
+    /// </summary>
+    private Vector3 NoTrough(Vector3 p, double b, double fx, double fz)
+    {
+        double sd = Bilerp(_sd, fx, fz);
+        if (sd >= GapEase) return p;
+        double floor = b - Tolerance - DigSlope * sd * Spacing;
+        if (p.Y >= floor + 0.5) return p;
+        // only in the low part of the ground about it (a gully's floor, a wall's foot): a rim beside the road still rounds off down
+        double lo = Smooth(_flo, fx, fz), hi = Smooth(_fhi, fx, fz);
+        double w = hi - lo < 1e-3 ? 1 : 1 - SmoothStep(0.3, 0.6, (b - lo) / (hi - lo));
+        if (w <= 0) return p;
+        float y = (float)-SoftMin(-p.Y, -floor, 0.5);
+        return new Vector3(p.X, p.Y + (y - p.Y) * (float)w, p.Z);
+    }
+
     /// <summary>How much the point is on a cliff's rim or foot (0..1, <see cref="RimMin"/>): drivable ground's bound released so much there.</summary>
-    public double Rim(double fx, double fz) => SmoothStep(RimMin, RimFull, FaceSpan(fx, fz));
+    public double Rim(double fx, double fz)
+    {
+        double lo = Smooth(_flo, fx, fz), hi = Smooth(_fhi, fx, fz);
+        if (hi - lo <= RimMin) return 0;
+        return SmoothStep(RimMin, RimFull, hi - lo);
+    }
 
     /// <summary>Whether the cell with corner (sx, sz) is near-flat (<see cref="FlatGradient"/>).</summary>
     public bool Flat(int sx, int sz)
@@ -1256,8 +1288,14 @@ public sealed class TerrainSurface : ITerrainSurface
                 break;
             }
             default:
-                f = lo + range * SmoothStep(0.5 - 0.5 / FaceSharp, 0.5 + 0.5 / FaceSharp, (g - lo) / range);
+            {
+                // the drop over the middle third of the blurred heights' range: rounded over at the rim as a smoothstep, but leaving the
+                // floor at a crease (slope 1 at u = 0 where the smoothstep has 0), so the wall's foot is sharp and the floor at it stays
+                // level; half way at the middle, as the smoothstep, so the face's line in plan is the same
+                double u = Math.Clamp(((g - lo) / range - (0.5 - 0.5 / FaceSharp)) * FaceSharp, 0, 1);
+                f = lo + range * (u * (1 + u * (-1 + u * (3 - 2 * u))));
                 break;
+            }
         }
         return sb + face * (f - sb);
     }

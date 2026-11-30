@@ -32,6 +32,17 @@ public sealed class TerrainReachTests
     }
 
     /// <summary>The worst |drawn - bilinear| over the cells [x0, x1) x [z0, z1), read on the finest level's grid (a quarter sample).</summary>
+    /// <summary><see cref="Worst"/> over the near-flat points off a cliff's rim or foot only: where the drivable ground's bound holds.</summary>
+    private static double WorstBound(TerrainSurface s, int x0, int x1, int z0, int z1)
+    {
+        double worst = 0;
+        for (double fz = z0; fz <= z1; fz += 0.25)
+            for (double fx = x0; fx <= x1; fx += 0.25)
+                if (s.Flat((int)Math.Floor(fx), (int)Math.Floor(fz)) && s.Rim(fx, fz) == 0)
+                    worst = Math.Max(worst, Math.Abs(s.Point(fx, fz, out _).Y - s.Bilinear(fx, fz)));
+        return worst;
+    }
+
     private static double Worst(TerrainSurface s, int x0, int x1, int z0, int z1)
     {
         double worst = 0;
@@ -59,7 +70,7 @@ public sealed class TerrainReachTests
         // the bridge's end is the cars' ground, held on the simulation's; the rest of the top within the drivable ground's bound
         for (int z = 124; z < 127; z++) for (int x = 121; x < 125; x++) Assert.True(with.Strict(x, z), $"{x},{z}");
         Assert.True(Worst(with, 121, 125, 124, 127) <= TerrainSurface.Tolerance + 1e-6);
-        Assert.True(Worst(with, 120, 130, 120, 130) <= TerrainSurface.Gap + 1e-4);
+        Assert.True(WorstBound(with, 120, 130, 120, 130) <= TerrainSurface.Gap + 1e-4);
         // the floor and the bank as before
         Assert.True(with.Open(110, 60) && with.Open(50, 128));
         Assert.NotEqual(TerrainSurface.CacheKey(tiles, CanyonSeeds), TerrainSurface.CacheKey(tiles, CanyonSeeds, links: Bridge));
@@ -112,7 +123,7 @@ public sealed class TerrainReachTests
         // ... but come down onto: away from the cars' ground (the spawn), within the drivable ground's bound of the simulation's,
         // right up to the cliff's jagged foot
         for (int z = 20; z < 180; z++) for (int x = 101; x < 139; x++) Assert.True(s.Held(x, z) && !s.Strict(x, z), $"{x},{z}");
-        Assert.True(Worst(s, 101, 139, 20, 180) <= TerrainSurface.Gap + 1e-4);
+        Assert.True(WorstBound(s, 101, 139, 20, 180) <= TerrainSurface.Gap + 1e-4);
         // the cliff itself free (softened, relief)
         Assert.False(s.Held(141, 100));
         Assert.False(s.Held(150, 100));

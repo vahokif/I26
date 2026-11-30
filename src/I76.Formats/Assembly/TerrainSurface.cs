@@ -17,7 +17,7 @@ namespace I76.Formats.Assembly;
 /// <see cref="WallGradient"/>, connected to a car, road or script path over such cells, or over a bridge or a
 /// ramp from them), and the gentle cells it comes down onto from those (off a drop, down a step).</item>
 /// <item>The rest of the drivable ground is shaped as free ground below, held within <see cref="Gap"/> of the simulation's where it is
-/// near-flat (<see cref="FlatGradient"/>).</item>
+/// near-flat (<see cref="FlatGradient"/>) and off a cliff's rim or foot (<see cref="RimMin"/>).</item>
 /// <item>Cells under a placed object's ground-standing parts (<see cref="GroundFootprints"/>, the pins) are drawn so
 /// too, wherever they lie, so every object stands on the drawn ground as it stands on the simulation's.</item>
 /// <item>Points with no such cell about them (cliff faces, plateaus no car
@@ -149,6 +149,12 @@ public sealed class TerrainSurface : ITerrainSurface
     /// of the simulation's; steeper (cliff rims and faces, wall feet) it is shaped as free ground however reachable.
     /// </summary>
     public const double FlatGradient = 0.4;
+
+    /// <summary>
+    /// Near-flat drivable ground whose blurred 3×3 extremes are this far apart (metres) is a cliff's rim or foot: it goes free with the
+    /// wall from <see cref="RimMin"/> to <see cref="RimFull"/>, its bound released.
+    /// </summary>
+    public const double RimMin = 3, RimFull = 6;
     private int _openCount;
 
     public int OpenCells => _openCount;
@@ -1156,12 +1162,19 @@ public sealed class TerrainSurface : ITerrainSurface
             // drivable ground off the cars' ground: no further from the simulation's than the bound, which eases in from the held cells
             double g = Tolerance + (Gap - Tolerance) * SmoothStep(0, GapEase, Bilerp(_sd, fx, fz));
             double dy = p.Y - b, yb = b + g * Math.Tanh(dy / g);
+            // but not a cliff's rim or foot: flat cells along a wall (the blurred 3x3 extremes RimMin and more apart) step with the
+            // samples' outline, so they go free with the wall, as far as its freedom allows
+            double rim = Rim(fx, fz);
+            yb += (p.Y - yb) * rim;
             float k = Math.Abs(dy) > 1e-9 ? (float)((yb - b) / dy) : 1;
             p = new Vector3((float)px + (p.X - (float)px) * k, (float)yb, (float)pz + (p.Z - (float)pz) * k);
         }
         shadeY = p.Y;
         return p;
     }
+
+    /// <summary>How much the point is on a cliff's rim or foot (0..1, <see cref="RimMin"/>): drivable ground's bound released so much there.</summary>
+    public double Rim(double fx, double fz) => SmoothStep(RimMin, RimFull, FaceSpan(fx, fz));
 
     /// <summary>Whether the cell with corner (sx, sz) is near-flat (<see cref="FlatGradient"/>).</summary>
     public bool Flat(int sx, int sz)

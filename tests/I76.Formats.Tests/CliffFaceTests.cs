@@ -194,7 +194,7 @@ public class CliffFaceTests(ITestOutputHelper log)
                     for (double u = 0; u <= 1; u += 0.25)
                     {
                         double d = Math.Abs(surf.Point(ox + x + u, oz + z + v, out _).Y - surf.Bilinear(ox + x + u, oz + z + v));
-                        if (strict) worst = Math.Max(worst, d); else worstFree = Math.Max(worstFree, d);
+                        if (strict) worst = Math.Max(worst, d); else if (surf.Flat(ox + x, oz + z) && surf.Rim(ox + x + u, oz + z + v) == 0) worstFree = Math.Max(worstFree, d);
                     }
             }
         log.WriteLine($"{cells} open cells, {held} held: worst {worst:0.0000} m; the rest worst {worstFree:0.000} m");

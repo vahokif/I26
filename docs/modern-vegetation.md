@@ -23,7 +23,7 @@ land suits them a few tumbleweeds roll before the wind ([Tumbleweeds](#tumblewee
 ## The setting
 
 Graphic Detail (the shell's Options pad and the in-mission pad, row 8) has **Vegetation: Off / Low / High**, Low by
-default (`ShellSettings.Vegetation`, `[port] vegetation`, settings version 10: older files get Low). It applies at once in a mission. `I76_VEG=0|low|high` overrides it ([dev-hooks.md](dev-hooks.md)). The tyre dust (TyreDust, docs/deviations.md) goes with it: none with Off, the same on Low and High.
+default (`ShellSettings.Vegetation`, `[port] vegetation`, settings version 10: older files get Low). It applies at once in a mission. `I76_VEG=0|low|high` overrides it ([dev-hooks.md](dev-hooks.md)).
 
 | | Low | High |
 |---|---|---|

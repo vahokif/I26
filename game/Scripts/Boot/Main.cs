@@ -797,6 +797,7 @@ public partial class Main : Node3D
         I76.Game.World.BrushImpacts.Enabled = s.BrushImpacts;
         // the modern sky's cloud shadows (docs/cloud-shadows.md); the 1997 look ignores it
         I76.Game.World.CloudShadow.SetEnabled(s.CloudShadows);
+        I76.Game.Sim.TyreDust.Enabled = s.TyreDust;   // the modern look's tyre dust, live
         if (_modernEnv is not null) { _modernEnv.AdjustmentEnabled = true; _modernEnv.AdjustmentBrightness = ModernBrightness(s.Graphics[0xc]); }
         if (_env1997 is not null)
         {
@@ -857,7 +858,6 @@ public partial class Main : Node3D
         if (!_mode1997 && _builder is { ModernReady: true } tb) tb.Scenery?.Trees.Show(tb);
         MissionBuilder.Trace("trees shown");
         int level = VegetationNode.LevelFor(_vegetation);
-        I76.Game.Sim.TyreDust.Level = level;   // the tyre dust goes with the plants (Off: none)
         if (_mode1997 || level == 0)
         {
             if (_veg is not null) { if (level == 0 && _vegLevel != 0) _veg.SetLevel(0); _veg.Visible = false; }

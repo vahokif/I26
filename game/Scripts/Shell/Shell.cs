@@ -1301,6 +1301,10 @@ public sealed class ShellSettings
     public int Vegetation { get; set; } = 1;
     /// <summary>The port's own: the modern sky's clouds shade what hangs under them (Graphic Detail; World/CloudShadow.cs, docs/cloud-shadows.md; shell.cfg [port] cloud_shadows, written only when off). On unless the player chose.</summary>
     public bool CloudShadows { get; set; } = true;
+    /// <summary>The port's own: the modern look's tyre dust (Graphic Detail; Sim/TyreDust.cs; shell.cfg [port] tyre_dust, written only when off). On unless the player chose.</summary>
+    public bool TyreDust { get; set; } = true;
+    /// <summary>Tyre Dust from shell.cfg's [port] tyre_dust (null when absent): on, because the feature ships on; off only when the file says off.</summary>
+    public static bool TyreDustFrom(string? stored) => !string.Equals(stored, "off", StringComparison.OrdinalIgnoreCase);
     /// <summary>Cloud Shadows from shell.cfg's [port] cloud_shadows (null when absent): on, because the feature ships on; off only when the file says off.</summary>
     public static bool CloudShadowsFrom(string? stored) => !string.Equals(stored, "off", StringComparison.OrdinalIgnoreCase);
     /// <summary>The port's own: Graphic Detail's Draw Distance (I76.Formats.Imaging.DrawDistance: 0 Original, the 600 m clip; 1 Far, to 20 km). Far unless the player chose.</summary>
@@ -1436,6 +1440,8 @@ public sealed class ShellSettings
         s.DrawDistance = I76.Formats.Imaging.DrawDistance.Parse(c.HasSectionKey("port", "draw_distance") ? (int)c.GetValue("port", "draw_distance") : null);
         // the modern look's cloud shadows (docs/cloud-shadows.md): no version step, a file without the key has them on
         s.CloudShadows = CloudShadowsFrom(c.HasSectionKey("port", "cloud_shadows") ? c.GetValue("port", "cloud_shadows").ToString() : null);
+        // the modern look's tyre dust: no version step, a file without the key has it on
+        s.TyreDust = TyreDustFrom(c.HasSectionKey("port", "tyre_dust") ? c.GetValue("port", "tyre_dust").ToString() : null);
         // no version step: a file without these keys has them off, which is what they were before they existed
         s.SoftwareRenderer = (bool)c.GetValue("port", "software_renderer", false);
         s.PaletteGrade = (bool)c.GetValue("port", "palette_grade", false);
@@ -1618,6 +1624,7 @@ public sealed class ShellSettings
         if (!Garage3D) c.SetValue("port", "garage_3d", false);
         if (!BrushImpacts) c.SetValue("port", "brush_impacts", "off");
         if (!CloudShadows) c.SetValue("port", "cloud_shadows", "off");
+        if (!TyreDust) c.SetValue("port", "tyre_dust", "off");
         if (!CarInteriors) c.SetValue("port", "car_interiors", false);
         if (!CameraReturn) c.SetValue("port", "camera_return", false);
         if (!ZoomReset) c.SetValue("port", "zoom_reset", false);

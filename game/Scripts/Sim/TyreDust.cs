@@ -13,7 +13,7 @@ namespace I76.Game.Sim;
 /// slows to the wind, rises and spreads, and thins out near the camera (tyre_dust.gdshader). One GPU particle emitter a car,
 /// its count capped (<see cref="Count"/>); each frame only the four tyres' contact points and strengths go to it. For every car
 /// drawn, the AI's and the network's too (from the drawn car and the flags and throttle the snapshot carries). Visual only:
-/// nothing here reaches the simulation, and no sim random number is drawn. Graphic Detail's Vegetation Off leaves it out
+/// nothing here reaches the simulation, and no sim random number is drawn. Graphic Detail's Tyre Dust row turns it off
 /// (I76_TYRE_DUST=0 / 1 over it).
 /// </summary>
 public partial class TyreDust : Node3D
@@ -25,11 +25,11 @@ public partial class TyreDust : Node3D
     /// <summary>The mission's light: 1 by day, lower at night (DamageView's).</summary>
     public float SceneLight { get; init; } = 1f;
 
-    /// <summary>Graphic Detail's Vegetation (0 Off: no dust; Low and High: the dust), set by Main.</summary>
-    public static int Level { get; set; } = 1;
+    /// <summary>Graphic Detail's Tyre Dust row (on by default), set by Main as the settings apply and by the row itself, live.</summary>
+    public static bool Enabled { get; set; } = true;
     private static readonly bool? Forced = System.Environment.GetEnvironmentVariable("I76_TYRE_DUST") switch { "0" => false, "1" => true, _ => null };
     private static readonly bool DebugLog = System.Environment.GetEnvironmentVariable("I76_TYRE_DUST_LOG") == "1";
-    public static bool On => Forced ?? Level > 0;
+    public static bool On => Forced ?? Enabled;
 
     /// <summary>Particles a car at most, and the longest one lives (s): at most Count / Life a second.</summary>
     public const int Count = 128;

@@ -21,7 +21,7 @@ public static class QualityPreset
 
     /// <summary>
     /// The rows and, per column (Original, Balanced, High, Ultra), the row's value as its index in the row's words. Balanced is every
-    /// row's default: today Render Scale 100 %, Anti-Aliasing 4x, Shadow Detail Low, Terrain Detail Low, Draw Distance Far, Vegetation Low.
+    /// row's default: today Render Scale 100 %, Anti-Aliasing 4x, Shadow Detail Low, Terrain Detail Low, Draw Distance Far, Vegetation Low, Tyre Dust On.
     /// </summary>
     public static readonly (GraphicsRow Row, int[] Values)[] Table =
     [
@@ -31,6 +31,7 @@ public static class QualityPreset
         (GraphicsRow.TerrainDetail, [0, Default, 1, 1]),   // Low (the default profile), High
         (GraphicsRow.DrawDistance,  [0, Default, 1, 1]),   // Original (the original's 600 m), Far
         (GraphicsRow.Vegetation,    [0, Default, 2, 2]),   // Off, High
+        (GraphicsRow.TyreDust,      [0, Default, 1, 1]),   // Off (the original has none), On
     ];
 
     public static IEnumerable<GraphicsRow> Rows => Table.Select(t => t.Row);
@@ -43,6 +44,7 @@ public static class QualityPreset
         GraphicsRow.TerrainDetail => s.Graphics[0x2],
         GraphicsRow.DrawDistance => s.DrawDistance,
         GraphicsRow.Vegetation => s.Vegetation,
+        GraphicsRow.TyreDust => s.TyreDust ? 1 : 0,
         _ => throw new ArgumentOutOfRangeException(nameof(r)),
     };
 
@@ -56,6 +58,7 @@ public static class QualityPreset
             case GraphicsRow.TerrainDetail: s.Graphics[0x2] = (byte)v; break;
             case GraphicsRow.DrawDistance: s.DrawDistance = v; break;
             case GraphicsRow.Vegetation: s.Vegetation = v; break;
+            case GraphicsRow.TyreDust: s.TyreDust = v != 0; break;
         }
     }
 

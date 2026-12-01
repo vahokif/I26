@@ -58,6 +58,7 @@ public class QualityPresetTests
                     case GraphicsRow.TerrainDetail: s.Graphics[0x2] = (byte)(1 - s.Graphics[0x2]); break;
                     case GraphicsRow.DrawDistance: s.DrawDistance = 1 - s.DrawDistance; break;
                     case GraphicsRow.Vegetation: s.Vegetation = (s.Vegetation + 1) % 3; break;
+                    case GraphicsRow.TyreDust: s.TyreDust = !s.TyreDust; break;
                 }
                 Assert.True(QualityPreset.Match(s) != c, $"{row} changed on {QualityPreset.Names[c]}");
             }
@@ -74,11 +75,16 @@ public class QualityPresetTests
         var o = new ShellSettings();
         QualityPreset.Apply(o, QualityPreset.Original);
         Assert.Equal((0, 0, 1, 0, I76.Formats.Imaging.DrawDistance.Original, 0), (o.RenderScale, (int)o.Graphics[0x8], (int)o.Graphics[0x6], (int)o.Graphics[0x2], o.DrawDistance, o.Vegetation));
+        Assert.False(o.TyreDust);   // the original has none
+        Assert.True(GraphicsPages.Defaults().TyreDust);
         var u = new ShellSettings();
         QualityPreset.Apply(u, QualityPreset.Ultra);
         Assert.Equal("200%", I76.Game.Boot.RenderScale.Names[u.RenderScale]);
         Assert.Equal("4x", I76.Game.Boot.RenderScale.AntiAliasing[u.Graphics[0x8]]);
-        Assert.Equal((2, 1, I76.Formats.Imaging.DrawDistance.Far, 2), ((int)u.Graphics[0x6], (int)u.Graphics[0x2], u.DrawDistance, u.Vegetation));
+        Assert.Equal((2, 1, I76.Formats.Imaging.DrawDistance.Far, 2, true), ((int)u.Graphics[0x6], (int)u.Graphics[0x2], u.DrawDistance, u.Vegetation, u.TyreDust));
+        var h = new ShellSettings();
+        QualityPreset.Apply(h, QualityPreset.High);
+        Assert.True(h.TyreDust);
     }
 
     [Fact]

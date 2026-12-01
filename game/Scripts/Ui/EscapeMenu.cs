@@ -497,6 +497,8 @@ public sealed partial class EscapeMenu : Control
             case GraphicsRow.Vegetation: return Setting(Cycle, "Vegetation", 0, 3, offLowHigh, s => s.Vegetation, (s, v) => s.Vegetation = v, apply: live);
             // the modern look's clouds: volumetric (the default) or the flat layer (Forward+ and Mobile), live
             case GraphicsRow.Clouds: return Setting(Cycle, "Clouds", 0, 2, I76.Formats.Imaging.CloudNoise.Names, s => Math.Clamp(s.Clouds, 0, 1), (s, v) => s.Clouds = v, apply: live);
+            // the modern look's tyre dust, live
+            case GraphicsRow.TyreDust: return Setting(Cycle, "Tyre Dust", 0, 2, offOn, s => s.TyreDust ? 1 : 0, (s, v) => { s.TyreDust = v != 0; I76.Game.Sim.TyreDust.Enabled = s.TyreDust; }, apply: live);
             // the modern sky's cloud shadows, live
             case GraphicsRow.CloudShadows: return Setting(Cycle, "Cloud Shadows", 0, 2, offOn, s => s.CloudShadows ? 1 : 0, (s, v) => { s.CloudShadows = v != 0; I76.Game.World.CloudShadow.SetEnabled(s.CloudShadows); }, apply: live);
             // the main 3D views' field of view (the original's 90 across 4:3, or 80, 100, 110), live

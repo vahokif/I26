@@ -252,6 +252,29 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
         Assert.True(top <= TerrainSurface.Tolerance + 1e-3, $"the ridge's top {top:0.000} m off");
     }
 
+    /// <summary>
+    /// DM Track III (a community deathmatch map, dmtrack3.rac): its 100-300 m walls between the plateaus and the floors. No triangle of the
+    /// finest level of detail anywhere on the map is turned over in plan: the relief read at each point's height moved the points of its
+    /// faces sideways across one another (16 821 folded triangles), and the 1997 look's light made a comb of stripes down every wall.
+    /// </summary>
+    [CustomMapsFact]
+    public void DMTrackIIIsTallWallsDrawWithNoFolds()
+    {
+        using var s = new ScratchInstall(NitroFactAttribute.Dir!, CustomMapsFactAttribute.Dir!);
+        if (s.Install.FindMission("dmtrack3.rac") is not { } path) { log.WriteLine("no dmtrack3.rac in the pack"); return; }
+        var vfs = new I76.Formats.Vfs.AssetVfs(s.Install);
+        var w = new MissionWorld(vfs, new ModelAssembler(vfs), path);
+        var surf = ModernTerrain.Of(w, smooth: true).Make();
+        var ground = new DrawnGround(surf, w.Terrain) { MaxPages = 8 };
+        int folds = 0, chunks = 0;
+        const int grid = MissionFile.ZmapGrid * TerrainTiles.Tile / DrawnGround.Chunk;
+        for (int cz = 0; cz < grid; cz++)
+            for (int cx = 0; cx < grid; cx++)
+                if (ground.Covers(cx, cz)) { folds += ground.Build(cx, cz, 0).Folded(); chunks++; }
+        log.WriteLine($"dmtrack3: {folds} folded triangles over {chunks} chunks");
+        Assert.Equal(0, folds);
+    }
+
     private static double Sim(MissionWorld w, double fx, double fz) => w.BilinearHeight(fx * 5, fz * 5);
 
     /// <summary>

@@ -65,6 +65,27 @@ public sealed class DrawnGround
         /// <summary>The same per block of 16×16 quads (a 20 m square at level 0, its edges' vertices included), row by row.</summary>
         public required double[] BlockMoved { get; init; }
         public int Quads => QuadsAt(Level);
+
+        /// <summary>
+        /// How many of quad (i, j)'s two triangles are turned over in plan: their corners moved sideways so far that the triangle faces the
+        /// other way, or has no area (in plan every triangle of the grid winds the same way, x then z). A fold: none should be.
+        /// </summary>
+        public int Folded(int i, int j)
+        {
+            int n = Quads + 1;
+            Vector3 a = V[j * n + i], b = V[j * n + i + 1], c = V[(j + 1) * n + i], d = V[(j + 1) * n + i + 1];
+            static int Over(Vector3 p, Vector3 q, Vector3 r) => (q.X - p.X) * (r.Z - p.Z) - (q.Z - p.Z) * (r.X - p.X) <= 0 ? 1 : 0;
+            return Main[j * Quads + i] ? Over(a, b, d) + Over(a, d, c) : Over(a, b, c) + Over(b, d, c);
+        }
+
+        /// <summary>The turned-over triangles of the whole page (<see cref="Folded(int, int)"/>).</summary>
+        public int Folded()
+        {
+            int f = 0;
+            for (int j = 0; j < Quads; j++)
+                for (int i = 0; i < Quads; i++) f += Folded(i, j);
+            return f;
+        }
     }
 
     /// <summary>Quads along a block's side (<see cref="Page.BlockMoved"/>), the whole page where it has fewer.</summary>

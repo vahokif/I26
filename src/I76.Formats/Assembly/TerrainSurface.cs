@@ -26,8 +26,9 @@ namespace I76.Formats.Assembly;
 /// reaches, the map's edge walls) follow a softened surface (the samples
 /// blurred edge-preservingly, so terraces of a few metres melt into slopes
 /// while mesa walls keep their flat tops; walls under ground no car reaches
-/// lean back from the reached ground at their foot) and are pushed along its normal by a fractal relief, strongest
-/// on steep ground, with ledge-like bands. How far they may move grows with
+/// lean back from the reached ground at their foot) and are pushed up along its normal by a fractal relief, strongest
+/// on steep ground, with ledge-like bands, and sideways by its bulges and gullies read in plan alone (<see cref="Side"/>: no triangle
+/// turns over, however tall the wall). How far they may move grows with
 /// their height above (or below) the nearest held ground, so a wall still
 /// meets the ground where the cars meet it; the lean too moves a point no further,
 /// so a wall of any height keeps its top. A cliff's face and its lean-back run smooth in plan (Soft, Unblur): the samples step a
@@ -1209,7 +1210,9 @@ public sealed class TerrainSurface : IMapSurface
                           + 0.7 * Noise.Fbm(px / 9, y / 2.2, pz / 9, 2))    // ledges: flattened along the height
                  + (1 - steep) * 0.5 * Noise.Fbm(px / 11, y / 11, pz / 11, 2);
         r = allow * DetMath.Tanh(r / allow);
-        var p = new Vector3((float)px, (float)y, (float)pz) + nrm * (float)r;
+        // up along the normal as before; sideways by Side, smooth in plan
+        var (hx, hz) = Side(fx, fz, px, pz, allow);
+        var p = new Vector3((float)(px + hx), (float)(y + nrm.Y * r), (float)(pz + hz));
         if (drive && !FreeAll)
         {
             // drivable ground off the cars' ground: no further from the simulation's than the bound, which eases in from the held cells
@@ -1225,6 +1228,51 @@ public sealed class TerrainSurface : IMapSurface
         if (!FreeAll) p = NoTrough(p, b, fx, fz);
         shadeY = p.Y;
         return p;
+    }
+
+    /// <summary>The share of the relief free ground is moved sideways by (<see cref="Side"/>): no more, and no fold anywhere on the finest level.</summary>
+    public const double SideShare = 0.7;
+    /// <summary>
+    /// The height of a wall (metres) from which free ground is moved sideways less (<see cref="Side"/>), by the square of this over it: a 40 m
+    /// cliff keeps it all, a 120 m wall a seventh, a 300 m one a forty-fourth. A wall's height is read as its blurred 3×3 extremes apart
+    /// (FaceSpan, high over the whole of a thin ridge's top too), or the blurred heights' slope over <see cref="SideRun"/>, whichever is more.
+    /// </summary>
+    public const double SideSpan = 45;
+    /// <summary>The run (metres) the blurred heights (σ 6 m) rise a wall's height over at its steepest: their slope times this is the wall's height.</summary>
+    public const double SideRun = 15;
+    /// <summary>Beside held ground (which does not move) free ground moves sideways no more than this a metre from it (<see cref="Side"/>).</summary>
+    public const double SideHeld = 0.4;
+
+    /// <summary>
+    /// How far free ground is moved sideways (game frame, metres): the relief's bulges and gullies read in plan alone, along the slope of the
+    /// heights blurred isotropically (<see cref="_fg"/>), within the freedom. The relief was read at the point's height and pushed along the
+    /// drawn face's own normal: on a face steeper than the 1.25 m grid resolves the heights a row apart differ by tens of metres, the
+    /// noise read at them jumped from point to point, and the points zigzagged sideways across one another (folded triangles: 17 000 on a
+    /// community map's 100-300 m walls, 4 000 on A01's cliffs), the 1997 look's light (all or nothing by the slope's sign on a
+    /// face) a comb of stripes down every tall wall; the face's own normal also turns from up to out within a metre at a rim. Read in plan
+    /// the move is smooth along a wall and across it: a share (<see cref="SideShare"/>) of the relief, less on walls far taller than a
+    /// cliff (<see cref="SideSpan"/>, so a tall face's light does not swing with every gully) and next to held ground (<see cref="SideHeld"/>).
+    /// </summary>
+    private (double X, double Z) Side(double fx, double fz, double px, double pz, double allow)
+    {
+        const double e = 0.5;
+        double bx = (Smooth(_fg, fx + e, fz) - Smooth(_fg, fx - e, fz)) / (2 * e * Spacing);
+        double bz = (Smooth(_fg, fx, fz + e) - Smooth(_fg, fx, fz - e)) / (2 * e * Spacing);
+        double g2 = bx * bx + bz * bz, g = Math.Sqrt(g2);
+        double steep = SmoothStep(0.5, 2.0, g);
+        double r = steep * (1.6 * Noise.Fbm(px / 14, 0.37, pz / 14, 3) + 0.7 * Noise.Fbm(px / 9, 0.61, pz / 9, 2))
+                 + (1 - steep) * 0.5 * Noise.Fbm(px / 11, 0.83, pz / 11, 2);
+        r = allow * DetMath.Tanh(r / allow) * SideShare;
+        double span = FaceSpan(fx, fz);
+        double h = Math.Max(span, g * SideRun);
+        if (h > SideSpan) r *= SideSpan * SideSpan / (h * h);
+        // and beside held ground (which does not move) no more than SideHeld a metre from it
+        double cap = SideHeld * Bilerp(_sd, fx, fz) * Spacing;
+        if (cap < 1e-6) return (0, 0);
+        r = cap * DetMath.Tanh(r / cap);
+        // along the blurred surface's normal, its horizontal part
+        double k = -r / Math.Sqrt(1 + g2);
+        return (bx * k, bz * k);
     }
 
     /// <summary>

@@ -29,6 +29,7 @@ using I76.Formats.Vfs;
 //   i76 [--install DIR] looks                     every stock mission's WRLD look: palette, .lum, .tbl, sky, ground, horizon, hour
 //   i76 [--install DIR] seams DEF... [--all] [--reach R]  where a model's parts meet: welded, T-junctions, hairline gaps
 //   i76 [--install DIR] roadground [MISSION...] [--line x0,z0,x1,z1,step]   Smooth Terrain's drawn ground under the road ribbons against the original's: worst, 99%
+//   i76 [--install DIR] terrainfolds [MISSION...] [--maps]   Smooth Terrain's finest triangles turned over in plan by the relief: how many, and where
 //   i76 [--install DIR] props OUT [--maps]        every scenery texture over all missions, who uses it, and its prop material map
 
 var argv = args.ToList();
@@ -618,6 +619,7 @@ switch (argv[0])
     case "roadpts": return I76.Cli.RoadPoints.Run(install, argv);
     case "roadsurf": return I76.Cli.RoadSurfaceSurvey.Run(install, argv);
     case "roadground": return I76.Cli.RoadGroundSurvey.Run(install, argv);
+    case "terrainfolds": return I76.Cli.FoldSurvey.Run(install, argv);
     case "decks": return I76.Cli.DeckSurvey.Run(install, argv);
     case "catalogue": return I76.Cli.CatalogueCommand.Run(install, argv);
     case "props":

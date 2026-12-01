@@ -33,9 +33,9 @@ public class DrawnGroundTests(ITestOutputHelper log)
     /// these on purpose (and the drawing with them); any other change here means a machine would drive on other ground.
     /// </summary>
     [InstallTheory]
-    [InlineData("a01", 0x908af690e8daeb4eUL)]
-    [InlineData("m13", 0xaa04905762daa0b0UL)]
-    [InlineData("t01", 0x84f93636d7618c34UL)]
+    [InlineData("a01", 0x462faae29ccb5547UL)]
+    [InlineData("m13", 0x694c52510ec40f5fUL)]
+    [InlineData("t01", 0xc7ca4d7cd3d3e6f7UL)]
     public void TheBuiltSurfaceIsTheSameOnEveryMachine(string mission, ulong pinned)
     {
         var (_, g, spawn) = Load(mission);

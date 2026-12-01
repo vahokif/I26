@@ -28,7 +28,7 @@ public class RoadSamplingTests
     [Fact]
     public void TheBakedRoadLayerTakesTheTopLevelIn1997Mode()
     {
-        var line = Regex.Match(Shader("terrain_faithful.gdshader"), @"^\s*vec4 r = .*$", RegexOptions.Multiline).Value;
+        var line = Regex.Match(Shader("terrain_faithful.gdshaderinc"), @"^\s*vec4 r = .*$", RegexOptions.Multiline).Value;
         Assert.Contains("textureLod(road_layer, road_uv, 0.0)", line);
         Assert.DoesNotContain("texture(road_layer", line);
     }

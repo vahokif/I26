@@ -85,4 +85,78 @@ public class Smooth1997Tests(ITestOutputHelper log)
         Assert.Equal(meshes, hm);
         Assert.Equal(heights, hh);
     }
+
+    public static readonly TheoryData<string, double, double> Places = new()
+    {
+        { "a01", 2300, 50100 },
+        { "m13", -1, -1 },
+        { "t02", -1, -1 },
+    };
+
+    /// <summary>
+    /// On, the 1997 look draws the modern look's levels (TerrainNode.Smooth1997): at the levels it draws by distance (1.25, 2.5 and 5 m), every
+    /// vertex stands on that level's drawn ground (DrawnGround, what the drop shadows, skid marks, slicks and clutter read), the finest on
+    /// the cars' own ground; and its sample coordinates (the ground texture's, 8 samples a repeat) are where it stands, as the grid's are.
+    /// </summary>
+    [InstallTheory]
+    [MemberData(nameof(Places))]
+    public void OnDrawsTheGroundTheCarsDriveOn(string mission, double ax, double az)
+    {
+        var (w, cx, cz) = Load(mission, ax, az);
+        w.SmoothTerrain = true;
+        var surf = ModernTerrain.Of(w).Make();
+        var cars = new DrawnGround(surf, w.Terrain);   // the simulation's (Ground.Smooth), made on its own
+        var pages = DrawnGround.For(surf, w.Terrain);  // the drawing's, which the meshes hand their points to
+        // the meshes about the place, which hand their points to the drawing's pages, and the pages beyond them a query near an edge reads
+        var meshes = About(w, cx, cz).SelectMany(o => Enumerable.Range(0, 3).Select(l => (o.X0, o.Z0, L: l, M: TerrainLodMesh.Build(surf, o.X0, o.Z0, l)))).ToList();
+        for (int dz = -2; dz <= 2; dz++)
+            for (int dx = -2; dx <= 2; dx++)
+                for (int l = 0; l <= 2; l++)
+                    if (pages.Covers(cx + dx, cz + dz)) pages.Get(cx + dx, cz + dz, l);
+        double worst0 = 0, worstL = 0, worstUv = 0;
+        int n = 0;
+        foreach (var (x0, z0, level, m) in meshes)
+            for (int k = 0; k < m.Vertices.Length; k++)
+            {
+                // chunk-local Godot frame: the node stands at (5 x0, 0, -5 z0), z mirrored
+                double gx = m.Vertices[k].X + x0 * 5.0, gz = -m.Vertices[k].Z + z0 * 5.0, y = m.Vertices[k].Y;
+                worstUv = Math.Max(worstUv, Math.Max(Math.Abs(m.Uv[k].X * 5.0 - gx), Math.Abs(m.Uv[k].Y * 5.0 - gz)));
+                // a vertex of a moved point may stand under a neighbour's fold (the highest triangle is the ground): only those that did not
+                int i = k % (TerrainLodMesh.Quads(level) + 1), j = k / (TerrainLodMesh.Quads(level) + 1);
+                double step = (double)TerrainNode.Chunk / TerrainLodMesh.Quads(level);
+                if (Math.Abs(gx - (x0 + i * step) * 5) > 1e-3 || Math.Abs(gz - (z0 + j * step) * 5) > 1e-3) continue;
+                Assert.True(pages.TryHeight(gx, gz, level, out float hl), $"level {level} page at {gx:0.0},{gz:0.0}");
+                worstL = Math.Max(worstL, Math.Abs(hl - y));
+                if (level == 0)
+                {
+                    Assert.True(cars.TryQuery(gx, gz, out float h0, out _));
+                    worst0 = Math.Max(worst0, Math.Abs(h0 - y));
+                }
+                n++;
+            }
+        log.WriteLine($"{mission}: {n} vertices; finest on the cars' ground within {worst0 * 1000:0.000} mm, each level on its drawn ground within {worstL * 1000:0.000} mm; texture coordinates within {worstUv * 1000:0.000} mm");
+        // chunk-local floats against game-frame ones: a few float steps of a 50 km coordinate
+        Assert.True(worst0 < 0.002, $"finest level {worst0} m off the cars' ground");
+        Assert.True(worstL < 0.002, $"a level {worstL} m off its drawn ground");
+        Assert.True(worstUv < 0.01, $"texture coordinates {worstUv} m off");
+    }
+
+    /// <summary>
+    /// The levels' 1997 shader (terrain_faithful_lod.gdshader) lights a vertex from the gradient its normal gives, (-n.x / n.y, n.z / n.y)
+    /// in Godot's frame: the grid's own normals give back the gradient its mesh carries (UV2), the engine's light's input.
+    /// </summary>
+    [InstallTheory]
+    [MemberData(nameof(Places))]
+    public void TheLevelsShaderReadsTheGridsGradientFromItsNormal(string mission, double ax, double az)
+    {
+        var (w, cx, cz) = Load(mission, ax, az);
+        var (_, nrm, _, uv2, _) = TerrainNode.FaithfulArrays(w, cx * TerrainNode.Chunk, cz * TerrainNode.Chunk);
+        double worst = 0;
+        for (int k = 0; k < nrm.Length; k++)
+        {
+            double gx = -nrm[k].X / nrm[k].Y, gz = nrm[k].Z / nrm[k].Y;
+            worst = Math.Max(worst, Math.Max(Math.Abs(gx - uv2[k].X), Math.Abs(gz - uv2[k].Y)) / Math.Max(1, Math.Abs(uv2[k].X) + Math.Abs(uv2[k].Y)));
+        }
+        Assert.True(worst < 1e-5, $"gradient {worst} off");
+    }
 }

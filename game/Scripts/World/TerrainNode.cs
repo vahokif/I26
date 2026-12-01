@@ -13,11 +13,13 @@ namespace I76.Game.World;
 /// Samples outside any tile repeat the nearest sample inside the chunk's own
 /// tile, so mesh edges stay closed and gradients stay finite.
 ///
-/// That mesh is the 1997 look's. The modern look draws each chunk from its
+/// That mesh is the 1997 look's while Smooth Terrain is off. The modern look draws each chunk from its
 /// surface instead (<see cref="ModernTerrain"/>: Smooth Terrain's, or the classic one), at levels of detail
 /// (<see cref="TerrainLodMesh"/>: 1.25, 2.5 and 5 m between vertices) chosen by
 /// distance, the finer levels built as the camera nears and morphed in the vertex
-/// shader into the coarser one's shape before a chunk changes level.
+/// shader into the coarser one's shape before a chunk changes level. With Smooth Terrain on
+/// (<see cref="MissionWorld.SmoothTerrain"/>) the 1997 look draws those same levels, the ground the cars drive on, with its own
+/// material (terrain_faithful_lod.gdshader: the engine's light, texture and road layer as on the grid).
 /// </summary>
 public partial class TerrainNode : Node3D
 {
@@ -55,6 +57,8 @@ public partial class TerrainNode : Node3D
         public int Ver;
         public readonly int[] BuiltVer = new int[TerrainLodMesh.Levels];
         public bool FaithfulStale;
+        public bool Attached;          // the levels' geometry (the coarsest level, the box) is there
+        public Material? FaithfulLod;  // the 1997 material for the levels (Smooth Terrain on), made from Faithful when first shown
         public Task<TerrainLodMesh>? Rebuild;
         public int RebuildVer, RebuildLevel;
     }
@@ -118,6 +122,7 @@ public partial class TerrainNode : Node3D
     public void Build(MissionWorld world)
     {
         _world = world;
+        Nodes.AddOrUpdate(world, this);
         if (world.Terrain.Huge) { BuildStreamed(world); return; }
         // the 1997 meshes' arrays on every core, the nodes here
         var origins = ChunkOrigins(world.Terrain);
@@ -134,7 +139,21 @@ public partial class TerrainNode : Node3D
         MissionBuilder.Trace("terrain: 1997 arrays");
         for (int i = 0; i < origins.Count; i++) AddChunk(origins[i].X0, origins[i].Z0, arrays[i]);
         MissionBuilder.Trace("terrain: chunks added");
-        if (Deferred) { UseModern(false); return; }   // the modern look's share is built later (PrepareModern, AttachModern, FinishModern)
+        if (Deferred)
+        {
+            // the modern look's share is built later (PrepareModern, AttachModern, FinishModern); with Smooth Terrain on the 1997 look
+            // draws the levels' geometry, made now (the surface the cars drive on is made for them anyway)
+            if (world.SmoothTerrain)
+            {
+                if (Early is { } e) Use(e.GetAwaiter().GetResult()); else Use(Prepare(world, _chunks.Select(c => (c.X0, c.Z0)).ToList()));
+                for (int i = 0; i < _chunks.Count; i++) AttachGeometry(_chunks[i], _coarse[i], _range[i].Lo, _range[i].Hi);
+                LinkChunks();
+                _coarse = []; _range = [];
+                MissionBuilder.Trace("terrain: levels for the 1997 look");
+            }
+            UseModern(false);
+            return;
+        }
         if (Early is { } early) Use(early.GetAwaiter().GetResult()); else PrepareModern(world);
         MissionBuilder.Trace("terrain: modern prepared");
         for (int i = 0; i < _chunks.Count; i++) AttachModern(i);
@@ -188,8 +207,8 @@ public partial class TerrainNode : Node3D
         return surf;
     }
 
-    /// <summary>The level of detail the chunk at chunk coordinates (cx, cz) draws now: -1 for none, or the 1997 look's mesh.</summary>
-    public int DrawnLevel(int cx, int cz) => _modern && _byOrigin.TryGetValue((cx * Chunk, cz * Chunk), out var c) ? c.Level : -1;
+    /// <summary>The level of detail the chunk at chunk coordinates (cx, cz) draws now: -1 for none, or the 1997 look's grid.</summary>
+    public int DrawnLevel(int cx, int cz) => Levelled && _byOrigin.TryGetValue((cx * Chunk, cz * Chunk), out var c) ? c.Level : -1;
 
     /// <summary>The main camera in the game frame (metres), as of this node's last frame: the terrain's morph is by the distance from it.</summary>
     public System.Numerics.Vector3 Eye { get; private set; }
@@ -250,7 +269,11 @@ public partial class TerrainNode : Node3D
     }
 
     /// <summary><see cref="Prepare"/> for this node's chunks, kept for <see cref="AttachModern"/> (any thread).</summary>
-    public void PrepareModern(MissionWorld world) => Use(Prepare(world, _chunks.Select(c => (c.X0, c.Z0)).ToList()));
+    public void PrepareModern(MissionWorld world)
+    {
+        if (_chunks.Count > 0 && _chunks.TrueForAll(c => c.Attached)) return;   // the 1997 look's levels (Smooth Terrain) were made with the chunks
+        Use(Prepare(world, _chunks.Select(c => (c.X0, c.Z0)).ToList()));
+    }
 
     private void Use(Prepared p)
     {
@@ -261,11 +284,25 @@ public partial class TerrainNode : Node3D
     /// <summary>One chunk's modern material, coarsest mesh and shadow caster (main thread).</summary>
     public void AttachModern(int i)
     {
+        if (_chunks[i].Attached) { AttachModern(_chunks[i], null, 0, 0); return; }
         var (lo, hi) = _range.Length > i ? _range[i] : Surface!.HeightRange(_chunks[i].X0, _chunks[i].Z0, Chunk);
         AttachModern(_chunks[i], _coarse[i], lo, hi);
     }
 
-    private void AttachModern(ChunkState c, TerrainLodMesh coarse, float lo, float hi)
+    /// <summary>A chunk's levels: the coarsest level's mesh, and the box that holds every level's vertices (main thread).</summary>
+    private void AttachGeometry(ChunkState c, TerrainLodMesh coarse, float lo, float hi)
+    {
+        // every level's points, wherever they morph: the samples' heights widened by the surface's freedom
+        float f = (float)TerrainSurface.MaxFree, size = Chunk * SampleSize;
+        c.Box = new Aabb(new Vector3(-f, lo, -size - f), new Vector3(size + 2 * f, hi - lo, size + 2 * f)).Merge(coarse.Bounds);
+        c.Lod[TerrainLodMesh.Levels - 1] = coarse.ToMesh();
+        c.Mi.CustomAabb = c.Box;
+        _byOrigin[(c.X0, c.Z0)] = c;
+        c.Origin = c.Mi.Position;
+        c.Attached = true;
+    }
+
+    private void AttachModern(ChunkState c, TerrainLodMesh? coarse, float lo, float hi)
     {
         c.Modern ??= ModernFor!(c.X0, c.Z0);
         if (_pendingRoad.Remove((c.X0, c.Z0), out var pend))
@@ -273,12 +310,8 @@ public partial class TerrainNode : Node3D
             if (_ownRoad.Add(c) && c.Modern is ShaderMaterial pm) c.Modern = (ShaderMaterial)pm.Duplicate();
             ApplyRoadLayer(c.Modern as ShaderMaterial, pend.Modern, null);
         }
-        // every level's points, wherever they morph: the samples' heights widened by the surface's freedom
-        float f = (float)TerrainSurface.MaxFree, size = Chunk * SampleSize;
-        c.Box = new Aabb(new Vector3(-f, lo, -size - f), new Vector3(size + 2 * f, hi - lo, size + 2 * f)).Merge(coarse.Bounds);
-        c.Lod[TerrainLodMesh.Levels - 1] = coarse.ToMesh();
-        c.Mi.CustomAabb = c.Box;
-        if (ShadowCasters)
+        if (!c.Attached) AttachGeometry(c, coarse!, lo, hi);
+        if (ShadowCasters && c.Caster is null)
         {
             c.Caster = new MeshInstance3D
             {
@@ -287,8 +320,6 @@ public partial class TerrainNode : Node3D
             };
             AddChild(c.Caster);
         }
-        _byOrigin[(c.X0, c.Z0)] = c;
-        c.Origin = c.Mi.Position;
     }
 
     // ---- the map editor: a chunk's road layer painted anew ------------------------------------------------------------------
@@ -318,7 +349,8 @@ public partial class TerrainNode : Node3D
             fs.SetShaderParameter("has_road_software", software is not null);
             if (software is not null) fs.SetShaderParameter("road_layer_software", software);
         }
-        c.Mi.MaterialOverride = _modern ? c.Modern : c.Faithful ?? FaithfulMaterial;
+        ForgetFaithfulLod(c);
+        c.Mi.MaterialOverride = LookMaterial(c, _modern);
     }
 
     private readonly HashSet<ChunkState> _ownFaithful = [];
@@ -337,7 +369,15 @@ public partial class TerrainNode : Node3D
             fs.SetShaderParameter("has_road_software", software is not null);
             if (software is not null) fs.SetShaderParameter("road_layer_software", software);
         }
-        if (!_modern) c.Mi.MaterialOverride = c.Faithful;
+        ForgetFaithfulLod(c);
+        if (!_modern) c.Mi.MaterialOverride = LookMaterial(c, false);
+    }
+
+    /// <summary>The chunk's own 1997 material changed: its copy for the levels (Smooth Terrain) is made again from it when next shown.</summary>
+    private void ForgetFaithfulLod(ChunkState c)
+    {
+        c.FaithfulLod = null;
+        if (c.Faithful is ShaderMaterial own) _lodMaterials.Remove(own);
     }
 
     private static void ApplyRoadLayer(ShaderMaterial? m, Texture2D? layer, float? lightY)
@@ -353,6 +393,15 @@ public partial class TerrainNode : Node3D
 
     public void FinishModern()
     {
+        LinkChunks();
+        _coarse = []; _range = [];
+        ModernAttached = true;
+        if (_deferred) _deferred = false; else UseModern(_modern);
+    }
+
+    /// <summary>Each chunk's neighbours (up to four).</summary>
+    private void LinkChunks()
+    {
         foreach (var c in _chunks)
         {
             var next = new List<ChunkState>(4);
@@ -360,9 +409,6 @@ public partial class TerrainNode : Node3D
                 if (_byOrigin.TryGetValue((c.X0 + dx * Chunk, c.Z0 + dz * Chunk), out var o)) next.Add(o);
             c.Next = [.. next];
         }
-        _coarse = []; _range = [];
-        ModernAttached = true;
-        if (_deferred) _deferred = false; else UseModern(_modern);
     }
 
     /// <summary>The 1997 mesh's arrays for the chunk at (x0, z0): pure CPU, any thread.</summary>
@@ -447,20 +493,61 @@ public partial class TerrainNode : Node3D
     {
         _modern = modern;
         foreach (var c in _chunks) ApplyLook(c, modern);
-        if (modern) UpdateLevels(force: true);
+        if (Levelled) UpdateLevels(force: true);
     }
+
+    /// <summary>
+    /// Whether the 1997 look draws the levels of detail, the smoothed ground the cars drive on (Smooth Terrain on, the levels made), rather
+    /// than the original's grid.
+    /// </summary>
+    public bool Smooth1997 => _world?.SmoothTerrain == true && Surface is not null;
+
+    /// <summary>Whether the chunks draw their levels of detail now: the modern look, or the 1997 look with Smooth Terrain on.</summary>
+    private bool Levelled => _modern || Smooth1997;
+
+    private static Shader? _faithfulLod;
+
+    /// <summary>The material a chunk draws with in a look: the modern one, or the 1997 one for the grid or for the levels (Smooth Terrain).</summary>
+    private Material? LookMaterial(ChunkState c, bool modern)
+    {
+        if (modern) return c.Modern;
+        var faithful = c.Faithful ?? FaithfulMaterial;
+        if (!Smooth1997 || faithful is not ShaderMaterial src) return faithful;
+        if (c.FaithfulLod is { } made) return made;
+        // the 1997 material's parameters (its light, ground texture, road layer) on the levels' shader; one copy per material
+        _lodMaterials.TryGetValue(src, out var m);
+        if (m is null)
+        {
+            _faithfulLod ??= GD.Load<Shader>("res://Shaders/terrain_faithful_lod.gdshader");
+            m = new ShaderMaterial { Shader = _faithfulLod, RenderPriority = src.RenderPriority };
+            foreach (var u in RenderingServer.GetShaderParameterList(src.Shader.GetRid()))
+            {
+                var n = (StringName)(string)u["name"];
+                if (src.GetShaderParameter(n) is { VariantType: not Variant.Type.Nil } v) m.SetShaderParameter(n, v);
+            }
+            _lodMaterials.AddOrUpdate(src, m);
+        }
+        return c.FaithfulLod = m;
+    }
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ShaderMaterial, ShaderMaterial> _lodMaterials = new();
 
     private void ApplyLook(ChunkState c, bool modern)
     {
-        c.Mi.MaterialOverride = modern ? c.Modern : c.Faithful ?? FaithfulMaterial;
+        bool lod = c.Attached && (modern || Smooth1997);
+        c.Mi.MaterialOverride = LookMaterial(c, modern);
         if (c.Caster is not null)
         {
             c.Caster.Visible = c.Casting = modern;
             c.Mi.CastShadow = modern ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
         }
-        if (!modern) { c.Mi.Mesh = c.FaithfulMesh; c.Level = -1; }
+        if (!lod) { c.Mi.Mesh = c.FaithfulMesh; c.Level = -1; }
         else if (c.Level < 0) { c.Level = TerrainLodMesh.Levels - 1; c.Mi.Mesh = c.Lod[c.Level]; }
     }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MissionWorld, TerrainNode> Nodes = new();
+
+    /// <summary>The terrain node built for the world (what is laid on the 1997 look's ground reads its drawn heights: Drawn1997), or null.</summary>
+    public static TerrainNode? Of(MissionWorld world) => Nodes.TryGetValue(world, out var n) ? n : null;
 
     // ---- the map editor: chunks redrawn after their samples changed ------------------------------------------------
 
@@ -569,7 +656,7 @@ public partial class TerrainNode : Node3D
         MainThread.Check("terrain edits");
         PumpRefresh();
         int stale = _refreshing is not null || _toRefresh is not null ? 1 : 0;
-        if (_modern && Surface is { } surf)
+        if (Levelled && Surface is { } surf)
         {
             int jobs = 0, uploads = 0;
             foreach (var c in _chunks) if (c.Rebuild is not null) jobs++;
@@ -607,7 +694,7 @@ public partial class TerrainNode : Node3D
                 jobs++;
             }
         }
-        else if (!_modern)
+        else if (!Levelled)
         {
             var todo = _chunks.Where(c => c.FaithfulStale).OrderBy(c => c.Distance).Take(MaxFaithfulPerFrame).ToArray();
             var world = _world;
@@ -676,7 +763,7 @@ public partial class TerrainNode : Node3D
     {
         Frame++;
         if (_stream) StreamUpdateTimed();
-        if (!_modern) { if (Editing) PumpEdits(); if (ModernAttached) Warm(); if (Audit) AuditGround(); return; }
+        if (!Levelled) { if (Editing) PumpEdits(); if (ModernAttached) Warm(); if (Audit) AuditGround(); return; }
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         UpdateLevels(force: false);
         if (Editing) PumpEdits();
@@ -852,7 +939,7 @@ public partial class TerrainNode : Node3D
                 var m = c.Lod[Math.Min(c.Level + 1, Math.Max(c.Level, CasterCoarsest))] ?? c.Lod[c.Level];
                 if (c.CasterMesh != m) c.Caster.Mesh = c.CasterMesh = m;   // (reading Mesh back is an engine call)
                 // none past the shadow map's reach (1.5 km) and the longest shadow that can fall into it: half the Far draw's calls were these
-                bool cast = c.Distance < CasterReach;
+                bool cast = _modern && c.Distance < CasterReach;   // (the 1997 look has no shadow map)
                 if (c.Casting != cast) c.Caster.Visible = c.Casting = cast;
             }
             int nv = TerrainLodMesh.Quads(c.Level) + 1;

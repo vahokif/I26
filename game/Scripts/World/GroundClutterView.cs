@@ -104,9 +104,13 @@ public partial class GroundClutterView : Node3D
 
     private I76.Sim.Terrain.TerrainGround? _ground;
 
-    /// <summary>The bilinear ground, the outside ground's past the map's tiles (TerrainGround.Height, as the cars stand on it).</summary>
+    /// <summary>
+    /// The bilinear ground, the outside ground's past the map's tiles (TerrainGround.Height, as the cars stand on it); with Smooth Terrain on
+    /// the smoothed ground the 1997 look then draws (Drawn1997.Smooth).
+    /// </summary>
     private double Height(double x, double z)
     {
+        if (Drawn1997.Smooth(_world!, x, z) is { } h) return h;
         if (_world!.Outside is null) return _world.BilinearHeight(x, z);
         _ground ??= new I76.Sim.Terrain.TerrainGround(_world.Terrain, new I76.Sim.Terrain.Surface[8], _world.Outside);
         return _ground.Height(x, z);

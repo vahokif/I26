@@ -161,8 +161,9 @@ throttle keys are the original's either way, and a pad is unaffected.
 them. On, the modern look draws the smoothed terrain (cliffs as one smooth face, no sawtooth along a cliff that runs at a slant) and
 the cars drive and collide on it, cliffs and all, instead of the original's stepped heightfield. Roads drive as they did (they are drawn
 within 4 cm of the original); cliff faces, rims and the ground at their feet are the smooth drawn ones. Off, the modern look draws the
-classic terrain, which hugs the stepped heightfield the cars drive on. It takes effect from the next mission start, in either look (in
-the 1997 look the cars then ride a ground that is not the one drawn), and a network game plays and draws the host's choice (GAME
+classic terrain, which hugs the stepped heightfield the cars drive on. It takes effect from the next mission start, in either look: on,
+the 1997 look draws the same smoothed shape the cars drive on, with its own texture, light and roads (off, the original's height grid,
+as always), and a network game plays and draws the host's choice (GAME
 OPTIONS' SMOOTH TERRAIN). A checkpoint or savestate keeps the ground it was made on, and draws it. The map editor draws the terrain of
 Play Options' setting.
 

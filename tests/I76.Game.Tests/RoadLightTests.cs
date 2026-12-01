@@ -20,7 +20,7 @@ public class RoadLightTests
 
     [Theory]
     [InlineData("road.gdshader", "v_intensity", "light_y")]
-    [InlineData("terrain_faithful.gdshader", "v_road", "road_light_y")]
+    [InlineData("terrain_faithful.gdshaderinc", "v_road", "road_light_y")]   // (both 1997 terrain shaders: the grid's and the levels')
     public void TheRoadLightHasNoDepthFade(string shader, string varying, string light)
     {
         var line = Regex.Match(Shader(shader), @"^\s*" + varying + @"\s*=.*$", RegexOptions.Multiline);

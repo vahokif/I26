@@ -2554,7 +2554,8 @@ public partial class Main : Node3D
         // what the shadows lie on: the 1997 look draws the heightfield, the modern look its own ground (DrawnHeights), which stands off
         // the simulation's by up to metres at a cliff's foot or rim (a shadow laid on the simulation's sank under it or floated)
         var builder = _builder;
-        float Drawn(double x, double z) => (!_mode1997 ? builder.Terrain?.Drawn?.Height(x, z) : null) ?? Bare(x, z);
+        // (the 1997 look draws the modern look's levels with Smooth Terrain on: TerrainNode.Smooth1997)
+        float Drawn(double x, double z) => (!_mode1997 || builder.Terrain?.Smooth1997 == true ? builder.Terrain?.Drawn?.Height(x, z) : null) ?? Bare(x, z);
         // a car's: a drive-on structure's deck where the simulation has one over the terrain, else the drawn ground
         float OnSurface(float x, float y, float z)
         {
@@ -2581,7 +2582,7 @@ public partial class Main : Node3D
             Name = "DropShadows", Ground = (x, z) => Drawn(x, z), Origin = () => _origin,
             Casters = Casters, Light = () => _lightDir,
             Surface = OnSurface, LightAt = night is null ? null : night.ShadowLight,
-            GroundMisses = () => _mode1997 ? 0 : builder.Terrain?.Drawn?.Misses ?? 0,
+            GroundMisses = () => _mode1997 && builder.Terrain?.Smooth1997 != true ? 0 : builder.Terrain?.Drawn?.Misses ?? 0,
         };
         AddChild(_drops);
         if (staged) foreach (var step in _drops.ReadySteps()) yield return step;

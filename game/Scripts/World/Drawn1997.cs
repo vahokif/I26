@@ -9,6 +9,8 @@ namespace I76.Game.World;
 /// cut along TerrainTriangles' diagonal) or, inside a road quad, of the road mesh RoadNode draws on top of it. The
 /// simulation's ground is the bilinear heightfield, which differs from both inside a cell whose corners are not on
 /// one plane; things drawn onto the ground (the skid marks) take their height from here. Rendering only.
+/// With Smooth Terrain on the 1997 look draws the smoothed ground the cars drive on instead, the modern look's levels of detail
+/// (TerrainNode), with the roads painted into it: the height is that ground's as drawn (<see cref="Smooth"/>).
 /// </summary>
 public sealed class Drawn1997
 {
@@ -43,11 +45,25 @@ public sealed class Drawn1997
     private float Vertex(int sx, int sz) => (float)(TerrainTriangles.Despiked(Sample, sx, sz) * MissionWorld.HeightScale);
 
     /// <summary>The terrain mesh's height at a game-space (x, z).</summary>
-    public float Terrain(double x, double z) => TerrainTriangles.DrawnHeight(Vertex, x / 5.0, z / 5.0);
+    public float Terrain(double x, double z) => Smooth(_world, x, z) ?? TerrainTriangles.DrawnHeight(Vertex, x / 5.0, z / 5.0);
 
-    /// <summary>The road quad's height at (x, z) if a road is drawn there.</summary>
+    /// <summary>
+    /// With Smooth Terrain on, the ground the 1997 look draws at game (x, z): the level of detail its chunk shows, slid with the morph
+    /// (TerrainNode.Drawn), else (a level not made yet) the finest, the cars' own; null with the rule off, and past the map's tiles
+    /// (the ground there is the original's, drawn as it was).
+    /// </summary>
+    public static float? Smooth(MissionWorld world, double x, double z)
+    {
+        if (!world.SmoothTerrain || TerrainNode.Of(world) is not { Smooth1997: true } node) return null;
+        if (node.Drawn is not { } drawn) return null;
+        if (drawn.Height(x, z) is { } h) return h;
+        return drawn.Pages.TryQuery(x, z, out float q, out _) ? q : null;
+    }
+
+    /// <summary>The road quad's height at (x, z) if a road is drawn there (none with Smooth Terrain on: the roads are painted into the ground).</summary>
     public float? Road(double x, double z)
     {
+        if (_world.SmoothTerrain && TerrainNode.Of(_world) is { Smooth1997: true }) return null;
         if (!_quads.TryGetValue(((int)Math.Floor(x) >> CellShift, (int)Math.Floor(z) >> CellShift), out var list)) return null;
         float? best = null;
         foreach (var (a, b, c, d) in list)

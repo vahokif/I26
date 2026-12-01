@@ -683,11 +683,12 @@ public sealed class MissionBuilder(AssetVfs vfs)
         System.Threading.Tasks.Task<bool>? matsHit = null;
         System.Threading.Tasks.Task? matsStage = null;
         bool staging = false;
+        // off this thread while the roads bake: the modern terrain's surface and coarsest meshes (with Smooth Terrain on the 1997 look's
+        // too, so a mission that starts in that look makes them now)
+        if (!defer || world.SmoothTerrain) early = System.Threading.Tasks.Task.Run(() => TerrainNode.Prepare(world, huge ? [] : origins));
         if (!defer)
         {
-            // off this thread while the roads bake: the modern terrain's surface and coarsest meshes, and the ground
-            // materials (from the cache, else decoded and packed: the imported images come back on this thread)
-            early = System.Threading.Tasks.Task.Run(() => TerrainNode.Prepare(world, huge ? [] : origins));
+            // and the ground materials (from the cache, else decoded and packed: the imported images come back on this thread)
             if (ground is not null && !TerrainMaterials.Ready)
             {
                 staging = true;

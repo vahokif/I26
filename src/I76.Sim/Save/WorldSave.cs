@@ -29,7 +29,7 @@ namespace I76.Sim
         internal void Save(SaveWriter w)
         {
             w.F32(Time); w.F32(CameraRange); w.F32(Step.FrameDelta); w.Bool(Step.Wrecked);
-            // the ground the cars drive on (Smooth Terrain Physics): a rule of the game, which a restore takes back (format 19)
+            // the ground the cars drive on (Smooth Terrain): a rule of the game, which a restore takes back (format 19)
             w.Bool(SmoothTerrain);
             // the cars another model drives (the game's placeholder chase): which still are, and their blocks; their targets are the host's
             var ai = Ai.OrderBy(kv => kv.Key.NetId).ToList();

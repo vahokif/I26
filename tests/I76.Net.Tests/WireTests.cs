@@ -14,7 +14,7 @@ public class WireTests
     [Fact]
     public void TheProtocolIs28()
     {
-        Assert.Equal(28, Protocol.Version);   // 28: the host's Smooth Terrain Physics (27: the co-op lobby's rename, and the sim's portable maths)
+        Assert.Equal(28, Protocol.Version);   // 28: the host's Smooth Terrain (27: the co-op lobby's rename, and the sim's portable maths)
         Assert.Equal(19, I76.Sim.Save.SnapshotHeader.CurrentVersion);
     }
 
@@ -607,7 +607,7 @@ public class RestrictionWireTests
             var back = SessionInfo.TryRead(w.Span)!;
             Assert.Equal(r, back.Restricted);
             Assert.Equal(Info(r, false) with { Drivers = [] }, back with { Drivers = [] });
-            // without the specials' bytes (a protocol 24 host; and Smooth Terrain Physics' after them): the weapons as they were, no specials
+            // without the specials' bytes (a protocol 24 host; and Smooth Terrain' after them): the weapons as they were, no specials
             var older = SessionInfo.TryRead(w.Span[..^(2 + r.Specials.Count)])!;
             Assert.Empty(older.Restricted.Specials);
             Assert.Equal(r with { Specials = [] }, older.Restricted);
@@ -616,7 +616,7 @@ public class RestrictionWireTests
         var x = new NetWriter();
         Info(I76.Sim.Trip.WeaponRestrictions.None.WithSpecials([1]), false).Write(x);
         var bytes = x.Span.ToArray();
-        bytes[^3] = 12;   // the count (then the one type and Smooth Terrain Physics' byte)
+        bytes[^3] = 12;   // the count (then the one type and Smooth Terrain' byte)
         Assert.Null(SessionInfo.TryRead(bytes));
     }
 

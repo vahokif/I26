@@ -334,7 +334,7 @@ public sealed partial class MissionSetup
         // past the map's tiles: the outside ground (the one the drawing reads too), the same on every machine
         var terrain = new TerrainGround(w.Terrain, surfaces, w.Outside)
         {
-            // Smooth Terrain Physics: the modern look's surface (the drawing's own when the game gives it, MissionWorld.ModernSurfaceSource), made when first turned on
+            // Smooth Terrain: the modern look's surface (the drawing's own when the game gives it, MissionWorld.ModernSurfaceSource), made when first turned on
             DrawnSource = () => w.ModernSurfaceSource?.Invoke() is { } drawn ? DrawnGround.For(drawn, w.Terrain) : new DrawnGround(TerrainSurface.ForWorld(w), w.Terrain),
         };
         var statics = new StaticWorld();

@@ -25,7 +25,7 @@ using I76.Server;
 //       [--crosshair]             the chase crosshair (an aiming aid the original does not have) may show for players who have it on (off by default).
 //       [--no-ignition-off]       the engine stays on: the ignition key (S) starts an engine but never switches one off in this game (off by default).
 //       [--turrets-1997]          the turrets turn as the 1997 CD build's (1.5 rad/s, a helicopter's 6.0) rather than the 1998 build's 1.7 (6.8), the default.
-//       [--smooth-terrain]        Smooth Terrain Physics: the cars drive and collide on the modern look's drawn ground, not the original's heightfield (off by default).
+//       [--smooth-terrain]        Smooth Terrain: the cars drive and collide on the modern look's drawn ground, not the original's heightfield (off by default).
 //       [--hidden]                Hidden Weapons & Cars: the complete hidden models and weapons may play (off: a car with any is refused).
 //       [--invite-only]           INVITE ONLY: each join waits for an answer on this console ("Let NAME join the game?": y, n, or
 //                                 s to ask about the next first); one unanswered for 30 s is turned away, as the original's.

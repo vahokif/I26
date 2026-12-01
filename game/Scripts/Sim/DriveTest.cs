@@ -107,7 +107,7 @@ public sealed class DriveTest
     private I76.Formats.Assembly.DrawnGround? _drawn;
 
     /// <summary>
-    /// How far the ground the car stands on is from the modern look's drawn ground (Smooth Terrain Physics' DrawnGround, made here when
+    /// How far the ground the car stands on is from the modern look's drawn ground (Smooth Terrain' DrawnGround, made here when
     /// the rule is off): " drawn" the body's ground height less the drawn height under its middle, " wheels" the largest of each wheel's
     /// ground less the drawn height under it (signed). Off the drawing's chunks (or with no surface): nothing.
     /// </summary>

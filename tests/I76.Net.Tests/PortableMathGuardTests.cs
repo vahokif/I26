@@ -143,7 +143,7 @@ public class PortableMathGuardTests
 
     /// <summary>
     /// The readers' code that shapes the sim's world is held to the same rule: a structure's road ends at load, the ground past the
-    /// map's edge, and the modern look's drawn ground the cars drive on with Smooth Terrain Physics (its surface, its folds, the placed
+    /// map's edge, and the modern look's drawn ground the cars drive on with Smooth Terrain (its surface, its folds, the placed
     /// objects' footprints it holds).
     /// </summary>
     [Fact]

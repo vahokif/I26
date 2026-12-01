@@ -11,7 +11,7 @@ public class DiscoveryTests
 {
     /// <summary>
     /// The host's rules a listing ends with after the makes and models (protocol 23): Co-op Damage, Co-op Scaling, Rolling Start, the
-    /// ignition lock, the 1997 turrets; then the restricted specials' count (protocol 25; none here); then Smooth Terrain Physics (protocol 28).
+    /// ignition lock, the 1997 turrets; then the restricted specials' count (protocol 25; none here); then Smooth Terrain (protocol 28).
     /// </summary>
     internal const int Rules = 7;
 

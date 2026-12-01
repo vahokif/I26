@@ -7,7 +7,7 @@ using Xunit.Abstractions;
 namespace I76.Formats.Tests;
 
 /// <summary>
-/// The modern look's drawn ground as the simulation stands on it with Smooth Terrain Physics (<see cref="DrawnGround"/>): the same
+/// The modern look's drawn ground as the simulation stands on it with Smooth Terrain (<see cref="DrawnGround"/>): the same
 /// bits on every machine, the highest drawn triangle over a point, and the cars' roads where the original has them.
 /// </summary>
 public class DrawnGroundTests(ITestOutputHelper log)

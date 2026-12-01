@@ -260,10 +260,10 @@ public sealed class PlayOptionsScreen : ScrollingOverlayScreen
         "Turrets", "Keyboard Steering Assist", SkipIntroRow, HudPositionRow, HudTopPartRow, HudBottomPartRow, SmoothTerrainRow,
     ];
     /// <summary>
-    /// The port's Smooth Terrain Physics row (<see cref="ShellSettings.SmoothTerrain"/>): the cars drive and collide on the smoothed
+    /// The port's Smooth Terrain row (<see cref="ShellSettings.SmoothTerrain"/>): the cars drive and collide on the smoothed
     /// ground the modern look draws instead of the original's stepped heightfield (docs/deviations.md).
     /// </summary>
-    public const string SmoothTerrainRow = "Smooth Terrain Physics";
+    public const string SmoothTerrainRow = "Smooth Terrain";
     /// <summary>The port's Skip Intro Movies row (<see cref="ShellSettings.SkipIntro"/>) in the front end's and the mission menu's Play Options.</summary>
     public const string SkipIntroRow = "Skip Intro Movies";
     /// <summary>The port's two Chase HUD rows (<see cref="ShellSettings.HudTopRow"/> and <see cref="ShellSettings.HudBottomRow"/>): the size
@@ -370,7 +370,7 @@ public sealed class PlayOptionsScreen : ScrollingOverlayScreen
         // its own edge so its panels stay as close together as they were. The cockpit's dash is always full size, and a network game draws each player's own choice.
         Step(PortRows[18], () => s.HudTopRow = NextHudRow(s.HudTopRow), () => HudRowName(s.HudTopRow));
         Step(PortRows[19], () => s.HudBottomRow = NextHudRow(s.HudBottomRow), () => HudRowName(s.HudBottomRow));
-        // Smooth Terrain Physics (docs/deviations.md): the cars drive and collide on the smoothed ground the modern look draws, cliffs
+        // Smooth Terrain (docs/deviations.md): the cars drive and collide on the smoothed ground the modern look draws, cliffs
         // and all, not the original's stepped heightfield; from the next mission start, in either look; a network game plays the host's
         Toggle(PortRows[20], () => s.SmoothTerrain, () => s.SmoothTerrain = !s.SmoothTerrain);
         Add(350, 438, "Done", Done, Small);

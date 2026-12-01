@@ -8,7 +8,7 @@ using N = System.Numerics;
 namespace I76.Game.Tests;
 
 /// <summary>
-/// Smooth Terrain Physics stands the cars on what the modern look draws: the simulation's ground (DrawnGround) against the finest
+/// Smooth Terrain stands the cars on what the modern look draws: the simulation's ground (DrawnGround) against the finest
 /// level's mesh as TerrainLodMesh builds it for the GPU (chunk-local vertices, z flipped, its index buffer), at random points of
 /// chunks with moved free ground (A01's cliff at x 2300, z 50100; M13's spawn pit), height and face normal.
 /// </summary>

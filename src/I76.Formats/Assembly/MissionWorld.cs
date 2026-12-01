@@ -113,7 +113,7 @@ public sealed class MissionWorld
     }
 
     /// <summary>
-    /// Where the simulation's smooth ground (Smooth Terrain Physics, <see cref="DrawnGround"/>) takes the modern look's surface from: the
+    /// Where the simulation's smooth ground (Smooth Terrain, <see cref="DrawnGround"/>) takes the modern look's surface from: the
     /// game's, the very one it draws (from its bake cache); null: made from this world (<see cref="TerrainSurface.ForWorld"/>), as a
     /// server does. The same surface either way.
     /// </summary>

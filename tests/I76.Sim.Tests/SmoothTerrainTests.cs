@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 namespace I76.Sim.Tests;
 
 /// <summary>
-/// Smooth Terrain Physics (docs/deviations.md): off, the ground is the original's heightfield to the bit; on, every height and normal
+/// Smooth Terrain (docs/deviations.md): off, the ground is the original's heightfield to the bit; on, every height and normal
 /// the simulation asks of the terrain is the modern look's drawn triangles (DrawnGround), the cars stand on them, a snapshot carries
 /// the rule, and a game on it replays tick for tick.
 /// </summary>

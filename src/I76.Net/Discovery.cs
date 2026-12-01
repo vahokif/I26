@@ -100,7 +100,7 @@ public sealed record SessionInfo(ulong Id, ushort Version, string Name, string A
         var specials = rs.Specials.Take(I76.Sim.Trip.WeaponRestrictions.MaxSpecial).ToList();
         u.U8((byte)specials.Count);
         foreach (int sp in specials) u.U8((byte)sp);
-        // the cars drive on the modern look's drawn ground (protocol 28, the host's Smooth Terrain Physics); an older host says nothing: no
+        // the cars drive on the modern look's drawn ground (protocol 28, the host's Smooth Terrain); an older host says nothing: no
         u.Bool(SmoothTerrain);
         // (the drivers' makes and models follow the tail, a count byte and a string each)
         var shown = Shown(AnswerBytes - w.Length - 1 - t.Length - 1 - u.Length);

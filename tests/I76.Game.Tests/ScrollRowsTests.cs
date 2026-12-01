@@ -130,7 +130,7 @@ public class ScrollRowsTests
             ["Hidden Wpns & Cars", "Modern Physics", "Simulation Rate", "Checkpoints", "Force Feedback", "Auto Reverse", "Map Downloads",
              "Unlim. Turrets", "CB Voice", "Check for Updates", "Chase Crosshair", "Rumble", "Rumble Strength", "Load During Briefing", "Turrets",
              "Keyboard Steering Assist", "Skip Intro Movies", "Chase HUD Position", "Chase HUD Top Part", "Chase HUD Bottom Part",
-             "Smooth Terrain Physics"],
+             "Smooth Terrain"],
             PlayOptionsScreen.PortRows);
     }
 }

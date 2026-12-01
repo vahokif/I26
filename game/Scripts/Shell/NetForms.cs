@@ -449,7 +449,7 @@ public sealed partial class MeleeScreen
         Shell.Settings.Save();
     }
 
-    /// <summary>The host form's Smooth Terrain Physics (the port's): the game's cars drive and collide on the modern look's drawn ground (off: the original's heightfield).</summary>
+    /// <summary>The host form's Smooth Terrain (the port's): the game's cars drive and collide on the modern look's drawn ground (off: the original's heightfield).</summary>
     private void ToggleSmoothTerrain()
     {
         Shell.Settings.HostSmoothTerrain = !Shell.Settings.HostSmoothTerrain;
@@ -761,8 +761,8 @@ public sealed partial class MeleeScreen
     /// <summary>GAME OPTIONS' TURRETS: the build whose turret slew the game plays (the popup's value line is short: 1998 or 1997 CD).</summary>
     private OptionRow TurretsRow => new("TURRETS:", true, false, HostFormArt.TurretsShort(Shell.Settings.HostTurrets1997), _ => ToggleTurrets1997());
 
-    /// <summary>GAME OPTIONS' SMOOTH TERRAIN PHYSICS (the port's): the cars on the modern look's drawn ground, the host's decision (off by default).</summary>
-    private OptionRow SmoothRow => new("SMOOTH TERRAIN PHYSICS", false, Shell.Settings.HostSmoothTerrain, "", _ => ToggleSmoothTerrain());
+    /// <summary>GAME OPTIONS' SMOOTH TERRAIN (the port's): the cars on the modern look's drawn ground, the host's decision (off by default).</summary>
+    private OptionRow SmoothRow => new("SMOOTH TERRAIN", false, Shell.Settings.HostSmoothTerrain, "", _ => ToggleSmoothTerrain());
 
     private IReadOnlyList<OptionRow> OptionRows()
     {
@@ -943,7 +943,7 @@ public sealed partial class MeleeScreen
         if (g.Crosshair) parts.Add("Chase crosshair allowed");
         if (g.IgnitionStaysOn) parts.Add("Ignition stays on");
         if (g.Turrets1997) parts.Add("Turrets as on the 1997 CD");
-        if (g.SmoothTerrain) parts.Add("Smooth terrain physics");
+        if (g.SmoothTerrain) parts.Add("Smooth terrain");
         if (g.Coop && g.CoopDamage != 1f) parts.Add($"Co-op damage {FactorText(g.CoopDamage)}");
         if (g.Coop && g.CoopScale > 0) parts.Add($"Co-op scaling up to +{g.CoopScale}");
         if (g.Coop && g.RollingStart) parts.Add("Rolling start");

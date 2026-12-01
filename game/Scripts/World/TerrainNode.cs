@@ -176,11 +176,11 @@ public partial class TerrainNode : Node3D
     /// </summary>
     internal static ITerrainSurface SurfaceFor(MissionWorld world)
     {
-        // made once a mission (the drawing, the horizon's floor and Smooth Terrain Physics share it); in the map editor each time, as
+        // made once a mission (the drawing, the horizon's floor and Smooth Terrain share it); in the map editor each time, as
         // its edits change the surface in place
         bool editor = I76.Game.Editor.EditorSession.Active;
         var surf = editor ? MakeSurface(world) : Made.GetValue(world, w => new Lazy<ITerrainSurface>(() => MakeSurface(w))).Value;
-        // its drawn points, shared by the meshes, the plants, what is laid on the ground and Smooth Terrain Physics (not the editor's: it
+        // its drawn points, shared by the meshes, the plants, what is laid on the ground and Smooth Terrain (not the editor's: it
         // changes the surface in place, and the pages would keep the old ground)
         if (!editor) DrawnGround.For(surf, world.Terrain);
         if (TerrainSurface.FreeAll) ReportFreeGap(world, surf);

@@ -5,7 +5,7 @@ using I76.Formats.Mission;
 namespace I76.Formats.Assembly;
 
 /// <summary>
-/// The modern look's drawn terrain as a surface the simulation can stand on (Play Options' Smooth Terrain Physics,
+/// The modern look's drawn terrain as a surface the simulation can stand on (Play Options' Smooth Terrain,
 /// docs/deviations.md): the very triangles the finest level of detail draws (TerrainLodMesh level 0: a vertex every 1.25 m at
 /// <see cref="ITerrainSurface.Point"/>, each 5 m cell's quads folded along the diagonal <see cref="TerrainSplit"/> picks), per
 /// 32-sample chunk where the map has a tile, as the drawing has its chunks. A point of free ground is drawn moved in plan
@@ -105,7 +105,7 @@ public sealed class DrawnGround
 
     /// <summary>
     /// The one drawn ground of a surface: what the drawing (its meshes' points), the plants, what is laid on the ground and the simulation
-    /// (Smooth Terrain Physics) share, so a chunk's points are worked out once. A surface edited in place (the map editor's) must not
+    /// (Smooth Terrain) share, so a chunk's points are worked out once. A surface edited in place (the map editor's) must not
     /// share it: its pages would keep the old ground.
     /// </summary>
     public static DrawnGround For(ITerrainSurface surface, TerrainTiles tiles) => Shared.GetValue(surface, s => new DrawnGround(s, tiles));

@@ -42,7 +42,7 @@ public sealed partial class SimWorld(IGround ground, CrtRand rand)
     public VehicleStep Step { get; } = new(ground, rand) { ExternalContacts = true };
 
     /// <summary>
-    /// Smooth Terrain Physics (Play Options; online the host's; docs/deviations.md): the cars drive and collide on the modern look's
+    /// Smooth Terrain (Play Options; online the host's; docs/deviations.md): the cars drive and collide on the modern look's
     /// drawn ground (<see cref="Terrain.TerrainGround.Smooth"/>), whatever the look, rather than the original's heightfield. Off by
     /// default. A rule of the game, so the snapshot carries it and a restore takes it back.
     /// </summary>

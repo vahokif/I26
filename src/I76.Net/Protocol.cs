@@ -354,11 +354,11 @@ public sealed record JoinAccept(byte Slot, int CarSerial, string Arena, uint Ser
         w.Bool(IgnitionStaysOn);
         // protocol 23: the turrets turn as the 1997 CD build's (the host's Turrets), for the client's prediction
         w.Bool(Turrets1997);
-        // protocol 28: the cars drive on the modern look's drawn ground (the host's Smooth Terrain Physics), for the client's prediction
+        // protocol 28: the cars drive on the modern look's drawn ground (the host's Smooth Terrain), for the client's prediction
         w.Bool(SmoothTerrain);
     }
 
-    /// <summary>The host's Smooth Terrain Physics: the cars drive and collide on the modern look's drawn ground (protocol 28; GAME OPTIONS' SMOOTH TERRAIN PHYSICS, i26-server's --smooth-terrain).</summary>
+    /// <summary>The host's Smooth Terrain: the cars drive and collide on the modern look's drawn ground (protocol 28; GAME OPTIONS' SMOOTH TERRAIN, i26-server's --smooth-terrain).</summary>
     public bool SmoothTerrain { get; init; }
 
     /// <summary>The host's Turrets: the 1997 CD build's turret slew rather than the 1998 build's (protocol 23; the host form's Turrets, i26-server's --turrets-1997).</summary>

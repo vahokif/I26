@@ -334,7 +334,7 @@ public class NetRulesTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The host's Smooth Terrain Physics is the server's ground (its mission built on the drawn ground), reaches the players in the join
+    /// The host's Smooth Terrain is the server's ground (its mission built on the drawn ground), reaches the players in the join
     /// accept (their mirror stands its prediction on the same ground) and the listing, and goes across a host migration with the options.
     /// </summary>
     [Theory]

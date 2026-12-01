@@ -60,7 +60,7 @@ public sealed class TerrainGround(TerrainTiles tiles, Surface[] surfaces, Outsid
     public DrawnGround? Drawn { get; private set; }
 
     /// <summary>
-    /// Smooth Terrain Physics (docs/deviations.md): height and normal are the modern look's drawn triangles (<see cref="DrawnGround"/>)
+    /// Smooth Terrain (docs/deviations.md): height and normal are the modern look's drawn triangles (<see cref="DrawnGround"/>)
     /// wherever the drawing has a chunk; elsewhere, and while off (the default), the original's heightfield and normal rule below.
     /// The surface ids and the impassable flags stay the samples' either way.
     /// </summary>

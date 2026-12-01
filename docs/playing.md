@@ -157,11 +157,11 @@ cornering force (so corrections do not squeal or twitch; a key held past 0.6 s g
 slide by itself, so a car that has stepped out comes back in line with no key held. Off is the original's ramp. The
 throttle keys are the original's either way, and a pad is unaffected.
 
-**Smooth Terrain Physics** (Play Options; off by default, the original's ground): the cars drive and collide on the smoothed
+**Smooth Terrain** (Play Options; off by default, the original's ground): the cars drive and collide on the smoothed
 ground the modern look draws, cliffs and all, instead of the original's stepped heightfield. Roads drive as they did (they are drawn
 within 4 cm of the original); cliff faces, rims and the ground at their feet are the smooth drawn ones. It takes effect from the next
 mission start, in either look (in the 1997 look the cars then ride a ground that is not the one drawn), and a network game plays the
-host's choice (GAME OPTIONS' SMOOTH TERRAIN PHYSICS). A checkpoint or savestate keeps the ground it was made on.
+host's choice (GAME OPTIONS' SMOOTH TERRAIN). A checkpoint or savestate keeps the ground it was made on.
 
 **Auto Reverse.** Off by default (Play Options' Auto Reverse row, in the shell and the in-mission Esc menu): hold the
 brake on a stopped car and it shifts into reverse and backs up; hold accelerate while backing up and it brakes, then

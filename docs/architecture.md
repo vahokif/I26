@@ -42,7 +42,7 @@
   the editor keep `MathF`. `PortableMathGuardTests` scans the sim's, the server's and the network code's IL for the
   platform's maths. Not guarded: a float-to-int conversion of a NaN or an out-of-range value (x64 gives int.MinValue, Arm64
   saturates): keep conversions of clamped values only. The readers' code that makes sim ground is held to it too (the outside
-  ground, a structure's road ends, and the modern terrain's surface, folds and footprints that Smooth Terrain Physics stands the
+  ground, a structure's road ends, and the modern terrain's surface, folds and footprints that Smooth Terrain stands the
   cars on: `DrawnGroundTests` pins a hash of the built ground).
 - **Randomness.** One `CrtRand` (the MSVC LCG) stream is shared the way the
   original shares `rand()`. In oracle mode it replays the values from a trace.

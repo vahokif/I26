@@ -6,7 +6,7 @@ namespace I76.Game.World;
 /// The modern look's ground as it is drawn this frame, for what is laid on it (the drop shadows, the skid marks, the slicks): the level
 /// of detail the chunk draws (TerrainNode), slid toward the next coarser level's shape with the distance from the main camera as
 /// terrain_modern.gdshader slides it, read from the drawn ground's pages (<see cref="DrawnGround.TryHeight"/>). The simulation's
-/// ground (the original's heightfield, unless Smooth Terrain Physics is on) lies up to metres off it at a cliff's foot or rim, and up
+/// ground (the original's heightfield, unless Smooth Terrain is on) lies up to metres off it at a cliff's foot or rim, and up
 /// to a few decimetres on near-flat ground, enough to sink a shadow laid on it under the drawn ground or float it over.
 /// Rendering only, main thread.
 /// </summary>

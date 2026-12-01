@@ -241,13 +241,13 @@ by itself in 43 s; Space 3 s after a death was refused, 6.5 s after it brought a
   combat (`Combat.TurretSlew1997`); `JoinAccept.Turrets1997` (the last byte) gives it to the clients' mirrors for their prediction, and the
   listing carries it with the host's rules after the makes and models (`SessionInfo.Turrets1997`); the session popup says "Turrets as on
   the 1997 CD". Online the health term is 1 in both builds, so only the rate differs (1.5 against 1.7 rad/s, 6.0 against 6.8 a helicopter's).
-- **Smooth Terrain** (protocol 28): the cars drive and collide on the modern look's drawn ground instead of the original's
-  heightfield (docs/deviations.md "Smooth Terrain"; off by default). Offline it is Play Options' row; in a network game, melee or
+- **Smooth Terrain** (protocol 28): the modern look draws the smoothed terrain and the cars drive and collide on it instead of the
+  original's heightfield (docs/deviations.md "Smooth Terrain"; off by default: the classic terrain over the heightfield). Offline it is Play Options' row; in a network game, melee or
   co-op, it is the host's: SMOOTH TERRAIN in the host form's GAME OPTIONS (shell.cfg `[port] host_smooth_terrain`, written only
   when on), `--smooth-terrain` / `--no-smooth-terrain` for a listen host (and a single-player start) and `i26-server --smooth-terrain`
   (`ServerOptions.SmoothTerrain`, also in the migration's options). The server builds its mission with it (`MissionSetup.Build`'s
   `smoothTerrain`, `SimWorld.SmoothTerrain`); `JoinAccept.SmoothTerrain` (the last byte) turns it on in the clients' mirrors, whose
-  prediction then stands their own car on the same triangles, and the listing carries it after the restricted specials
+  prediction then stands their own car on the same triangles, and decides the terrain each client's game draws (not its own Play Options), and the listing carries it after the restricted specials
   (`SessionInfo.SmoothTerrain`); the session popup says "Smooth terrain". Every machine builds the same ground to the bit (its
   maths are DetMath's, docs/architecture.md), the server from the mission's files with no cache, a client from the surface it draws
   (the first time the rule is on, the surface's build, under a second to three on stock maps, is part of the load). The host

@@ -4,8 +4,8 @@ using I76.Formats.Assembly;
 namespace I76.Game.World;
 
 /// <summary>
-/// One chunk of the modern look's terrain at one level of detail, from
-/// <see cref="TerrainSurface"/>: level 0 is 1.25 m between vertices, level 1
+/// One chunk of the modern look's terrain at one level of detail, from its
+/// surface (<see cref="ModernTerrain"/>): level 0 is 1.25 m between vertices, level 1
 /// 2.5 m, level 2 5 m (the sample grid), level 3 10 m, level 4 20 m (the far ground, which at 1 km and
 /// more has triangles of a few pixels at the finer grids and cost the Far draw distance most of its frame). Built off the main thread as plain
 /// arrays; <see cref="ToMesh"/> makes the Godot mesh.
@@ -16,8 +16,8 @@ namespace I76.Game.World;
 /// the camera, so by the distance a chunk changes level it already has the
 /// coarser level's shape and nothing pops (continuous LOD, as CDLOD does it).
 /// CUSTOM0.w is the level + 1, 0 for a vertex that does not move (the coarsest level).
-/// Each quad folds along the diagonal <see cref="TerrainSplit"/> picks for it (the one along
-/// the ground's features, as the 1997 look's cells do), and the finer quads a coarser quad's
+/// Each quad folds along the diagonal <see cref="TerrainSplit"/> picks for it (on Smooth Terrain's surface the one along
+/// the ground's features, as the 1997 look's cells do; on the classic one always (i+1, j)–(i, j+1)), and the finer quads a coarser quad's
 /// diagonal passes through fold along it too, so the coarser level's corners, edge midpoints
 /// and its diagonal's midpoint are where the finer vertices land.
 /// </summary>
@@ -61,7 +61,7 @@ public sealed class TerrainLodMesh
     /// the last one did, and the coarsest level of every chunk is the same every time. Only for the levels a build asks for up front.
     /// </summary>
     public static TerrainLodMesh BuildCached(ITerrainSurface surf, int x0, int z0, int level) =>
-        surf is TerrainSurface { Key: { } key } && I76.Formats.Vfs.SessionStore.Active
+        surf is IMapSurface { Key: { } key } && I76.Formats.Vfs.SessionStore.Active
             ? I76.Formats.Vfs.SessionStore.GetOrAdd($"lod|{key}|{x0},{z0},{level}", () => Build(surf, x0, z0, level), m => m is null ? 0 : m.Vertices.Length * 72L + m.Indices.Length * 4L)!
             : Build(surf, x0, z0, level);
 

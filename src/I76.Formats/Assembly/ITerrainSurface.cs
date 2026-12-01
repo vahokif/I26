@@ -1,10 +1,12 @@
 using System.Numerics;
+using I76.Formats.Mission;
 
 namespace I76.Formats.Assembly;
 
 /// <summary>
-/// What the modern look draws terrain from: a pure function of a point in sample coordinates (<see cref="TerrainSurface"/>
-/// over the whole map, <see cref="BlockedSurface"/> in blocks for a map too big to hold at once).
+/// What the modern look draws terrain from: a pure function of a point in sample coordinates (<see cref="TerrainSurface"/>, Smooth
+/// Terrain's, or <see cref="ClassicTerrainSurface"/> over the whole map, as <see cref="ModernTerrain"/> picks; <see cref="BlockedSurface"/>
+/// in blocks of either for a map too big to hold at once).
 /// </summary>
 public interface ITerrainSurface
 {
@@ -22,4 +24,23 @@ public interface ITerrainSurface
     Task Ready(int sx, int sz) => Task.CompletedTask;
     /// <summary>The lowest and highest the drawn surface can be over a square of samples.</summary>
     (float Min, float Max) HeightRange(int sx, int sz, int size);
+    /// <summary>
+    /// Whether each quad folds along the diagonal <see cref="TerrainSplit"/> picks for it (the smoothed surface's); false: every quad along
+    /// (i+1, j)–(i, j+1), as the classic surface's meshes always did.
+    /// </summary>
+    bool Folds => true;
+}
+
+/// <summary>
+/// A surface over a whole map (not one of <see cref="BlockedSurface"/>'s blocks): the bake cache keeps it (<see cref="Key"/>,
+/// <see cref="ToBlobs"/>) and the map editor edits it in place (<see cref="Refresh"/>).
+/// </summary>
+public interface IMapSurface : ITerrainSurface
+{
+    /// <summary>Names the surface's arrays while they are as built (the bake cache's key); null once edited.</summary>
+    string? Key { get; set; }
+    /// <summary>The surface's arrays as blobs for the bake cache.</summary>
+    List<BakeCache.Blob> ToBlobs();
+    /// <summary>The map editor's edit of the samples in the rectangle (inclusive): the arrays brought up to date in place; returns the samples whose drawn points can have changed.</summary>
+    (int X0, int Z0, int X1, int Z1) Refresh(TerrainTiles tiles, int sx0, int sz0, int sx1, int sz1);
 }

@@ -13,8 +13,8 @@ namespace I76.Game.World;
 /// Samples outside any tile repeat the nearest sample inside the chunk's own
 /// tile, so mesh edges stay closed and gradients stay finite.
 ///
-/// That mesh is the 1997 look's. The modern look draws each chunk from
-/// <see cref="TerrainSurface"/> instead, at three levels of detail
+/// That mesh is the 1997 look's. The modern look draws each chunk from its
+/// surface instead (<see cref="ModernTerrain"/>: Smooth Terrain's, or the classic one), at levels of detail
 /// (<see cref="TerrainLodMesh"/>: 1.25, 2.5 and 5 m between vertices) chosen by
 /// distance, the finer levels built as the camera nears and morphed in the vertex
 /// shader into the coarser one's shape before a chunk changes level.
@@ -170,7 +170,8 @@ public partial class TerrainNode : Node3D
     }
 
     /// <summary>
-    /// The modern look's surface for the mission: from the bake cache, else made (its reachability fill and lean-back
+    /// The modern look's surface for the mission, by its Smooth Terrain rule (<see cref="MissionWorld.SmoothTerrain"/>, <see cref="ModernTerrain"/>:
+    /// the smoothed surface, or the classic one): from the bake cache, else made (its reachability fill and lean-back
     /// cone are serial, ~0.3 s on t01, more in a debug build) and kept there, keyed by the tiles, the seeds, the placed
     /// objects' outlines, whose cells it draws on the simulation's ground, and the drive-on structures' ends.
     /// </summary>
@@ -183,7 +184,7 @@ public partial class TerrainNode : Node3D
         // its drawn points, shared by the meshes, the plants, what is laid on the ground and Smooth Terrain (not the editor's: it
         // changes the surface in place, and the pages would keep the old ground)
         if (!editor) DrawnGround.For(surf, world.Terrain);
-        if (TerrainSurface.FreeAll) ReportFreeGap(world, surf);
+        if (TerrainSurface.FreeAll && world.SmoothTerrain) ReportFreeGap(world, surf);   // (the smoothed surface's switch)
         return surf;
     }
 
@@ -235,18 +236,15 @@ public partial class TerrainNode : Node3D
 
     private static ITerrainSurface MakeSurface(MissionWorld world)
     {
-        var pins = world.Footprints();
-        if (world.Terrain.Huge) return new BlockedSurface(world.Terrain, pins: pins);
-        var seeds = TerrainSurface.Seeds(world).ToList();
-        var links = TerrainSurface.Links(world);
-        var roads = TerrainSurface.Roads(world);
-        var spawns = TerrainSurface.Spawns(world);
+        var made = ModernTerrain.Of(world);
+        GD.Print($"terrain: the modern look draws the {(made.Smooth ? "smoothed surface (Smooth Terrain on)" : "classic surface (Smooth Terrain off)")}");
+        if (world.Terrain.Huge) return made.Surface();
         var cache = MissionBuilder.HeightCache;
         bool session = I76.Formats.Vfs.SessionStore.Active;
-        var outside = world.Outside;
-        string? key = cache is null && !session ? null : TerrainSurface.CacheKey(world.Terrain, seeds, outside, pins, links, roads, spawns);
-        if (cache is not null && key is not null && cache.Read("surface", key) is { } blobs && TerrainSurface.FromBlobs(blobs) is { } hit) { hit.Key = key; return hit; }
-        var surf = new TerrainSurface(world.Terrain, seeds, outside, pins, links, roads, spawns) { Key = key };
+        string? key = cache is null && !session ? null : made.CacheKey();
+        if (cache is not null && key is not null && cache.Read("surface", key) is { } blobs && made.FromBlobs(blobs) is { } hit) { hit.Key = key; return hit; }
+        var surf = made.Make();
+        surf.Key = key;
         if (cache is not null && key is not null) MissionBuilder.Background(() => cache.Write("surface", key, surf.ToBlobs()));
         return surf;
     }
@@ -480,7 +478,7 @@ public partial class TerrainNode : Node3D
 
     /// <summary>
     /// The samples in the rectangle (global sample coordinates, inclusive) changed in the mission's terrain. Edits are gathered:
-    /// one <see cref="TerrainSurface.Refresh"/> at a time runs on the thread pool for what has come in since the last, and when it
+    /// one <see cref="IMapSurface.Refresh"/> at a time runs on the thread pool for what has come in since the last, and when it
     /// is done the chunks it reaches are marked (<see cref="Refreshed"/> says where): <see cref="PumpEdits"/> then makes their
     /// meshes anew a few at a time, also off the main thread, and meanwhile they draw as they were.
     /// </summary>
@@ -502,7 +500,7 @@ public partial class TerrainNode : Node3D
         // the ground past the tiles is made from the tiles' edges: the next to ask for it (a playtest's simulation, a 1997 chunk made
         // again, the next world built) gets it made from the edited heights; this node's surface keeps the one it was made with
         world.ForgetOutside();
-        if (Surface as TerrainSurface is { } surf)
+        if (Surface as IMapSurface is { } surf)
         {
             _refreshing = Task.Run(() =>
             {

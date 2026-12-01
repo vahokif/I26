@@ -76,7 +76,7 @@ public sealed partial class SimSession
     public byte[] Snapshot(byte[]? host = null)
     {
         if (World.Rand.IsOracle) throw new NotSupportedException("a session on a rand oracle cannot be snapshotted");
-        return SnapshotHeader.Compose(Build ?? Unbuilt, Rate, World.Far, Ticks, host, SnapshotBody());
+        return SnapshotHeader.Compose(Build ?? Unbuilt, Rate, World.Far, World.SmoothTerrain, Ticks, host, SnapshotBody());
     }
 
     /// <summary>

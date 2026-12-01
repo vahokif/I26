@@ -4,8 +4,9 @@ using I76.Formats.Mission;
 namespace I76.Formats.Assembly;
 
 /// <summary>
-/// The modern look's terrain shape (rendering only; the simulation keeps the
-/// original's bilinear heightfield). A pure function of a point
+/// The modern look's smoothed terrain shape, drawn with Smooth Terrain on (<see cref="ModernTerrain"/>; off draws
+/// <see cref="ClassicTerrainSurface"/>); the cars then drive on it (<see cref="DrawnGround"/>), else the simulation keeps the
+/// original's bilinear heightfield. Its I76_TERRAIN_* development switches are its own. A pure function of a point
 /// in sample coordinates, so any grid drawn from it (any chunk, any level of
 /// detail) meets its neighbours exactly.
 ///
@@ -32,7 +33,7 @@ namespace I76.Formats.Assembly;
 /// cliff that runs at a slant or a curve a sample at a time, and it was drawn as a row of facets jogging in and out.</item>
 /// </list>
 /// </summary>
-public sealed class TerrainSurface : ITerrainSurface
+public sealed class TerrainSurface : IMapSurface
 {
     /// <summary>The most the drawn ground may stand off the simulation's on open cells, metres.</summary>
     public const double Tolerance = 0.04;
@@ -912,12 +913,7 @@ public sealed class TerrainSurface : ITerrainSurface
     /// <see cref="BlockedSurface"/> for a map too big to hold at once. The simulation's smooth ground (<see cref="DrawnGround"/>) is
     /// built on it when the game gives none of its own.
     /// </summary>
-    public static ITerrainSurface ForWorld(MissionWorld world)
-    {
-        var pins = world.Footprints();
-        if (world.Terrain.Huge) return new BlockedSurface(world.Terrain, pins: pins);
-        return new TerrainSurface(world.Terrain, Seeds(world).ToList(), world.Outside, pins, Links(world), Roads(world), Spawns(world));
-    }
+    public static ITerrainSurface ForWorld(MissionWorld world) => ModernTerrain.Of(world, smooth: true).Surface();
 
     /// <summary>Where cars start (vehicle placements, spawn points), in sample coordinates.</summary>
     public static List<Vector2> Spawns(MissionWorld w)

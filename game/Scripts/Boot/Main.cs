@@ -1012,8 +1012,8 @@ public partial class Main : Node3D
             rand: new I76.Sim.Rng.CrtRand(randSeed), melee: roster,
             // one player at one machine: the poems may come in any order (from the same seed, so a run repeats)
             seed: unchecked((int)randSeed),
-            // Smooth Terrain (Play Options; --smooth-terrain): the cars on the modern look's drawn ground, whatever the look
-            smoothTerrain: _opt.SmoothTerrain ?? I76.Game.Shell.ShellSettings.Load().SmoothTerrain);
+            // Smooth Terrain: the cars on the modern look's smoothed ground, whatever the look; the rule the world was built for (MissionSmoothTerrain)
+            smoothTerrain: w.SmoothTerrain);
         return (setup, randSeed, roster);
     }
 
@@ -1818,9 +1818,16 @@ public partial class Main : Node3D
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var vfs = new AssetVfs(install);
         var msn = MissionPath(install);
-        var builder = new MissionBuilder(vfs) { SkipVehicles = _opt.Drive is not null, DeferModern = _opt.Mode1997, EarlyHorizon = Horizon3D, WorldLoaded = I76.Game.Editor.EditorSession.Active ? w => I76.Game.Editor.EditorSession.Prepare(w, _builder!.Assembler!.ResolveDefinition) : null };
+        var builder = new MissionBuilder(vfs) { SkipVehicles = _opt.Drive is not null, DeferModern = _opt.Mode1997, EarlyHorizon = Horizon3D, SmoothTerrain = MissionSmoothTerrain(), WorldLoaded = I76.Game.Editor.EditorSession.Active ? w => I76.Game.Editor.EditorSession.Prepare(w, _builder!.Assembler!.ResolveDefinition) : null };
         return new Load(install, vfs, msn, sw, builder);
     }
+
+    /// <summary>The Smooth Terrain rule this scene's mission is played by, and its terrain drawn for (<see cref="Boot.SmoothTerrainRule"/>).</summary>
+    private bool MissionSmoothTerrain() =>
+        Boot.SmoothTerrainRule.For(_netAccept,
+            // a retry restores its snapshot over this build only for its own mission (ResumeCheckpoint)
+            _retry is { } cp && cp.Mission.Equals(_opt.Mission ?? "", System.StringComparison.OrdinalIgnoreCase) ? cp.Snapshot : null,
+            _opt.SmoothTerrain, () => I76.Game.Shell.ShellSettings.Load().SmoothTerrain);
 
     private void LoadMission()
     {

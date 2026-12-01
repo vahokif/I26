@@ -336,7 +336,7 @@ same map without it the car runs on through), and bulldozed props are gone. The 
 `IMapDocument` / `TerrainDocument` wrap the mission's own `TerrainTiles` (the object the game draws and the sim walks), so an edit is
 seen by everything built from the world. After an edit, `MapEditor` redraws what it reached:
 
-- **Terrain** (`TerrainNode.RefreshRegion`, every 60 ms while painting): `TerrainSurface.Refresh` brings the modern surface's arrays
+- **Terrain** (`TerrainNode.RefreshRegion`, every 60 ms while painting): `IMapSurface.Refresh` (`TerrainSurface`'s or `ClassicTerrainSurface`'s: the editor draws the terrain of Play Options' Smooth Terrain) brings the modern surface's arrays
   (the needle filter, the blur, the open cells, the lean-back cone, the rims) up to date in place for the edit and what it reaches
   (8 samples about it). The chunks it touches draw as they were until their new meshes are made, a few at a time on the thread pool
   (`TerrainLodMesh.Build` at the level on show), then swap in; the other levels are dropped and made when the camera wants them. The

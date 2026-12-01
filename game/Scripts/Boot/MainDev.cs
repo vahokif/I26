@@ -215,6 +215,9 @@ public partial class Main : IDevHost
         if (_sim?.Session is not { } s) return "no mission";
         if (_devStore is not { } st) return "nothing stored";
         if (!st.Mission.Equals(_opt.Mission ?? "", System.StringComparison.OrdinalIgnoreCase)) return $"the stored state is of {st.Mission}";
+        // the terrain is drawn for this run's Smooth Terrain (the smoothed ground or the classic one): a state of the other rule is refused
+        bool smooth = I76.Sim.Save.SnapshotHeader.Read(st.Snapshot).SmoothTerrain;
+        if (smooth != s.World.SmoothTerrain) return $"refused: the stored state plays Smooth Terrain {(smooth ? "on" : "off")}, this run {(smooth ? "off" : "on")}";
         // the weapons the store had, back on their mounts first (the snapshot names each weapon and refuses a car with others)
         if (s.World.Player is { } pv && _builder?.Vfs is { } vfs)
             foreach (var (hp, file) in st.Loadout)

@@ -112,6 +112,12 @@ public sealed record SessionBuild
 /// <summary>A snapshot's header: readable without a session, to know what to build before restoring.</summary>
 public sealed record SnapshotHeader(int Version, SessionBuild Build, SimRate Rate, FarPolicy Far, int Ticks, byte[] Host, int BodyOffset, int BodyLength)
 {
+    /// <summary>
+    /// The snapshot's Smooth Terrain (<see cref="SimWorld.SmoothTerrain"/>, which the body restores): the game builds the mission's drawing for
+    /// it, the smoothed terrain or the classic one, before restoring (format 20).
+    /// </summary>
+    public bool SmoothTerrain { get; init; }
+
     /// <summary>"I76SNAP" and a zero.</summary>
     public static ReadOnlySpan<byte> Magic => "I76SNAP\0"u8;
 
@@ -119,7 +125,7 @@ public sealed record SnapshotHeader(int Version, SessionBuild Build, SimRate Rat
     /// The format's version. Any change to what a snapshot holds or how it is laid out bumps it; a snapshot of
     /// another version is refused (docs/savestate.md).
     /// </summary>
-    public const int CurrentVersion = 19;
+    public const int CurrentVersion = 20;
 
     public static SnapshotHeader Read(byte[] data)
     {
@@ -133,15 +139,17 @@ public sealed record SnapshotHeader(int Version, SessionBuild Build, SimRate Rat
         int label = r.Int();
         float tick = r.F32();
         var far = (FarPolicy)r.U8();
+        bool smooth = r.Bool();
         int ticks = r.Int();
         var host = r.Bytes();
         int length = r.Int();
-        int offset = data.Length - length;
-        if (length < 0 || offset < Magic.Length) throw new SnapshotFormatException("snapshot truncated");
-        return new SnapshotHeader(version, build, new SimRate(label, tick), far, ticks, host, offset, length);
+        // the body follows the header to the end: a snapshot cut short (or run on) is refused here, not inflated from the wrong place
+        int offset = r.Position;
+        if (length < 0 || data.Length - offset != length) throw new SnapshotFormatException("snapshot truncated");
+        return new SnapshotHeader(version, build, new SimRate(label, tick), far, ticks, host, offset, length) { SmoothTerrain = smooth };
     }
 
-    internal static byte[] Compose(SessionBuild build, SimRate rate, FarPolicy far, int ticks, byte[]? host, byte[] body)
+    internal static byte[] Compose(SessionBuild build, SimRate rate, FarPolicy far, bool smooth, int ticks, byte[]? host, byte[] body)
     {
         var w = new SaveWriter(new SaveRefs());
         foreach (byte b in Magic) w.U8(b);
@@ -150,6 +158,7 @@ public sealed record SnapshotHeader(int Version, SessionBuild Build, SimRate Rat
         w.Int(rate.Label);
         w.F32(rate.TickSeconds);
         w.U8((byte)far);
+        w.Bool(smooth);
         w.Int(ticks);
         w.Bytes(host ?? []);
         var packed = Pack(body);

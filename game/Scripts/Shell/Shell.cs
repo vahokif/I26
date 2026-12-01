@@ -84,7 +84,7 @@ public sealed record NetLaunch(int Mode)
     public bool Crosshair { get; init; }
     /// <summary>Hosting: the turrets turn as the 1997 CD build's (the form's Turrets; off: the 1998 build's).</summary>
     public bool Turrets1997 { get; init; }
-    /// <summary>Hosting: Smooth Terrain, the cars on the modern look's drawn ground (GAME OPTIONS' SMOOTH TERRAIN; off).</summary>
+    /// <summary>Hosting: Smooth Terrain, the smoothed terrain drawn and the cars on it (GAME OPTIONS' SMOOTH TERRAIN; off).</summary>
     public bool SmoothTerrain { get; init; }
     /// <summary>Hosting: the form's Bots, players the server drives (up to the free seats), and how well.</summary>
     public int Bots { get; init; }
@@ -1266,8 +1266,9 @@ public sealed class ShellSettings
     /// </summary>
     public bool Turrets1997 { get; set; }
     /// <summary>
-    /// The port's own: Smooth Terrain (Play Options; shell.cfg [port] smooth_terrain, written only when on): the cars drive and
-    /// collide on the modern look's drawn ground, cliffs and all, rather than the original's heightfield, in either look, from the next
+    /// The port's own: Smooth Terrain (Play Options; shell.cfg [port] smooth_terrain, written only when on): the modern look draws the
+    /// smoothed terrain and the cars drive and collide on it, cliffs and all, rather than the original's heightfield (off: the classic
+    /// terrain over it), in either look, from the next
     /// mission start. Offline only: a network game's is the host's (<see cref="HostSmoothTerrain"/>); a savestate keeps its own.
     /// </summary>
     public bool SmoothTerrain { get; set; }

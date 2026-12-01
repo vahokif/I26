@@ -1,8 +1,8 @@
 namespace I76.Formats.Assembly;
 
 /// <summary>
-/// Which diagonal each quad of the modern look's terrain meshes (TerrainLodMesh) folds along (rendering only; the simulation keeps
-/// the bilinear heightfield).
+/// Which diagonal each quad of the modern look's terrain meshes (TerrainLodMesh) folds along, on Smooth Terrain's surface (the
+/// classic surface's, <see cref="ITerrainSurface.Folds"/> false, all fold along (i+1, j)–(i, j+1)).
 ///
 /// One diagonal everywhere drew every wall and ridge that crosses it as a saw: where a canyon wall steps from sample to sample,
 /// each 5 m cell with one corner off the wall folds through that corner, a tooth one sample wide, while walls running the other
@@ -55,9 +55,10 @@ public static class TerrainSplit
         return Plan(s);
     }
 
-    /// <summary>The block plan from a surface's samples (its needle-filtered heights).</summary>
+    /// <summary>The block plan from a surface's samples (its needle-filtered heights); 0 (every quad along (i+1, j)–(i, j+1)) for a surface that does not fold (<see cref="ITerrainSurface.Folds"/>).</summary>
     public static int Plan(ITerrainSurface surf, int bx, int bz)
     {
+        if (!surf.Folds) return 0;
         int ox = bx * Block - 1, oz = bz * Block - 1;
         Span<double> s = stackalloc double[W * W];
         for (int z = 0; z < W; z++)
@@ -157,6 +158,7 @@ public static class TerrainSplit
             if (x0 % Block != 0 || z0 % Block != 0 || size % Block != 0) throw new ArgumentException("a window of whole blocks");
             (_x0, _z0, _n) = (x0, z0, size / Block);
             _plans = new int[_n * _n];
+            if (!surf.Folds) return;   // the classic surface: every plan 0, one diagonal everywhere
             // the window's samples and one about, read once
             int g = size + 3;
             var grid = new double[g * g];

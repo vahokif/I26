@@ -110,6 +110,22 @@ public class SmoothTerrainTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// A snapshot's header says its rule (format 20), so the game builds the mission's drawing for it (the smoothed terrain or the classic
+    /// one) before restoring the body, which carries it too.
+    /// </summary>
+    [Fact]
+    public void TheHeaderSaysTheRule()
+    {
+        if (InstallDir is null) return;
+        foreach (bool smooth in new[] { false, true })
+        {
+            var (setup, _) = Build("a01", smooth);
+            var snap = new SimSession(setup).Snapshot();
+            Assert.Equal(smooth, I76.Sim.Save.SnapshotHeader.Read(snap).SmoothTerrain);
+        }
+    }
+
+    /// <summary>
     /// A network melee on M13 with the rule on: two scripted humans and two AI cars for 30 s hash the same tick for tick when the
     /// inputs are played again on a fresh build; a snapshot taken half way, restored into a session built with the rule off, turns
     /// it back on and goes on exactly as the first did. The cars meet the drawn ground (their wheels' ground is off the heightfield's).

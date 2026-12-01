@@ -92,6 +92,8 @@ public sealed class SaveReader
     }
 
     public bool AtEnd => _p >= _end;
+    /// <summary>The next byte's offset.</summary>
+    internal int Position => _p;
     private void Need(int k) { if (_p + k > _end) throw new SnapshotFormatException($"snapshot truncated at byte {_p}"); }
 
     public byte U8() { Need(1); return _b[_p++]; }

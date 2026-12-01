@@ -15,7 +15,7 @@ public class WireTests
     public void TheProtocolIs28()
     {
         Assert.Equal(28, Protocol.Version);   // 28: the host's Smooth Terrain (27: the co-op lobby's rename, and the sim's portable maths)
-        Assert.Equal(19, I76.Sim.Save.SnapshotHeader.CurrentVersion);
+        Assert.Equal(20, I76.Sim.Save.SnapshotHeader.CurrentVersion);
     }
 
     /// <summary>The host's ignition lock (protocol 23): the join accept's last byte and one of the listing's host rules; an older listing without them reads as off.</summary>

@@ -320,11 +320,16 @@ public class SurfaceRefreshTests
         return new TerrainDocument(new TerrainTiles(ter, tiles, grid), "hills");
     }
 
-    [Fact]
-    public void ARefreshedSurfaceDrawsWhereAFreshOneDoesOnGentleGround()
+    /// <summary>The modern look's surface of either kind (Smooth Terrain's, or the classic one): the editor draws the one Play Options says.</summary>
+    private static IMapSurface Surface(TerrainTiles tiles, bool smooth) => smooth ? new TerrainSurface(tiles) : new ClassicTerrainSurface(tiles);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARefreshedSurfaceDrawsWhereAFreshOneDoesOnGentleGround(bool smooth)
     {
         var doc = Hills();
-        var surf = new TerrainSurface(doc.Tiles);
+        var surf = Surface(doc.Tiles, smooth);
         // a gentle bump
         var brush = new BrushSettings { Kind = BrushKind.Raise, Radius = 60, Strength = 0.3f };
         var s = new BrushStroke(doc, brush);
@@ -332,7 +337,7 @@ public class SurfaceRefreshTests
         for (int i = 0; i < 6; i++) { var r = s.Stamp(100, 60, 0.1); if (r is { } rr) dirty = dirty is { } d ? d.Union(rr) : rr; }
         Assert.NotNull(dirty);
         var vis = surf.Refresh(doc.Tiles, dirty!.Value.X0, dirty.Value.Z0, dirty.Value.X1, dirty.Value.Z1);
-        var fresh = new TerrainSurface(doc.Tiles);
+        var fresh = Surface(doc.Tiles, smooth);
         double worst = 0;
         for (double fz = vis.Z0; fz <= vis.Z1; fz += 0.7)
             for (double fx = vis.X0; fx <= vis.X1; fx += 0.7)
@@ -342,15 +347,17 @@ public class SurfaceRefreshTests
             }
         Assert.True(worst < 0.01, $"the refreshed surface is {worst} m off a fresh one");
         // and the surface did change where the bump is
-        var before = new TerrainSurface(Hills().Tiles);
+        var before = Surface(Hills().Tiles, smooth);
         Assert.True(Math.Abs(surf.Point(100, 60, out _).Y - before.Point(100, 60, out _).Y) > 1);
     }
 
-    [Fact]
-    public void ARefreshOutsideTheEditChangesNothing()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARefreshOutsideTheEditChangesNothing(bool smooth)
     {
         var doc = Hills();
-        var surf = new TerrainSurface(doc.Tiles);
+        var surf = Surface(doc.Tiles, smooth);
         var far = surf.Point(200, 100, out _);
         doc.SetHeight(20, 20, 900);
         surf.Refresh(doc.Tiles, 20, 20, 20, 20);

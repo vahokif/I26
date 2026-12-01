@@ -455,6 +455,12 @@ public sealed class MissionBuilder(AssetVfs vfs)
     /// <summary>The world's root once <see cref="Build"/> has made it: the caller's to free when the build stops part way (outside the tree).</summary>
     public Node3D? Root { get; private set; }
 
+    /// <summary>
+    /// The Smooth Terrain rule the mission is played by (Play Options', a network game's host's, a restored snapshot's): the modern look
+    /// draws the smoothed terrain the cars then drive on, else the classic one over the grid they drive on (<see cref="MissionWorld.SmoothTerrain"/>).
+    /// </summary>
+    public bool SmoothTerrain { get; init; }
+
     /// <summary>Leave vehicle placements out: the simulation draws them.</summary>
     public bool SkipVehicles { get; set; }
     /// <summary>Called with the mission's world as soon as it is read, before anything is built from it: the map editor puts its heights in here.</summary>
@@ -496,8 +502,11 @@ public sealed class MissionBuilder(AssetVfs vfs)
         Stage("build start");
         var asm = Assembler = new ModelAssembler(vfs);
         var world = World = new MissionWorld(vfs, asm, msnPath);
-        // Smooth Terrain stands the cars on the surface drawn here (one surface for the drawing and the simulation)
-        world.ModernSurfaceSource = () => TerrainNode.SurfaceFor(world);
+        // which terrain the modern look draws: decided before the surface is first made (the horizon, the terrain's early start)
+        world.SmoothTerrain = SmoothTerrain;
+        // Smooth Terrain stands the cars on the surface drawn here when it is the smoothed one (one surface for the drawing and the
+        // simulation); a rule turned on after the build (a restore) makes its own
+        world.ModernSurfaceSource = () => world.SmoothTerrain ? TerrainNode.SurfaceFor(world) : null;
         WorldLoaded?.Invoke(world);
         GroundListDrawn = I76.Game.Editor.EditorSession.Active && !I76.Game.Editor.EditorSession.Playtest || RoadPieceObjects.GroundListDrawn(world.Mission);
         // a map too big to hold at once streams its ground (TerrainNode); its modern look is built with the rest, not deferred

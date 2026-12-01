@@ -113,11 +113,18 @@ public sealed class MissionWorld
     }
 
     /// <summary>
-    /// Where the simulation's smooth ground (Smooth Terrain, <see cref="DrawnGround"/>) takes the modern look's surface from: the
-    /// game's, the very one it draws (from its bake cache); null: made from this world (<see cref="TerrainSurface.ForWorld"/>), as a
-    /// server does. The same surface either way.
+    /// Where the simulation's smooth ground (Smooth Terrain, <see cref="DrawnGround"/>) takes the modern look's smoothed surface from: the
+    /// game's, the very one it draws (from its bake cache) when it draws that one (<see cref="SmoothTerrain"/>); null, or null from it: made from this world
+    /// (<see cref="TerrainSurface.ForWorld"/>), as a server does. The same surface either way.
     /// </summary>
-    public Func<ITerrainSurface>? ModernSurfaceSource { get; set; }
+    public Func<ITerrainSurface?>? ModernSurfaceSource { get; set; }
+
+    /// <summary>
+    /// Which terrain the modern look draws (<see cref="ModernTerrain"/>): Smooth Terrain's smoothed surface, which the cars then drive on,
+    /// or (false, the default) the classic one over the grid they drive on. Set by the game before the surface is first made: the rule
+    /// the mission is played by (Play Options', the host's, a restored snapshot's).
+    /// </summary>
+    public bool SmoothTerrain { get; set; }
 
     /// <summary>The terrain was edited: <see cref="Outside"/> is made again from it when next asked for (what holds the old one keeps it).</summary>
     public void ForgetOutside() => Volatile.Write(ref _outside, null);

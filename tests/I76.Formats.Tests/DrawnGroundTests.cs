@@ -34,7 +34,7 @@ public class DrawnGroundTests(ITestOutputHelper log)
     /// </summary>
     [InstallTheory]
     [InlineData("a01", 0x908af690e8daeb4eUL)]
-    [InlineData("m13", 0x466e5f83903330b3UL)]
+    [InlineData("m13", 0xaa04905762daa0b0UL)]
     [InlineData("t01", 0x84f93636d7618c34UL)]
     public void TheBuiltSurfaceIsTheSameOnEveryMachine(string mission, ulong pinned)
     {
@@ -92,10 +92,10 @@ public class DrawnGroundTests(ITestOutputHelper log)
     }
 
     /// <summary>
-    /// The roads the cars drive stay on the original's ground: across every road's ribbon, wherever its cell is held (drivable, under
-    /// it), the drawn ground is within the surface's 4 cm of the simulation's bilinear at the 1.25 m vertices, and between them by no
-    /// more than the bilinear's own twist over a 1.25 m quad (a quarter of the 5 m cell's twist / 16). A ribbon over a cell steeper than
-    /// a car climbs (M13's canyon road at its walls) is not held, and is reported.
+    /// The roads the cars drive stay on the original's ground: across every road's ribbon, every cell under it held (steep ones too:
+    /// M13's canyon road at its walls stood up to 0.8 m off when they were shaped as free ground), the drawn ground is within the
+    /// surface's 4 cm of the simulation's bilinear at the 1.25 m vertices, and between them by no more than the bilinear's own twist
+    /// over a 1.25 m quad (a quarter of the 5 m cell's twist / 16).
     /// </summary>
     [InstallTheory]
     [InlineData("a01")]
@@ -132,5 +132,6 @@ public class DrawnGroundTests(ITestOutputHelper log)
         }
         log.WriteLine($"{mission}: {held} ribbon points on held cells, worst {worst:0.000} m; {free} on cells not held, worst {freeWorst:0.000} m");
         Assert.True(held > 1000);
+        Assert.Equal(0, free);
     }
 }

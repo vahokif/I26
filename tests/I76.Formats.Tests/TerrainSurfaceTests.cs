@@ -125,9 +125,10 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
     }
 
     /// <summary>
-    /// The roads are drawn as before the drivable ground off them was given its freedom (I76_TERRAIN_GAP): every drivable cell under a
+    /// The roads are drawn as before the drivable ground off them was given its freedom (I76_TERRAIN_GAP): every cell under a
     /// road's ribbon and RoadMargin beside it is held, its points the smooth surface within Tolerance of the bilinear one, exactly as
-    /// the held ground always was, wherever the shaping about it would put the rest.
+    /// the held ground always was, wherever the shaping about it would put the rest. Steep ones too: a ribbon over a cell steeper than a
+    /// car climbs was shaped as free ground (M13's canyon road up to 0.8 m off).
     /// </summary>
     [InstallTheory]
     [InlineData("t02")]
@@ -139,7 +140,7 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
         var w = new MissionWorld(vfs, new ModelAssembler(vfs), TestInstall.Install.Resolve("miss16", mission + ".msn")!);
         var roads = TerrainSurface.Roads(w);
         var surf = new TerrainSurface(w.Terrain, TerrainSurface.Seeds(w), w.Outside, w.Footprints(), TerrainSurface.Links(w), roads);
-        int cells = 0, held = 0;
+        int cells = 0, held = 0, steep = 0;
         var seen = new HashSet<(int, int)>();
         foreach (var rs in roads)
         {
@@ -153,8 +154,10 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
                     for (int dx = -h; dx <= h; dx++)
                     {
                         int sx = (int)Math.Floor(c.X) + dx, sz = (int)Math.Floor(c.Y) + dz;
-                        if (Math.Sqrt(dx * dx + dz * dz) > rs.Half + TerrainSurface.RoadMargin - 0.75 || !seen.Add((sx, sz)) || !surf.Open(sx, sz)) continue;
+                        if (Math.Sqrt(dx * dx + dz * dz) > rs.Half + TerrainSurface.RoadMargin - 0.75 || !seen.Add((sx, sz))) continue;
+                        if (w.Terrain.Sample(sx, sz) is null || w.Terrain.Sample(sx + 1, sz + 1) is null) continue;
                         cells++;
+                        if (!surf.Open(sx, sz)) steep++;
                         if (surf.Strict(sx, sz)) held++;
                         for (double v = 0; v <= 1; v += 0.25)
                             for (double u = 0; u <= 1; u += 0.25)
@@ -166,8 +169,87 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
                     }
             }
         }
-        log.WriteLine($"{mission}: {cells} drivable cells under the roads, {held} held");
+        log.WriteLine($"{mission}: {cells} cells under the roads ({steep} not drivable), {held} held");
         Assert.True(cells > 500 && held == cells);
+    }
+
+    /// <summary>
+    /// A road up a ridge steeper than a car climbs (40 raw a sample, 39°) with sheer drops either side, as The Plunge's: the ribbon is held
+    /// within Tolerance of the simulation's ground, and its shoulders, level across the road, with it (shaped as free ground they stood
+    /// metres over it, the road in a trough); the drops beside them are not held.
+    /// </summary>
+    [Fact]
+    public void ARoadUpASteepRidgeIsHeldWithItsShoulders()
+    {
+        const int T = TerrainTiles.Tile, x0 = 30, x1 = 100, z0 = 58, z1 = 66;
+        var grid = new byte[MissionFile.ZmapGrid * MissionFile.ZmapGrid];
+        Array.Fill(grid, MissionFile.ZmapEmpty);
+        grid[0] = 0;
+        var ter = new byte[T * T * 2];
+        for (int z = 0; z < T; z++)
+            for (int x = 0; x < T; x++)
+            {
+                int h = z is >= z0 and <= z1 ? 100 + 40 * Math.Clamp(x - x0, 0, x1 - x0) : 100;
+                ter[(z * T + x) * 2] = (byte)h; ter[(z * T + x) * 2 + 1] = (byte)(h >> 8);
+            }
+        var tiles = new TerrainTiles(ter, 1, grid);
+        var a = new System.Numerics.Vector2(x0 - 10, 62.5f);
+        var b = new System.Numerics.Vector2(x1 + 10, 62.5f);
+        var roads = new List<TerrainSurface.RoadSpan>();
+        for (int k = 0; k < 20; k++)
+            roads.Add(new(System.Numerics.Vector2.Lerp(a, b, k / 20f), System.Numerics.Vector2.Lerp(a, b, (k + 1) / 20f), 1.5f));
+        var surf = new TerrainSurface(tiles, roads.Select(r => r.A), roads: roads, spawns: [a]);
+        double worst = 0, shoulder = 0;
+        for (double fx = x0 + 1; fx <= x1 - 1; fx += 0.25)
+            for (double fz = z0; fz <= z1; fz += 0.25)
+            {
+                double d = Math.Abs(surf.Point(fx, fz, out _).Y - surf.Bilinear(fx, fz));
+                if (Math.Abs(fz - 62.5) <= 1.5) worst = Math.Max(worst, d); else shoulder = Math.Max(shoulder, d);
+            }
+        log.WriteLine($"up the ridge: the ribbon {worst:0.000} m off the simulation's ground at worst, its shoulders {shoulder:0.000} m");
+        Assert.True(worst <= TerrainSurface.Tolerance + 1e-6, $"the ribbon {worst:0.000} m off");
+        Assert.True(shoulder <= TerrainSurface.Tolerance + 1e-6, $"the shoulders {shoulder:0.000} m off");
+        // the drops beside the ridge stay free
+        for (int x = x0 + 1; x < x1; x++) Assert.False(surf.Road(x, z0 - 1) || surf.Road(x, z1), $"a drop at {x} held");
+    }
+
+    /// <summary>
+    /// The Plunge (a community race map, tplunge.rac): its road runs down a ridge at 45°, sheer drops either side. Every vertex of the
+    /// finest level of detail on its ribbons stands within Tolerance of the simulation's ground, and the ridge's top beside the road
+    /// (x 1620, z 50020-50060) is level with it: shaped as free ground, a ribbon vertex stood 4.8 m off and the road ran in a trough
+    /// between berms.
+    /// </summary>
+    [CustomMapsFact]
+    public void ThePlungesRoadRunsDownItsRidgeOnTheSimulationsGround()
+    {
+        using var s = new ScratchInstall(NitroFactAttribute.Dir!, CustomMapsFactAttribute.Dir!);
+        if (s.Install.FindMission("tplunge.rac") is not { } path) { log.WriteLine("no tplunge.rac in the pack"); return; }
+        var vfs = new I76.Formats.Vfs.AssetVfs(s.Install);
+        var w = new MissionWorld(vfs, new ModelAssembler(vfs), path);
+        var surf = (TerrainSurface)ModernTerrain.Of(w, smooth: true).Make();
+        double worst = 0; string at = "";
+        var seen = new HashSet<(int, int)>();
+        foreach (var rs in TerrainSurface.Roads(w))
+        {
+            var ab = rs.B - rs.A;
+            float ab2 = System.Numerics.Vector2.Dot(ab, ab);
+            var lo = System.Numerics.Vector2.Min(rs.A, rs.B) - new System.Numerics.Vector2(rs.Half);
+            var hi = System.Numerics.Vector2.Max(rs.A, rs.B) + new System.Numerics.Vector2(rs.Half);
+            for (int j = (int)MathF.Ceiling(lo.Y * 4); j <= (int)MathF.Floor(hi.Y * 4); j++)
+                for (int i = (int)MathF.Ceiling(lo.X * 4); i <= (int)MathF.Floor(hi.X * 4); i++)
+                {
+                    var q = new System.Numerics.Vector2(i / 4f, j / 4f);
+                    float t = ab2 > 0 ? Math.Clamp(System.Numerics.Vector2.Dot(q - rs.A, ab) / ab2, 0, 1) : 0;
+                    if (System.Numerics.Vector2.Distance(q, rs.A + ab * t) > rs.Half || !seen.Add((i, j))) continue;
+                    double d = Math.Abs(surf.Point(i / 4.0, j / 4.0, out _).Y - Sim(w, i / 4.0, j / 4.0));
+                    if (d > worst) { worst = d; at = $"{i * 1.25},{j * 1.25}"; }
+                }
+        }
+        double top = 0;
+        for (double z = 50020; z <= 50058.75; z += 1.25) top = Math.Max(top, Math.Abs(surf.Point(1620 / 5.0, z / 5, out _).Y - Sim(w, 1620 / 5.0, z / 5)));
+        log.WriteLine($"tplunge: {seen.Count} ribbon vertices, {worst:0.000} m off at worst ({at}); the ridge's top beside the road {top:0.000} m");
+        Assert.True(worst <= TerrainSurface.Tolerance + 1e-3, $"{worst:0.000} m off at {at}");
+        Assert.True(top <= TerrainSurface.Tolerance + 1e-3, $"the ridge's top {top:0.000} m off");
     }
 
     private static double Sim(MissionWorld w, double fx, double fz) => w.BilinearHeight(fx * 5, fz * 5);

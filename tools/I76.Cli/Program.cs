@@ -28,6 +28,7 @@ using I76.Formats.Vfs;
 //   i76 [--install DIR] isect models [DIR]|survey|surface|payload NAME|strip IN OUT pieces|roads|spawn IN OUT x z yaw   the intersection pieces: geometry (and PNGs), where the stock maps place them, the ground under them
 //   i76 [--install DIR] looks                     every stock mission's WRLD look: palette, .lum, .tbl, sky, ground, horizon, hour
 //   i76 [--install DIR] seams DEF... [--all] [--reach R]  where a model's parts meet: welded, T-junctions, hairline gaps
+//   i76 [--install DIR] roadground [MISSION...] [--line x0,z0,x1,z1,step]   Smooth Terrain's drawn ground under the road ribbons against the original's: worst, 99%
 //   i76 [--install DIR] props OUT [--maps]        every scenery texture over all missions, who uses it, and its prop material map
 
 var argv = args.ToList();
@@ -616,6 +617,7 @@ switch (argv[0])
     case "facing": return I76.Cli.FacingSurvey.Run(install, argv);
     case "roadpts": return I76.Cli.RoadPoints.Run(install, argv);
     case "roadsurf": return I76.Cli.RoadSurfaceSurvey.Run(install, argv);
+    case "roadground": return I76.Cli.RoadGroundSurvey.Run(install, argv);
     case "decks": return I76.Cli.DeckSurvey.Run(install, argv);
     case "catalogue": return I76.Cli.CatalogueCommand.Run(install, argv);
     case "props":

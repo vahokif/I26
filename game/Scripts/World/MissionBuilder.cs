@@ -138,6 +138,8 @@ public sealed class MissionBuilder(AssetVfs vfs)
     public Color SkyAverage { get; private set; } = new(0.7f, 0.7f, 0.75f);
     /// <summary>The sky texture's colours for the modern sky: the open sky, the clouds, their shade, and the luminances between.</summary>
     public SkyPalette? Palette { get; private set; }
+    /// <summary>The modern look's tyre dust colour (sRGB) from the ground's fitted palette (TyreDust), once the modern ground is made.</summary>
+    public System.Numerics.Vector3? GroundDust { get; private set; }
     /// <summary>The mission's .act.</summary>
     public Palette? ActPalette { get; private set; }
     /// <summary>The sky texture's colours (sRGB) and the ends of its sky-to-cloud colour line (linear): SkyColours.Measure.</summary>
@@ -657,6 +659,7 @@ public sealed class MissionBuilder(AssetVfs vfs)
                 sharedModern.SetShaderParameter("ground_tex", groundDrawn ?? ground);
                 yield return null;
                 var fit = GroundNoise.Measure(gimg!, 40f);
+                GroundDust = I76.Game.Sim.TyreDustRate.Colour(fit.Palette.Select(c => new System.Numerics.Vector3(c.R, c.G, c.B)).ToList());
                 yield return null;
                 GroundNoise.Apply(sharedModern, fit);
                 bool mats = TerrainMaterials.Apply(sharedModern);

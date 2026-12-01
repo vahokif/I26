@@ -118,6 +118,7 @@ public partial class SkidMarks : Node3D
             {
                 s.C.Clear();
                 foreach (var _ in s.P) s.C.Add(SurfaceColour(2.3f));
+                for (int k = 0; k < s.P.Count; k++) s.P[k] = OnModern(s.P[k]);
                 s.Ended = true; s.NoEndTaper = false; s.NoStartTaper = false;
             }
             else
@@ -187,6 +188,7 @@ public partial class SkidMarks : Node3D
                     g.Y = Ground.Query(g.X, g.Y, g.Z).Height;
                     grip = Ground.Surface(Ground.SurfaceId(g.X, g.Z)).Grip;
                 }
+                g = OnModern(g);
                 var col = SurfaceColour(grip);
                 var s = _active.Contains(key) ? Newest(key) : null;
                 if (s is null)
@@ -259,6 +261,16 @@ public partial class SkidMarks : Node3D
         _drawn ??= new I76.Game.World.Drawn1997(w, Builder.RoadPieces);
         if (Ground is not null && MathF.Abs(Ground.Query(p.X, p.Y, p.Z).Height - Ground.BareHeight(p.X, p.Z)) > 0.05f) return p;
         return p with { Y = _drawn.Height(p.X, p.Z) };
+    }
+
+    /// <summary>
+    /// Modern: a ribbon point's height on the ground that look draws (DrawnHeights), which stands off the simulation's by up to a few
+    /// decimetres on near-flat ground and metres at a cliff (the mark sank under it or floated); on a structure the simulation's.
+    /// </summary>
+    private SN.Vector3 OnModern(SN.Vector3 p)
+    {
+        if (Ground is not null && MathF.Abs(Ground.Query(p.X, p.Y, p.Z).Height - Ground.BareHeight(p.X, p.Z)) > 0.05f) return p;
+        return Builder?.Terrain?.Drawn?.Height(p.X, p.Z) is { } h ? p with { Y = h } : p;
     }
 
     private void Rebuild(Strip s)

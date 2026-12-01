@@ -178,10 +178,26 @@ public partial class TerrainNode : Node3D
     {
         // made once a mission (the drawing, the horizon's floor and Smooth Terrain Physics share it); in the map editor each time, as
         // its edits change the surface in place
-        var surf = I76.Game.Editor.EditorSession.Active ? MakeSurface(world) : Made.GetValue(world, w => new Lazy<ITerrainSurface>(() => MakeSurface(w))).Value;
+        bool editor = I76.Game.Editor.EditorSession.Active;
+        var surf = editor ? MakeSurface(world) : Made.GetValue(world, w => new Lazy<ITerrainSurface>(() => MakeSurface(w))).Value;
+        // its drawn points, shared by the meshes, the plants, what is laid on the ground and Smooth Terrain Physics (not the editor's: it
+        // changes the surface in place, and the pages would keep the old ground)
+        if (!editor) DrawnGround.For(surf, world.Terrain);
         if (TerrainSurface.FreeAll) ReportFreeGap(world, surf);
         return surf;
     }
+
+    /// <summary>The level of detail the chunk at chunk coordinates (cx, cz) draws now: -1 for none, or the 1997 look's mesh.</summary>
+    public int DrawnLevel(int cx, int cz) => _modern && _byOrigin.TryGetValue((cx * Chunk, cz * Chunk), out var c) ? c.Level : -1;
+
+    /// <summary>The main camera in the game frame (metres), as of this node's last frame: the terrain's morph is by the distance from it.</summary>
+    public System.Numerics.Vector3 Eye { get; private set; }
+    /// <summary>Counts this node's frames (what <see cref="DrawnLevel"/> says holds for one).</summary>
+    public int Frame { get; private set; }
+
+    /// <summary>The modern look's drawn heights (null before the modern look is prepared, and in the map editor).</summary>
+    public DrawnHeights? Drawn => _drawn ??= Surface is { } s && DrawnGround.Of(s) is { } g ? new DrawnHeights(this, g) : null;
+    private DrawnHeights? _drawn;
 
     /// <summary>
     /// I76_TERRAIN_FREE=1 (TerrainSurface.FreeAll): says so, and how far the drawn ground stands off the simulation's on the drivable cells
@@ -660,6 +676,7 @@ public partial class TerrainNode : Node3D
 
     public override void _Process(double delta)
     {
+        Frame++;
         if (_stream) StreamUpdateTimed();
         if (!_modern) { if (Editing) PumpEdits(); if (ModernAttached) Warm(); if (Audit) AuditGround(); return; }
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -769,6 +786,8 @@ public partial class TerrainNode : Node3D
     {
         if (Surface is null || GetViewport()?.GetCamera3D() is not { } cam) return;
         ComputeWants(cam);
+        var eye = GlobalTransform.AffineInverse() * cam.GlobalPosition;
+        Eye = new System.Numerics.Vector3(eye.X, eye.Y, -eye.Z);
         // finished builds become meshes: a few a frame, and the wanted ones within a time budget (an upload is an engine call on this
         // thread, ~10 ms for a near chunk: all of a jump's chunks at once was a freeze of a quarter second or more)
         int uploads = 0;
@@ -818,6 +837,7 @@ public partial class TerrainNode : Node3D
             foreach (var p in c.Pending)
                 if (p is not null) jobs++;
         long verts = 0;
+        int finest = FinestLevel;
         foreach (var c in _chunks)
         {
             int show = c.Want;
@@ -842,7 +862,8 @@ public partial class TerrainNode : Node3D
             for (int l = 0; l < TerrainLodMesh.Levels - 1; l++)
             {
                 if (l == c.Level) continue;
-                if (c.Distance > Range[l] + Evict[l]) { c.Lod[l] = null; continue; }
+                // finer than Terrain Detail draws: never shown, so neither made nor kept (Low made the 1.25 m level of every chunk in reach)
+                if (c.Distance > Range[l] + Evict[l] || l < finest) { c.Lod[l] = null; continue; }
                 if (c.Lod[l] is null && c.Pending[l] is null && jobs < MaxJobs && c.Distance < Range[l] + Prefetch[l] && (l == 0 || c.Distance > Range[l - 1] - Prefetch[l - 1]))
                 {
                     var surf = Surface;

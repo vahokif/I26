@@ -7,9 +7,10 @@ namespace I76.Formats.Vegetation;
 /// <summary>
 /// The modern look's drawn terrain (<see cref="TerrainSurface"/>) as ground for plants. The height is the lower of
 /// the surface interpolated over the 1.25 m and the 2.5 m grids of its two finer levels of detail, so a plant stands
-/// on whichever the camera draws near it and never floats over the other.
+/// on whichever the camera draws near it and never floats over the other. With <paramref name="pages"/> the drawn points are read
+/// from the chunks' pages of the finest level (each worked out once, and shared with the drawing), not worked out for every plant.
 /// </summary>
-public sealed class SurfaceTerrain(ITerrainSurface surface, TerrainTiles tiles) : IVegTerrain
+public sealed class SurfaceTerrain(ITerrainSurface surface, TerrainTiles tiles, DrawnGround? pages = null) : IVegTerrain
 {
     private const double K = MissionWorld.SampleScale;
 
@@ -17,12 +18,14 @@ public sealed class SurfaceTerrain(ITerrainSurface surface, TerrainTiles tiles) 
     /// A copy that remembers the drawn points it has read (not thread-safe): for the rolling tumbleweeds, which read
     /// the same few cells frame after frame on the main thread, and a drawn point off the drivable cells is costly.
     /// </summary>
-    public SurfaceTerrain Cached() => new(surface, tiles) { _cache = [] };
+    public SurfaceTerrain Cached() => new(surface, tiles, pages) { _cache = [], _peek = true };
+    private bool _peek;   // the pages only where made: a page is not made on the main thread
     private Dictionary<(int, int), Vector3>? _cache;
 
     /// <summary>The drawn point at sample coordinates on the quarter-sample grid (remembered in a cached copy).</summary>
     private Vector3 Point(double a, double b)
     {
+        if (pages is not null && pages.TryVertex(a, b, out var pv, out _, build: !_peek)) return pv;
         if (_cache is null) return surface.Point(a, b, out _);
         var key = ((int)Math.Round(a * 4), (int)Math.Round(b * 4));
         if (_cache.TryGetValue(key, out var p)) return p;

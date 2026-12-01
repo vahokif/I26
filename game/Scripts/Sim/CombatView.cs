@@ -393,8 +393,8 @@ public partial class CombatView : Node3D
 
     /// <summary>
     /// The drawn ground's height (Godot y) under a Godot-space point at the level of something lying on the sim's
-    /// ground: the terrain mesh's triangles (Drawn1997.Terrain; both looks paint the roads into it), which part from
-    /// the sim's bilinear height by up to about 0.3 m. On a structure (a bridge, a ramp: the sim's surface there is off
+    /// ground: the 1997 terrain mesh's triangles (Drawn1997.Terrain), which part from the sim's bilinear height by up to about
+    /// 0.3 m, or the modern look's own ground (DrawnHeights; both looks paint the roads into it). On a structure (a bridge, a ramp: the sim's surface there is off
     /// the bare terrain) the point keeps its own height.
     /// </summary>
     private float DrawnY(Vector3 g)
@@ -403,6 +403,8 @@ public partial class CombatView : Node3D
         var o = Origin();
         var p = new System.Numerics.Vector3(g.X + o.X, g.Y + o.Y, -g.Z + o.Z);
         if (OnStructure(p)) return g.Y;
+        // the modern look's own ground (DrawnHeights), the 1997 look's triangles and road quads
+        if (IsModern && Builder.Terrain?.Drawn?.Height(p.X, p.Z) is { } h) return h - o.Y;
         _drawn ??= new World.Drawn1997(w, Builder.RoadPieces);
         return _drawn.Terrain(p.X, p.Z) - o.Y;
     }

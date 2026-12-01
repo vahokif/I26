@@ -22,6 +22,8 @@ public partial class DropShadows : Node3D
     public required Func<float, float, float> Ground { get; init; }
     /// <summary>What a caster stands on: the height at a game-space (x, z) of the surface under a thing at height y (a bridge deck, else the terrain); the terrain's Ground without it.</summary>
     public Func<float, float, float, float>? Surface { get; init; }
+    /// <summary>How many times <see cref="Ground"/> has fallen back so far (a drawn ground's page not made yet): a drape made meanwhile is not kept.</summary>
+    public Func<int>? GroundMisses { get; init; }
     /// <summary>The floating origin: Godot space is game space minus it (Z mirrored).</summary>
     public required Func<System.Numerics.Vector3> Origin { get; init; }
     /// <summary>The meshes that cast now: the cars' parts and the scenery's (Static: it stays where it is).</summary>
@@ -51,7 +53,13 @@ public partial class DropShadows : Node3D
     public bool Soft
     {
         get => _soft;
-        set { _soft = value; for (int i = 0; i < _pool.Count; i++) _pool[i].MaterialOverride = _slots[i].Mat = _soft ? _soft0 : _mat; }
+        set
+        {
+            // the looks lay the drapes on different ground (the heightfield, the modern look's own)
+            if (_soft != value) { _draped.Clear(); _planes.Clear(); }
+            _soft = value;
+            for (int i = 0; i < _pool.Count; i++) _pool[i].MaterialOverride = _slots[i].Mat = _soft ? _soft0 : _mat;
+        }
     }
 
     private float _strengthSet = float.NaN;
@@ -165,7 +173,8 @@ public partial class DropShadows : Node3D
         Growing = false;
         var origin = Origin();
         var light = Light().Normalized();
-        if (origin != _drapedOrigin || light.DistanceTo(_drapedLight) > 0.002f) { _draped.Clear(); _drapedOrigin = origin; _drapedLight = light; }   // the floating origin or the light moved
+        if (origin != _drapedOrigin || light.DistanceTo(_drapedLight) > 0.002f) { _draped.Clear(); _planes.Clear(); _drapedOrigin = origin; _drapedLight = light; }   // the floating origin or the light moved
+        _frame++;
         if (_soft && Strength != _strengthSet) SetStrength(Strength);
         if (Visible && GetViewport().GetCamera3D() is { } cam)
         {
@@ -197,7 +206,7 @@ public partial class DropShadows : Node3D
                 }
                 if (_soft && isStatic && _builds >= MaxBuilds && !DrapedReady(mesh, xf)) continue;   // built a few a frame, so the first sight of a town does not stall
                 var cl = !_soft && LightAt?.Invoke(centre) is { } near ? near : l;
-                if (Plane(centre, cl, !isStatic) is not { } plane) continue;
+                if ((_soft && isStatic ? StaticPlane(mesh, xf, centre, cl) : Plane(centre, cl, !isStatic)) is not { } plane) continue;
                 if (used == _pool.Count)
                 {
                     if (grown++ >= GrowPerFrame) { Growing = true; break; }
@@ -227,6 +236,27 @@ public partial class DropShadows : Node3D
             }
         }
         for (int i = used; i < _pool.Count; i++) if (_slots[i].Visible) _pool[i].Visible = _slots[i].Visible = false;
+    }
+
+    // the modern look's static casters' planes, each found again every few frames (a spread of them a frame): the drawn ground they
+    // lie on changes only slowly, with the terrain's morph as the camera moves, and a scene has hundreds of them
+    private readonly Dictionary<(Mesh, Vector3), (Vector4? Plane, int At)> _planes = [];
+    private int _frame;
+    private const int PlaneEvery = 8;
+
+    private Vector4? StaticPlane(Mesh mesh, Transform3D xf, Vector3 centre, Vector3 l)
+    {
+        var key = (mesh, xf.Origin);
+        bool seen = _planes.TryGetValue(key, out var known);
+        if (seen && _frame - known.At < PlaneEvery) return known.Plane;
+        if (_planes.Count > 4096) _planes.Clear();
+        int misses = GroundMisses?.Invoke() ?? 0;
+        var p = Plane(centre, l, false);
+        // laid partly on the stand-in ground (the drawn ground's page on its way): found again next frame; a new one at a frame of its own
+        // in the next few, so a town's planes do not all fall due together
+        int at = (GroundMisses?.Invoke() ?? 0) != misses ? _frame - PlaneEvery : seen ? _frame : _frame - (int)((uint)key.GetHashCode() % PlaneEvery);
+        _planes[key] = (p, at);
+        return p;
     }
 
     private const int MaxBuilds = 3;
@@ -264,6 +294,7 @@ public partial class DropShadows : Node3D
         if (_draped.TryGetValue(key, out var hit)) return hit;
         if (_draped.Count > 2048) _draped.Clear();
         _builds++;
+        int misses = GroundMisses?.Invoke() ?? 0;
         var result = new ArrayMesh();
         for (int i = 0; i < mesh.GetSurfaceCount(); i++)
         {
@@ -296,7 +327,8 @@ public partial class DropShadows : Node3D
             result.AddSurfaceArrays(Mesh.PrimitiveType.Triangles, cut, (Mesh.ArrayFormat)((uint)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift));
         }
         var r = result.GetSurfaceCount() > 0 ? result : null;
-        _draped[key] = r;
+        // laid partly on the stand-in ground (the drawn ground's pages on their way): made again on a later frame
+        if ((GroundMisses?.Invoke() ?? 0) == misses) _draped[key] = r;
         return r;
     }
 

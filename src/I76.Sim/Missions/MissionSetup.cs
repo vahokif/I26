@@ -335,7 +335,7 @@ public sealed partial class MissionSetup
         var terrain = new TerrainGround(w.Terrain, surfaces, w.Outside)
         {
             // Smooth Terrain Physics: the modern look's surface (the drawing's own when the game gives it, MissionWorld.ModernSurfaceSource), made when first turned on
-            DrawnSource = () => new DrawnGround(w.ModernSurfaceSource?.Invoke() ?? TerrainSurface.ForWorld(w), w.Terrain),
+            DrawnSource = () => w.ModernSurfaceSource?.Invoke() is { } drawn ? DrawnGround.For(drawn, w.Terrain) : new DrawnGround(TerrainSurface.ForWorld(w), w.Terrain),
         };
         var statics = new StaticWorld();
         var staticOf = new Dictionary<Placement, StaticObject>();

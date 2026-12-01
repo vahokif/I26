@@ -108,7 +108,9 @@ public partial class VegetationNode : Node3D
         var biome = region.Biome;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var node = new VegetationNode { Name = "Vegetation" };
-        var terrain = new SurfaceTerrain(surface, world.Terrain);
+        // the drawn points from the chunks' shared pages (DrawnGround: a chunk's worked out once, for the plants of both layers and
+        // the terrain's meshes), not again for every plant
+        var terrain = new SurfaceTerrain(surface, world.Terrain, DrawnGround.Of(surface));
         ulong seed = VegHash.Of(world.Mission.Name);
         // the pure work at once on the pool: the atlas, every species variant's meshes, the masks, the river bottom
         _ = AtlasJob;
@@ -141,7 +143,8 @@ public partial class VegetationNode : Node3D
         node._terrain = terrain; node._mask = mask; node._region = region; node._seed = seed;
         // the sward between the plants, for the ground shader: the whole map, on the pool (Prewarm waits a little for it)
         // (a map too big for a surface over all of it reads its samples' own heights: the sward reads every texel of it)
-        IVegTerrain swardGround = world.Terrain.Huge ? new TilesTerrain(world.Terrain) : terrain;
+        // (and its own drawn points: the whole map's pages would be made for it)
+        IVegTerrain swardGround = world.Terrain.Huge ? new TilesTerrain(world.Terrain) : new SurfaceTerrain(surface, world.Terrain);
         node._swardJob = Task.Run(() => SwardMap.Build(new VegetationPlacer(biome, new VegetationParams { LowLevel = low, LowGround = region.LowGround }, swardGround, mask, seed), world.Terrain));
         node.SetGround(b);
         if (int.TryParse(System.Environment.GetEnvironmentVariable("I76_VEG_DEBUG"), out int dv)) node.Both("debug_view", dv);

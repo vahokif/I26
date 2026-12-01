@@ -74,14 +74,35 @@ public sealed class TerrainLodMesh
         // the drawn points with a border of two, for this level's normals and the next one's
         var p = new System.Numerics.Vector3[m * m];
         var q = new System.Numerics.Vector3[m * m];   // the points the shading normal is taken from
+        // the finest level's points already worked out (the plants', the simulation's: DrawnGround) are this level's too, to the bit
+        var shared = level < DrawnGround.Levels ? DrawnGround.Of(surf) : null;
+        var fine = new DrawnGround.Page?[9];
+        if (shared is not null)
+            for (int k = 0; k < 9; k++)
+                fine[k] = shared.Peek(x0 / TerrainNode.Chunk + k % 3 - 1, z0 / TerrainNode.Chunk + k / 3 - 1, 0) is { Shade: not null } fp ? fp : null;
         for (int j = 0; j < m; j++)
             for (int i = 0; i < m; i++)
             {
                 double fx = x0 + (i - pad) * stride, fz = z0 + (j - pad) * stride;
+                if (Shared(fx, fz) is { } at)
+                {
+                    p[j * m + i] = at.V;
+                    q[j * m + i] = new System.Numerics.Vector3(at.V.X, at.Shade, at.V.Z);
+                    continue;
+                }
                 var v = surf.Point(fx, fz, out double shade);
                 p[j * m + i] = v;
                 q[j * m + i] = new System.Numerics.Vector3(v.X, (float)shade, v.Z);
             }
+        (System.Numerics.Vector3 V, float Shade)? Shared(double fx, double fz)
+        {
+            if (shared is null) return null;
+            int cx = (int)Math.Floor(fx / TerrainNode.Chunk), cz = (int)Math.Floor(fz / TerrainNode.Chunk);
+            int dx = cx - x0 / TerrainNode.Chunk + 1, dz = cz - z0 / TerrainNode.Chunk + 1;
+            if (dx is < 0 or > 2 || dz is < 0 or > 2 || fine[dz * 3 + dx] is not { } pg) return null;
+            int a = (int)((fx - pg.X0) / DrawnGround.Step), b = (int)((fz - pg.Z0) / DrawnGround.Step), k = b * (DrawnGround.Quads + 1) + a;
+            return (pg.V[k], pg.Shade![k]);
+        }
         System.Numerics.Vector3 P(int i, int j) => p[(j + pad) * m + i + pad];
         var split = new TerrainSplit.Window(surf, x0, z0, TerrainNode.Chunk);
         // the normal at grid point (i, j) from the neighbours `st` points away (game frame)
@@ -151,6 +172,18 @@ public sealed class TerrainLodMesh
                 }
             }
         mesh.Indices = idx;
+        // the level's points and folds, for what is laid on the drawn ground (DrawnGround: the drop shadows, the skid marks)
+        if (shared is not null)
+        {
+            var pv = new System.Numerics.Vector3[n * n];
+            var ps = new float[n * n];
+            var pm = new bool[c * c];
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++) { pv[j * n + i] = P(i, j); ps[j * n + i] = q[(j + pad) * m + i + pad].Y; }
+            for (int j = 0; j < c; j++)
+                for (int i = 0; i < c; i++) pm[j * c + i] = split.Main(level, i, j);
+            shared.Offer(DrawnGround.Make(x0, z0, level, pv, ps, pm));
+        }
         return mesh;
     }
 

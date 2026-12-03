@@ -5,9 +5,9 @@ using Xunit;
 using Xunit.Abstractions;
 namespace I76.Game.Tests;
 /// <summary>
-/// The modern look's ground beside the roads: the ribbon is held on the simulation's ground and the free shaping beside it may not dig a
-/// ditch along it (a point under the simulation's ground with the road's edge and the ground further out both higher than it): the
-/// softened wall foot and the relief did, up to 7 m deep beside M13's canyon roads.
+/// The modern look's ground beside the roads: the ribbon is held on the simulation's ground and the shaping beside it may not dig a
+/// ditch along it (a point under the lowest sample of its cell with the road's edge and the ground further out both higher than it):
+/// the softened wall foot and the relief did, up to 7 m deep beside M13's canyon roads.
 /// </summary>
 public class RoadEdgeTests(ITestOutputHelper log)
 {
@@ -35,13 +35,17 @@ public class RoadEdgeTests(ITestOutputHelper log)
                         if (w.Terrain.Sample((int)e.X, (int)e.Y) is null) continue;
                         double edge = surf.Point(e.X, e.Y, out _).Y;
                         // drawn heights out to 3 samples; a ditch: a point under the simulation's with ground higher on both sides of it
-                        var ys = new List<(double D, double Y, double Sim)>();
+                        var ys = new List<(double D, double Y, double Floor)>();
                         bool other = false;
                         for (double o = 0.125; o <= 3; o += 0.125)
                         {
                             var q = e + nrm * side * (float)o;
                             if (roads.Any(r2 => { var oab = r2.B - r2.A; float l2 = oab.LengthSquared(); float u = l2 > 0 ? Math.Clamp(Vector2.Dot(q - r2.A, oab) / l2, 0, 1) : 0; return Vector2.Distance(q, r2.A + oab * u) < r2.Half; })) { other = true; break; }
-                            ys.Add((o, surf.Point(q.X, q.Y, out _).Y, surf.Bilinear(q.X, q.Y)));
+                            // the ground's own floor there: the lowest sample of the cell (a crisp cliff's foot stands under the samples' ramp up
+                            // the wall, level with the floor, by design)
+                            int qx = (int)Math.Floor(q.X), qz = (int)Math.Floor(q.Y);
+                            double floor = Math.Min(Math.Min(surf.Sample(qx, qz), surf.Sample(qx + 1, qz)), Math.Min(surf.Sample(qx, qz + 1), surf.Sample(qx + 1, qz + 1)));
+                            ys.Add((o, surf.Point(q.X, q.Y, out _).Y, floor));
                         }
                         if (other || ys.Count < 10) continue;
                         profiles++;
@@ -49,7 +53,7 @@ public class RoadEdgeTests(ITestOutputHelper log)
                         for (int k = 0; k < ys.Count; k++)
                         {
                             double outer = ys.Skip(k + 1).Select(q => q.Y).DefaultIfEmpty(double.MinValue).Max();
-                            double dd = Math.Min(Math.Min(edge, outer), ys[k].Sim) - ys[k].Y;
+                            double dd = Math.Min(Math.Min(edge, outer), ys[k].Floor) - ys[k].Y;
                             depth = Math.Max(depth, dd);
                         }
                         if (depth > 0.25) d25++;

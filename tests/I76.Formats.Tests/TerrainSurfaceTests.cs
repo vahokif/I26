@@ -100,12 +100,11 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
         var surf = new TerrainSurface(w.Terrain, seeds);
         var blobs = surf.ToBlobs();
         static string H(byte[] d) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(d))[..12];
-        // _ht, _hb, _open, _anchor, _cone, _coneBase, _under
-        // (the anchors, the cone, its base and the rims since version 7: from the cars' ground only)
-        string[] serial = ["FC3C558174ED", "DE4AEAD0B3EC", "BFF9DCB88C4D", "D425089C5178", "1CD4A3BD5B6B", "84D06C7E9247", "4B29FC6A8FA4"];
-        Assert.Equal(serial, blobs.Skip(1).Take(7).Select(b => H(b.Data)).ToArray());
-        Assert.All(blobs[8].Data, b => Assert.Equal(0, b));   // _pin: no objects pin a surface built from seeds alone
-        Assert.Equal("3781BE0B42FD", H(blobs[9].Data));       // _rest: the ground the cars come down onto
+        // _ht, _open
+        string[] serial = ["FC3C558174ED", "BFF9DCB88C4D"];
+        Assert.Equal(serial, blobs.Skip(1).Take(2).Select(b => H(b.Data)).ToArray());
+        Assert.All(blobs[3].Data, b => Assert.Equal(0, b));   // _pin: no objects pin a surface built from seeds alone
+        Assert.Equal("3781BE0B42FD", H(blobs[4].Data));       // _rest: the ground the cars come down onto
         // twice the same, and the same back from its blobs
         Assert.Equal(blobs.Select(b => H(b.Data)), new TerrainSurface(w.Terrain, seeds).ToBlobs().Select(b => H(b.Data)));
         var back = TerrainSurface.FromBlobs(blobs)!;
@@ -121,14 +120,15 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
         // the key: the same inputs the same key; another seed another key
         Assert.Equal(TerrainSurface.CacheKey(w.Terrain, seeds), TerrainSurface.CacheKey(w.Terrain, [.. seeds]));
         Assert.NotEqual(TerrainSurface.CacheKey(w.Terrain, seeds), TerrainSurface.CacheKey(w.Terrain, [.. seeds, new System.Numerics.Vector2(1, 1)]));
-        Assert.Null(TerrainSurface.FromBlobs(blobs.Take(7).ToList()));
+        Assert.Null(TerrainSurface.FromBlobs(blobs.Take(6).ToList()));
     }
 
     /// <summary>
     /// The roads are drawn as before the drivable ground off them was given its freedom (I76_TERRAIN_GAP): every cell under a
-    /// road's ribbon and RoadMargin beside it is held, its points the smooth surface within Tolerance of the bilinear one, exactly as
-    /// the held ground always was, wherever the shaping about it would put the rest. Steep ones too: a ribbon over a cell steeper than a
-    /// car climbs was shaped as free ground (M13's canyon road up to 0.8 m off).
+    /// road's ribbon and RoadMargin beside it is held, its points the smooth surface within Tolerance of the bilinear one, as the held
+    /// ground always was (nearer on ground nearly as steep as a car climbs, and the bilinear itself where a cell about the point is
+    /// steeper: TerrainSurface.GradeRoom), wherever the shaping about it would put the rest. Steep ones too: a ribbon over a cell steeper
+    /// than a car climbs was shaped as free ground (M13's canyon road up to 0.8 m off).
     /// </summary>
     [InstallTheory]
     [InlineData("t02")]
@@ -140,7 +140,7 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
         var w = new MissionWorld(vfs, new ModelAssembler(vfs), TestInstall.Install.Resolve("miss16", mission + ".msn")!);
         var roads = TerrainSurface.Roads(w);
         var surf = new TerrainSurface(w.Terrain, TerrainSurface.Seeds(w), w.Outside, w.Footprints(), TerrainSurface.Links(w), roads);
-        int cells = 0, held = 0, steep = 0;
+        int cells = 0, held = 0, steep = 0, nearer = 0;
         var seen = new HashSet<(int, int)>();
         foreach (var rs in roads)
         {
@@ -164,12 +164,14 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
                             {
                                 double fx = sx + u, fz = sz + v, b = surf.Bilinear(fx, fz);
                                 double want = b + TerrainSurface.Tolerance * Math.Tanh((surf.SmoothHeight(fx, fz) - b) / TerrainSurface.Tolerance);
-                                Assert.Equal((float)want, surf.Point(fx, fz, out _).Y);
+                                float y = surf.Point(fx, fz, out _).Y;
+                                Assert.InRange(y, b - TerrainSurface.Tolerance - 1e-4, b + TerrainSurface.Tolerance + 1e-4);
+                                if (y != (float)want) nearer++;
                             }
                     }
             }
         }
-        log.WriteLine($"{mission}: {cells} cells under the roads ({steep} not drivable), {held} held");
+        log.WriteLine($"{mission}: {cells} cells under the roads ({steep} not drivable), {held} held; {nearer} points nearer the bilinear than the cubic's tolerance");
         Assert.True(cells > 500 && held == cells);
     }
 

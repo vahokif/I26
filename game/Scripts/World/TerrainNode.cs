@@ -293,7 +293,7 @@ public partial class TerrainNode : Node3D
     private void AttachGeometry(ChunkState c, TerrainLodMesh coarse, float lo, float hi)
     {
         // every level's points, wherever they morph: the samples' heights widened by the surface's freedom
-        float f = (float)TerrainSurface.MaxFree, size = Chunk * SampleSize;
+        float f = (float)ClassicTerrainSurface.MaxFree, size = Chunk * SampleSize;
         c.Box = new Aabb(new Vector3(-f, lo, -size - f), new Vector3(size + 2 * f, hi - lo, size + 2 * f)).Merge(coarse.Bounds);
         c.Lod[TerrainLodMesh.Levels - 1] = coarse.ToMesh();
         c.Mi.CustomAabb = c.Box;
@@ -617,7 +617,7 @@ public partial class TerrainNode : Node3D
             }
             if (Surface is { } sf)
             {
-                float f = (float)TerrainSurface.MaxFree, size = Chunk * SampleSize;
+                float f = (float)ClassicTerrainSurface.MaxFree, size = Chunk * SampleSize;
                 var (lo, hi) = sf.HeightRange(c.X0, c.Z0, Chunk);
                 c.Box = new Aabb(new Vector3(-f, lo, -size - f), new Vector3(size + 2 * f, hi - lo, size + 2 * f));
                 c.Mi.CustomAabb = c.Box;

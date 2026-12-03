@@ -1,5 +1,6 @@
 using System.Numerics;
 using I76.Formats.Assembly;
+using I76.Formats.Mission;
 using I76.Formats.Mission.Edit;
 using Xunit;
 using Xunit.Abstractions;
@@ -7,62 +8,106 @@ using Xunit.Abstractions;
 namespace I76.Formats.Tests;
 
 /// <summary>
-/// The modern look's cliffs (TerrainSurface's free ground) run as one face along their length, though the samples put a cliff that runs
-/// at a slant or a curve a sample at a time: the face's line in plan has no step a sample long (a row of flat facets jogging in and out,
-/// M13's road cut), while the drivable floor at its foot stays on the simulation's ground.
+/// Smooth Terrain's cliffs (TerrainSurface): crisp, and no easier or harder to climb than the original's. Synthetic walls of 3, 8, 20
+/// and 100 m, straight along the grid, at a slant (a sample every row, every second, every third, two rows a sample), round a mesa
+/// and round a pit: on the drawn ground a car reaches nothing the original's grid does not and is kept from nothing it reaches there
+/// (<see cref="GroundReach"/>); the face rises over a few metres whatever the wall's height; and the outline of a wall at a slant
+/// runs smooth in plan, though the samples step it a sample at a time.
 /// </summary>
 public class CliffFaceTests(ITestOutputHelper log)
 {
-    private const int Floor = 1000, Rise = 400;   // tenths of a metre: a 40 m cliff over a 100 m floor
+    private const int Floor = 1000;   // tenths of a metre: a 100 m floor
 
-    /// <summary>A one-tile map: the floor, and ground 40 m up wherever <paramref name="high"/> says (sample offsets in the tile).</summary>
-    private static (TerrainSurface Surf, int Ox, int Oz) Map(Func<int, int, bool> high, TerrainSurface.CliffMethod cliff = TerrainSurface.CliffMethod.Current)
+    /// <summary>A one-tile map: the floor, and ground <paramref name="rise"/> (tenths of a metre) up wherever <paramref name="high"/> says (sample offsets in the tile).</summary>
+    private static (TerrainTiles Tiles, TerrainSurface Surf, DrawnGround Ground, int Ox, int Oz) Map(Func<int, int, bool> high, int rise, Vector2 seed)
     {
         var p = MapProject.CreateBlank("cliff", "cliff", ".rac", 1, 1, Floor, 40, 40);
         var (r0, _, c0, _) = p.Terrain.Bounds();
         int ox = c0 * 128, oz = r0 * 128;
         for (int z = 0; z < 128; z++)
             for (int x = 0; x < 128; x++)
-                p.Terrain.SetHeight(ox + x, oz + z, high(x, z) ? Floor + Rise : Floor);
-        // the cars start on the floor: it is drivable, the ground up the cliff is not
-        return (new TerrainSurface(p.Terrain, [new Vector2(ox + 10.5f, oz + 120.5f)]) { Cliff = cliff }, ox, oz);
+                p.Terrain.SetHeight(ox + x, oz + z, high(x, z) ? Floor + rise : Floor);
+        var surf = new TerrainSurface(p.Terrain, [new Vector2(ox, oz) + seed]);
+        return (p.Terrain, surf, new DrawnGround(surf, p.Terrain), ox, oz);
+    }
+
+    /// <summary>The shapes: high ground where the function says, and where a car starts (on the floor; in the pit, its bottom).</summary>
+    private static (Func<int, int, bool> High, Vector2 Seed) Shape(string shape) => shape switch
+    {
+        "straight" => ((x, z) => z >= 64, new(64.5f, 20.5f)),
+        "slant 1" => ((x, z) => z - 64 >= x - 64, new(100.5f, 20.5f)),
+        "slant 1/2" => ((x, z) => 2 * (z - 64) >= x - 64, new(100.5f, 20.5f)),
+        "slant 1/3" => ((x, z) => 3 * (z - 64) >= x - 64, new(100.5f, 20.5f)),
+        "slant 2" => ((x, z) => z - 64 >= 2 * (x - 64), new(100.5f, 20.5f)),
+        "mesa" => ((x, z) => (x - 64) * (x - 64) + (z - 64) * (z - 64) <= 20 * 20, new(10.5f, 10.5f)),
+        _ => ((x, z) => (x - 64) * (x - 64) + (z - 64) * (z - 64) > 20 * 20, new(64.5f, 64.5f)),
+    };
+
+    public static TheoryData<string, int> Walls()
+    {
+        var d = new TheoryData<string, int>();
+        foreach (var s in new[] { "straight", "slant 1", "slant 1/2", "slant 1/3", "slant 2", "mesa", "pit" })
+            foreach (int h in new[] { 30, 80, 200, 1000 })
+                d.Add(s, h);
+        return d;
     }
 
     /// <summary>
-    /// Where the drawn face crosses mid-height, in plan, along lines across the cliff every <paramref name="step"/> samples of its length
-    /// (<paramref name="along"/>: the point on the cliff's line at t, and its normal toward the high side, in tile samples): the
-    /// crossing's offset from that line, metres.
+    /// From the floor (or the pit's bottom) a car reaches on the drawn ground what it reaches on the original's, give or take a sample at
+    /// the edge: a 3 m wall it climbs on the samples (straight up a grid line it is a 31° ramp) it climbs here; one it cannot it cannot.
     /// </summary>
-    private static List<(double T, double Off)> Crossings(TerrainSurface surf, int ox, int oz, Func<double, (Vector2 P, Vector2 N)> along, double t0, double t1, double step,
-        double frac = 0.5)
+    [Theory]
+    [MemberData(nameof(Walls))]
+    public void ACarReachesWhatItReachesOnTheOriginal(string shape, int rise)
+    {
+        var (high, seed) = Shape(shape);
+        var (tiles, _, ground, ox, oz) = Map(high, rise, seed);
+        var rect = (ox, oz, 128, 128);
+        var og = GroundReach.Original(tiles, rect);
+        var dg = GroundReach.Drawn(ground, rect);
+        var r = GroundReach.Compare(og, dg, [new Vector2(ox, oz) + seed]);
+        { int wk = -1; double wd = 0; for (int k = 0; k < og.Y.Length; k++) { double dd = Math.Abs(og.Y[k] - dg.Y[k]); if (dd > wd) { wd = dd; wk = k; } }
+          if (wk >= 0) log.WriteLine($"DBG worst diff {wd:0.000} at {(double)(wk % og.W) / 4:0.00},{(double)(wk / og.W) / 4:0.00}: orig {og.Y[wk]:0.000} drawn {dg.Y[wk]:0.000}"); }
+        double a = GroundReach.Step * GroundReach.Step;
+        log.WriteLine($"{shape}, {rise / 10.0} m: reached {r.Original * a:0} m² on the original, {r.Drawn * a:0} m² drawn; gained {r.Gained * a:0} m², lost {r.Lost * a:0} m²"
+            + string.Concat(r.GainedPatches.Concat(r.LostPatches).Take(4).Select(q => $"  {q.Area:0} m² at {q.X / 5 - ox:0.0},{q.Z / 5 - oz:0.0} [{q.Low:0.0}-{q.High:0.0}]")));
+        Assert.Equal(0, r.Gained);
+        Assert.Equal(0, r.Lost);
+    }
+
+    /// <summary>
+    /// Where the drawn ground (the finest level's triangles, as the cars meet it) crosses <paramref name="frac"/> of the wall's height, in
+    /// plan, along lines across the wall every <paramref name="step"/> samples of its length (<paramref name="along"/>: the point on the
+    /// wall's line at t, and its normal toward the high side, in tile samples): the crossing's offset from that line, metres.
+    /// </summary>
+    private static List<(double T, double Off)> Crossings(DrawnGround g, int ox, int oz, int rise, Func<double, (Vector2 P, Vector2 N)> along,
+        double t0, double t1, double step, double frac = 0.5)
     {
         var res = new List<(double, double)>();
-        double mid = (Floor + Rise * frac) * 0.1;
+        double mid = (Floor + rise * frac) * 0.1;
         for (double t = t0; t <= t1; t += step)
         {
             var (c, n) = along(t);
-            Vector3 prev = default;
-            for (double s = -4; s <= 4; s += 0.05)
+            double prevS = 0, prevY = 0;
+            for (double s = -4; s <= 4; s += 0.02)
             {
                 var q = c + n * (float)s;
-                var d = surf.Point(ox + q.X, oz + q.Y, out _);
-                if (s > -4 && prev.Y < mid && d.Y >= mid)
+                g.TryQuery((ox + q.X) * 5, (oz + q.Y) * 5, out float y, out _);
+                if (s > -4 && prevY < mid && y >= mid)
                 {
-                    float f = (float)((mid - prev.Y) / (d.Y - prev.Y));
-                    var at = prev + (d - prev) * f;
-                    var rel = new Vector2(at.X / 5f - ox, at.Z / 5f - oz) - c;
-                    res.Add((t, Vector2.Dot(rel, n) * 5));
+                    double f = (mid - prevY) / (y - prevY);
+                    res.Add((t, (prevS + (s - prevS) * f) * 5));
                     break;
                 }
-                prev = d;
+                (prevS, prevY) = (s, y);
             }
         }
         return res;
     }
 
     /// <summary>
-    /// The crossings' steps a sample long: their offsets less a smooth fit (a running mean over a few samples of the cliff's length),
-    /// folded by the stair's period, the spread of the folded means (metres): what repeats with every step of the samples.
+    /// The crossings' steps a sample long: their offsets less a smooth fit (the mean over three periods about each), folded by the
+    /// stair's period, the spread of the folded means (metres): what repeats with every step of the samples.
     /// </summary>
     private static double StairAmplitude(List<(double T, double Off)> c, double period)
     {
@@ -71,7 +116,6 @@ public class CliffFaceTests(ITestOutputHelper log)
         var cnt = new int[bins];
         for (int i = 0; i < c.Count; i++)
         {
-            // the smooth part: the mean over three periods about it
             double m = 0; int k = 0;
             foreach (var (t, o) in c) if (Math.Abs(t - c[i].T) <= 1.5 * period) { m += o; k++; }
             double r = c[i].Off - m / k;
@@ -82,106 +126,73 @@ public class CliffFaceTests(ITestOutputHelper log)
         return means.Max() - means.Min();
     }
 
-    public static IEnumerable<object[]> Walls() =>
-    [
-        ["a sample a row, along one diagonal", 1.0, false],
-        ["a sample a row, along the other", 1.0, true],
-        ["a sample every second row", 0.5, false],
-        ["a sample every second row, mirrored", 0.5, true],
-    ];
-
-    public static IEnumerable<object[]> Methods() =>
-        from m in new[] { TerrainSurface.CliffMethod.Aniso, TerrainSurface.CliffMethod.Profile }
-        from w in new[] { (1.0, false), (1.0, true), (0.5, false), (0.5, true) }
-        select new object[] { m, w.Item1, w.Item2 };
+    public static TheoryData<int, int, int> Slants()
+    {
+        var d = new TheoryData<int, int, int>();
+        foreach (var (p, q) in new[] { (1, 1), (1, 2), (1, 3), (2, 1) })
+            foreach (int h in new[] { 80, 200, 1000 })
+                d.Add(p, q, h);
+        return d;
+    }
 
     /// <summary>
-    /// The two other ways to draw a free cliff (I76_TERRAIN_CLIFF): its outline as smooth as the current way's, and the drop no wider
-    /// (its quarter to three-quarter rise, across the cliff, in metres): sharp where the current way's softened face is a slope.
+    /// A wall at a slant (<paramref name="p"/> rows a sample across every <paramref name="q"/>): the drawn face's line in plan has no step a
+    /// sample long (the samples' own outline jogs 1.1 m with every step of a 45° wall, 2.4 m every second row), and the face (its quarter
+    /// to three-quarter height, across the wall) is a few metres wide whatever the wall's height.
     /// </summary>
     [Theory]
-    [MemberData(nameof(Methods))]
-    public void TheOtherCliffMethodsKeepTheDropSharpAndTheOutlineSmooth(TerrainSurface.CliffMethod method, double slope, bool mirror)
+    [MemberData(nameof(Slants))]
+    public void AWallAtASlantRunsSmoothAndRisesSharply(int p, int q, int rise)
     {
-        int X(int x) => mirror ? 127 - x : x;
-        Func<int, int, bool> high = (x, z) => z - 64 >= slope * (X(x) - 64);
-        var dir = Vector2.Normalize(new Vector2(mirror ? -1 : 1, (float)slope));
+        Func<int, int, bool> high = (x, z) => q * (z - 64) >= p * (x - 64);
+        var (_, _, g, ox, oz) = Map(high, rise, new(100.5f, 20.5f));
+        var dir = Vector2.Normalize(new Vector2(q, p));
         var n = new Vector2(-dir.Y, dir.X);
-        if (n.Y < 0) n = -n;
-        Func<double, (Vector2, Vector2)> along = t => (new Vector2(mirror ? 127 - 64 : 64, 64) + dir * (float)t, n);
-        double period = slope == 1 ? Math.Sqrt(2) : Math.Sqrt(5);
-        (double Jog, double Width) Measure(TerrainSurface.CliffMethod m)
-        {
-            var (surf, ox, oz) = Map(high, m);
-            var mid = Crossings(surf, ox, oz, along, -25, 25, 0.1);
-            var lo = Crossings(surf, ox, oz, along, -25, 25, 0.1, 0.25).ToDictionary(c => Math.Round(c.T, 1), c => c.Off);
-            var hi = Crossings(surf, ox, oz, along, -25, 25, 0.1, 0.75).ToDictionary(c => Math.Round(c.T, 1), c => c.Off);
-            var widths = lo.Keys.Where(hi.ContainsKey).Select(k => hi[k] - lo[k]).Order().ToList();
-            return (StairAmplitude(mid, period), widths[widths.Count / 2]);
-        }
-        var cur = Measure(TerrainSurface.CliffMethod.Current);
-        var got = Measure(method);
-        log.WriteLine($"{method}, {(slope == 1 ? "a sample a row" : "every second row")}{(mirror ? ", mirrored" : "")}: per-step jog {got.Jog:0.00} m (current {cur.Jog:0.00}), " +
-            $"drop width {got.Width:0.00} m (current {cur.Width:0.00})");
-        Assert.True(got.Jog < (slope == 1 ? 0.3 : 1.2), $"jog {got.Jog:0.00}");
-        Assert.True(got.Width <= cur.Width + 0.5, $"drop {got.Width:0.00} m wide, the current way's {cur.Width:0.00}");
+        Func<double, (Vector2, Vector2)> along = t => (new Vector2(64, 64) + dir * (float)t, n);
+        double period = Math.Sqrt(p * p + q * q);
+        var mid = Crossings(g, ox, oz, rise, along, -25, 25, 0.05);
+        var lo = Crossings(g, ox, oz, rise, along, -25, 25, 0.05, 0.25).ToDictionary(c => Math.Round(c.T, 2), c => c.Off);
+        var hi = Crossings(g, ox, oz, rise, along, -25, 25, 0.05, 0.75).ToDictionary(c => Math.Round(c.T, 2), c => c.Off);
+        var widths = lo.Keys.Where(hi.ContainsKey).Select(k => hi[k] - lo[k]).Order().ToList();
+        double jog = StairAmplitude(mid, period), width = widths[widths.Count / 2];
+        log.WriteLine($"slant {p}/{q}, {rise / 10.0} m: {mid.Count} crossings, the outline jogs {jog:0.00} m per step; the face {width:0.00} m wide");
+        Assert.True(mid.Count > 900, $"{mid.Count} crossings");
+        Assert.True(jog < 0.3, $"the outline jogs {jog:0.00} m with every step of the samples");
+        Assert.True(width < 3, $"the face is {width:0.00} m wide");
     }
 
-    /// <summary>A straight cliff stepping a sample a row (45°) or every second row, either way: its face's line has no per-sample steps.</summary>
-    [Theory]
-    [MemberData(nameof(Walls))]
-    public void AStairCliffDrawsAsOneFace(string name, double slope, bool mirror)
+    /// <summary>
+    /// A cliff round a circle (a mesa 40 samples across): its outline is a smooth curve too, off its running mean (over 4 samples of
+    /// its length) by little; where the circle runs nearly along the grid the samples step it once in up to six, which the smoothing
+    /// draws as a gentle wave, not a step.
+    /// </summary>
+    [Fact]
+    public void ACurvedCliffRunsSmooth()
     {
-        // high ground beyond the line z = 64 + slope (x - 64) (mirrored: x -> 127 - x)
-        int X(int x) => mirror ? 127 - x : x;
-        var (surf, ox, oz) = Map((x, z) => z - 64 >= slope * (X(x) - 64));
-        var dir = Vector2.Normalize(new Vector2(mirror ? -1 : 1, (float)slope));
-        var n = new Vector2(-dir.Y, dir.X);
-        if (n.Y < 0) n = -n;
-        Func<double, (Vector2, Vector2)> along = t => (new Vector2(mirror ? 127 - 64 : 64, 64) + dir * (float)t, n);
-        var c = Crossings(surf, ox, oz, along, -25, 25, 0.1);
-        double period = slope == 1 ? Math.Sqrt(2) : Math.Sqrt(5);
-        double amp = StairAmplitude(c, period);
-        log.WriteLine($"{name}: {c.Count} crossings, the face's per-step zigzag {amp:0.00} m");
-        Assert.True(c.Count > 400, $"{c.Count} crossings");
-        // the face drawn from the samples' own outline jogged 1.0-1.1 m with every step of a 45° cliff and 2.4-2.5 m every second row
-        Assert.True(amp < (slope == 1 ? 0.3 : 1.2), $"{name}: the face jogs {amp:0.00} m with every step of the samples");
-    }
-
-    /// <summary>A cliff round a circle (a mesa 30 samples across): its face is a smooth curve too, drawn each of the three ways.</summary>
-    [Theory]
-    [InlineData(TerrainSurface.CliffMethod.Current)]
-    [InlineData(TerrainSurface.CliffMethod.Aniso)]
-    [InlineData(TerrainSurface.CliffMethod.Profile)]
-    public void ACurvedCliffDrawsAsOneFace(TerrainSurface.CliffMethod method)
-    {
-        const double r = 15;
-        var (surf, ox, oz) = Map((x, z) => (x - 64) * (x - 64) + (z - 64) * (z - 64) <= r * r, method);
+        const double r = 20;
+        var (_, _, g, ox, oz) = Map((x, z) => (x - 64) * (x - 64) + (z - 64) * (z - 64) <= r * r, 200, new(10.5f, 10.5f));
         Func<double, (Vector2, Vector2)> along = t =>
         {
             double a = t / r;
-            var n = new Vector2((float)Math.Cos(a), (float)Math.Sin(a));
-            return (new Vector2(64, 64) + n * (float)r, -n);   // toward the high side: inward
+            var nn = new Vector2((float)Math.Cos(a), (float)Math.Sin(a));
+            return (new Vector2(64, 64) + nn * (float)r, -nn);   // toward the high side: inward
         };
-        var c = Crossings(surf, ox, oz, along, 0, 2 * Math.PI * r, 0.1);
-        // a circle through a grid steps at no fixed period: the spread of the offsets from their running mean
+        var c = Crossings(g, ox, oz, 200, along, 0, 2 * Math.PI * r, 0.1);
         double worst = 0;
         foreach (var (t, o) in c)
         {
             double m = c.Where(q => Math.Abs(q.T - t) <= 2).Average(q => q.Off);
             worst = Math.Max(worst, Math.Abs(o - m));
         }
-        log.WriteLine($"circle r {r}, {method}: {c.Count} crossings, worst off its running mean {worst:0.00} m");
-        // the lean-back cone read from the samples (16 neighbours, interpolated between them) put it 4.7 m off; what is left is the
-        // relief's own wander (no step repeats, as the straight cliffs' folded offsets show)
-        Assert.True(worst < 3.5, $"the face jogs {worst:0.00} m off its line");
+        log.WriteLine($"circle r {r}: {c.Count} crossings, worst off its running mean {worst:0.00} m");
+        Assert.True(worst < 1.5, $"the outline jogs {worst:0.00} m off its line");
     }
 
-    /// <summary>The drivable floor beside the cliffs: about the spawn on the simulation's ground within the tolerance, as before, the rest within the bound.</summary>
+    /// <summary>The floor at a wall's foot: about the spawn on the simulation's ground within the tolerance, the rest of the drivable ground within the bound.</summary>
     [Fact]
     public void TheFloorAtTheirFootStaysOnTheSimulationsGround()
     {
-        var (surf, ox, oz) = Map((x, z) => z - 64 >= 0.5 * (x - 64) || (x - 30) * (x - 30) + (z - 30) * (z - 30) <= 100);
+        var (_, surf, _, ox, oz) = Map((x, z) => 2 * (z - 64) >= x - 64 || (x - 30) * (x - 30) + (z - 30) * (z - 30) <= 100, 400, new(10.5f, 120.5f));
         double worst = 0, worstFree = 0; int cells = 0, held = 0;
         for (int z = 0; z < 127; z++)
             for (int x = 0; x < 127; x++)
@@ -194,10 +205,10 @@ public class CliffFaceTests(ITestOutputHelper log)
                     for (double u = 0; u <= 1; u += 0.25)
                     {
                         double d = Math.Abs(surf.Point(ox + x + u, oz + z + v, out _).Y - surf.Bilinear(ox + x + u, oz + z + v));
-                        if (strict) worst = Math.Max(worst, d); else if (surf.Flat(ox + x, oz + z) && surf.Rim(ox + x + u, oz + z + v) == 0) worstFree = Math.Max(worstFree, d);
+                        if (strict) worst = Math.Max(worst, d); else worstFree = Math.Max(worstFree, d);
                     }
             }
-        log.WriteLine($"{cells} open cells, {held} held: worst {worst:0.0000} m; the rest worst {worstFree:0.000} m");
+        log.WriteLine($"{cells} drivable cells, {held} held: worst {worst:0.0000} m; the rest worst {worstFree:0.000} m");
         Assert.True(cells > 5000 && held > 10);
         Assert.True(worst <= TerrainSurface.Tolerance + 1e-6, $"{worst}");
         Assert.True(worstFree <= TerrainSurface.Gap + 1e-4, $"{worstFree}");

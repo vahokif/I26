@@ -31,18 +31,18 @@ public sealed class TerrainReachTests
         return new TerrainTiles(ter, 4, grid);
     }
 
-    /// <summary>The worst |drawn - bilinear| over the cells [x0, x1) x [z0, z1), read on the finest level's grid (a quarter sample).</summary>
-    /// <summary><see cref="Worst"/> over the near-flat points off a cliff's rim or foot only: where the drivable ground's bound holds.</summary>
+    /// <summary><see cref="Worst"/> over the points on gentle cells only: where the gentle ground's bound holds.</summary>
     private static double WorstBound(TerrainSurface s, int x0, int x1, int z0, int z1)
     {
         double worst = 0;
         for (double fz = z0; fz <= z1; fz += 0.25)
             for (double fx = x0; fx <= x1; fx += 0.25)
-                if (s.Flat((int)Math.Floor(fx), (int)Math.Floor(fz)) && s.Rim(fx, fz) == 0)
+                if (s.Gentle((int)Math.Floor(fx), (int)Math.Floor(fz)))
                     worst = Math.Max(worst, Math.Abs(s.Point(fx, fz, out _).Y - s.Bilinear(fx, fz)));
         return worst;
     }
 
+    /// <summary>The worst |drawn - bilinear| over the cells [x0, x1) x [z0, z1), read on the finest level's grid (a quarter sample).</summary>
     private static double Worst(TerrainSurface s, int x0, int x1, int z0, int z1)
     {
         double worst = 0;
@@ -140,12 +140,11 @@ public sealed class TerrainReachTests
         var tiles = Map(Step);
         var s = new TerrainSurface(tiles, [new Vector2(50.5f, 100.5f)], links: Bridge);
         var blobs = s.ToBlobs();
-        Assert.Equal(13, blobs.Count);
+        Assert.Equal(7, blobs.Count);
         var back = TerrainSurface.FromBlobs(blobs)!;
         for (double f = 90; f < 150; f += 0.37) Assert.Equal(s.Point(f, f * 0.7 + 20, out _), back.Point(f, f * 0.7 + 20, out _));
-        // a version 5 cache's nine blobs, a version 6 one's eleven and a version 7 one's twelve make no surface
-        Assert.Null(TerrainSurface.FromBlobs(blobs.Take(9).ToList()));
-        Assert.Null(TerrainSurface.FromBlobs(blobs.Take(11).ToList()));
-        Assert.Null(TerrainSurface.FromBlobs(blobs.Take(12).ToList()));
+        // a cache of an older version's (more blobs) or a cut one makes no surface
+        Assert.Null(TerrainSurface.FromBlobs(blobs.Take(6).ToList()));
+        Assert.Null(TerrainSurface.FromBlobs([.. blobs, .. blobs.Take(6)]));
     }
 }

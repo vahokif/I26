@@ -195,8 +195,8 @@ public class PlacementGroundTests(ITestOutputHelper log) : IDisposable
                         // on the cars' ground (roads, paths, spawns) as close as under objects; elsewhere within the drivable ground's bound
                         bool strict = surf.Strict(sx, sz);
                         if (strict) rowWorst[r] = Math.Max(rowWorst[r], d);
-                        // near-flat drivable ground within the bound; steeper drivable ground is shaped freely
-                        if (!strict && (!surf.Flat(sx, sz) || surf.Rim(x / 5, z / 5) > 0)) continue;
+                        // the rest of the drivable ground within the bound
+                        if (!strict && !surf.Gentle(sx, sz)) continue;
                         if (d > (strict ? Near : TerrainSurface.Gap + 0.01)) off.Add($"{label}: drivable ground at {x:0.0},{z:0.0}: drawn {d:0.00} m off the simulation's");
                     }
                 }

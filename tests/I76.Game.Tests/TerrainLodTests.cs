@@ -80,7 +80,7 @@ public class TerrainLodTests(ITestOutputHelper log)
     {
         var want = new Dictionary<(int, int), int>();
         var keys = chunks.Keys.ToArray();
-        float f = (float)TerrainSurface.MaxFree, size = C * TerrainNode.SampleSize;
+        float f = (float)ClassicTerrainSurface.MaxFree, size = C * TerrainNode.SampleSize;
         foreach (var (x0, z0) in keys)
         {
             var (lo, hi) = chunks[(x0, z0)];

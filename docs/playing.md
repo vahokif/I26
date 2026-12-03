@@ -160,10 +160,12 @@ cornering force (so corrections do not squeal or twitch; a key held past 0.6 s g
 slide by itself, so a car that has stepped out comes back in line with no key held. Off is the original's ramp. The
 throttle keys are the original's either way, and a pad is unaffected.
 
-**Smooth Terrain** (Play Options; off by default, the original's ground): smoother cliffs and ground, and the cars drive on
-them. On, the modern look draws the smoothed terrain (cliffs as one smooth face, no sawtooth along a cliff that runs at a slant) and
-the cars drive and collide on it, cliffs and all, instead of the original's stepped heightfield. Roads drive as they did (they are drawn
-within 4 cm of the original); cliff faces, rims and the ground at their feet are the smooth drawn ones. Off, the modern look draws the
+**Smooth Terrain** (Play Options; off by default, the original's ground): smoother ground and crisp cliffs, and the cars drive on
+them. On, the modern look draws the smoothed terrain (a cliff as one sharp face whose outline runs smooth, no sawtooth along a cliff
+that runs at a slant) and the cars drive and collide on it, cliffs and all, instead of the original's stepped heightfield. What a car
+can climb is what it can climb on the original's ground: a wall it cannot climb there it cannot climb here, and a ramp it climbs there
+it still climbs. Roads drive as they did (they are drawn within 4 cm of the original), and the rest of the ground a car drives on
+within 35 cm. Off, the modern look draws the
 classic terrain, which hugs the stepped heightfield the cars drive on. It takes effect from the next mission start, in either look: on,
 the 1997 look draws the same smoothed shape the cars drive on, with its own texture, light and roads (off, the original's height grid,
 as always), and a network game plays and draws the host's choice (GAME

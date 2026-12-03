@@ -33,9 +33,9 @@ public class DrawnGroundTests(ITestOutputHelper log)
     /// these on purpose (and the drawing with them); any other change here means a machine would drive on other ground.
     /// </summary>
     [InstallTheory]
-    [InlineData("a01", 0x462faae29ccb5547UL)]
-    [InlineData("m13", 0x694c52510ec40f5fUL)]
-    [InlineData("t01", 0xc7ca4d7cd3d3e6f7UL)]
+    [InlineData("a01", 0x539ff2240cca4c08UL)]
+    [InlineData("m13", 0xc5daae44e1045764UL)]
+    [InlineData("t01", 0xd01b1ff3b03804a5UL)]
     public void TheBuiltSurfaceIsTheSameOnEveryMachine(string mission, ulong pinned)
     {
         var (_, g, spawn) = Load(mission);
@@ -46,7 +46,7 @@ public class DrawnGroundTests(ITestOutputHelper log)
 
     /// <summary>
     /// A query is the highest drawn triangle over the point: against every triangle of the pages about it, at random points about
-    /// the spawn of a mission whose free ground moves in plan (M13's canyon walls) and one whose ground barely does (A01).
+    /// M13's spawn (its canyon walls) and A01's.
     /// </summary>
     [InstallTheory]
     [InlineData("m13")]

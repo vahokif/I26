@@ -14,6 +14,8 @@ public class TallTerrainTests(ITestOutputHelper log)
 {
     private const int T = TerrainTiles.Tile;
     private const int Floor = 100;   // raw: 10 m
+    /// <summary>How far the drawn top may stand off the simulation's, metres: a cliff's sides keep their own heights, the gentle ground on top within its bound.</summary>
+    private static readonly double Free = TerrainSurface.Gap + 0.01;
 
     /// <summary>One tile of level ground with the given raw heights painted over rectangles (x0, z0, x1, z1 inclusive).</summary>
     private static TerrainTiles Tile(params (int X0, int Z0, int X1, int Z1, int Raw)[] blocks) => Tile((x, z) =>
@@ -64,16 +66,12 @@ public class TallTerrainTests(ITestOutputHelper log)
         double sim = raw * MissionWorld.HeightScale;
         double top = DrawnTop(s, 60, 30, 60 + thick - 1, 98);
         log.WriteLine($"wall {thick} samples thick, {sim:0.0} m: drawn top {top:0.0} m");
-        Assert.InRange(top, sim - TerrainSurface.MaxFree, sim + TerrainSurface.MaxFree);
-        // and no point further off the simulation's height than HeightRange allows for (the chunks' boxes, which culling reads):
-        // the freedom, and the relief along the normal on top
-        double worst = 0;
-        for (double fz = 30; fz <= 98; fz += 0.25)
-            for (double fx = 55; fx <= 60 + thick + 4; fx += 0.25)
-                worst = Math.Max(worst, Math.Abs(s.Point(fx, fz, out _).Y - s.Bilinear(fx, fz)));
-        log.WriteLine($"  most off the simulation's: {worst:0.0} m");
-        Assert.True(worst <= 2 * TerrainSurface.MaxFree, $"{worst}");
+        Assert.InRange(top, sim - Free, sim + Free);
+        // and every point within what HeightRange allows for (the chunks' boxes, which culling reads)
         var (lo, hi) = s.HeightRange(56, 32, 32);
+        for (double fz = 32; fz <= 64; fz += 0.25)
+            for (double fx = 56; fx <= 88; fx += 0.25)
+                Assert.InRange(s.Point(fx, fz, out _).Y, lo, hi);
         Assert.True(lo <= Floor * MissionWorld.HeightScale && hi >= top, $"{lo}..{hi} against {top}");
     }
 
@@ -86,13 +84,13 @@ public class TallTerrainTests(ITestOutputHelper log)
         Assert.True(s.Open(41, 41) && s.Open(41, 53));
         double sim = 170;
         // the deck lands on the towers' tops: the drawn top over each, and at its middle the simulation's
-        Assert.InRange(DrawnTop(s, 40, 40, 43, 43), sim - 0.1, sim + TerrainSurface.MaxFree);
+        Assert.InRange(DrawnTop(s, 40, 40, 43, 43), sim - 0.1, sim + Free);
         Assert.InRange(s.Point(41.5, 53.5, out _).Y, sim - 0.1, sim + 0.1);
         // a narrower tower no road reaches (2 samples a side, a single level cell on top too steep at its rim to be gentle)
         var thin = new TerrainSurface(Tile((40, 40, 41, 41, 1700)), [new(20.5f, 64.5f)]);
         double top = DrawnTop(thin, 40, 40, 41, 41);
         log.WriteLine($"thin tower 170 m: drawn top {top:0.0} m");
-        Assert.InRange(top, sim - TerrainSurface.MaxFree, sim + TerrainSurface.MaxFree);
+        Assert.InRange(top, sim - Free, sim + Free);
     }
 
     public static TheoryData<string, int> TallWalls => new()
@@ -173,7 +171,8 @@ public class TallTerrainTests(ITestOutputHelper log)
     /// <summary>
     /// What a car meets at a tall wall's foot (Smooth Terrain: the drawn triangles, the highest over a point): along every line across the
     /// wall the ground rises up the face and never falls back, and where it first stands 3 m over the floor runs smooth along
-    /// the wall (no more than half a metre between lines 1.25 m apart): a face to slide along, not a saw of folds.
+    /// the wall (no more than three quarters of a metre between lines 1.25 m apart, beyond the slant's own: the 1.25 m vertices place
+    /// the foot of a face rising 300 m over 2.5 m to about half a step): a face to slide along, not a saw.
     /// </summary>
     [Theory]
     [InlineData("straight", 1000)]
@@ -201,7 +200,7 @@ public class TallTerrainTests(ITestOutputHelper log)
             last = at;
         }
         log.WriteLine($"{shape} wall {rise * MissionWorld.HeightScale:0} m: the foot's line jumps {worstJump:0.00} m at worst between lines; the ground falls back {worstFall:0.00} m at worst");
-        Assert.True(worstJump <= 0.5, $"{worstJump}");
+        Assert.True(worstJump <= 0.75, $"{worstJump}");
         Assert.True(worstFall <= 0.05, $"{worstFall}");
     }
 }

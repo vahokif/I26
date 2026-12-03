@@ -37,9 +37,9 @@ public sealed class DrawnGround
     public const int Levels = 4;
     /// <summary>
     /// The furthest a drawn point lies in plan from where its sample coordinates put it, metres: the relief moves a point by less
-    /// than its freedom, which is at most <see cref="TerrainSurface.MaxFree"/>, and the drivable ground's bound only shortens the move.
+    /// than its freedom, at most <see cref="ClassicTerrainSurface.MaxFree"/> (the classic surface's relief; Smooth Terrain's moves none in plan).
     /// </summary>
-    public const double Reach = TerrainSurface.MaxFree;
+    public const double Reach = ClassicTerrainSurface.MaxFree;
     public const double Spacing = TerrainSurface.Spacing;
 
     /// <summary>Quads along a page's side at a level (TerrainLodMesh.Quads).</summary>

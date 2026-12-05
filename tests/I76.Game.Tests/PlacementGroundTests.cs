@@ -123,7 +123,7 @@ public class PlacementGroundTests(ITestOutputHelper log) : IDisposable
     /// Under every placed object's ground-standing parts (points a metre apart over each outline, and each object's own origin) and on
     /// every cell a car can reach on the cars' ground (its corners and middle, the map's last cells included, where the ground runs on into
     /// the outside ground), the modern look's surface is the simulation's ground within <see cref="Near"/>; on the other near-flat drivable cells within
-    /// <see cref="TerrainSurface.Gap"/>.
+    /// <see cref="TerrainSurface.Gap"/> (but at a wall, whose straightened face fills the samples' steps at its foot and rim).
     /// </summary>
     [InstallFact]
     public void TheModernGroundIsTheSimulationsUnderObjectsAndWhereCarsDrive()
@@ -181,6 +181,11 @@ public class PlacementGroundTests(ITestOutputHelper log) : IDisposable
             var rowWorst = new double[rows];
             var rowCells = new int[rows];
             var off = new System.Collections.Concurrent.ConcurrentBag<string>();
+            bool NearWall(int sx, int sz)
+            {
+                for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) if (!surf.Gentle(sx + dx, sz + dz)) return true;
+                return false;
+            }
             Parallel.For(0, rows, r =>
             {
                 int sz = z0 + r;
@@ -195,8 +200,9 @@ public class PlacementGroundTests(ITestOutputHelper log) : IDisposable
                         // on the cars' ground (roads, paths, spawns) as close as under objects; elsewhere within the drivable ground's bound
                         bool strict = surf.Strict(sx, sz);
                         if (strict) rowWorst[r] = Math.Max(rowWorst[r], d);
-                        // the rest of the drivable ground within the bound
-                        if (!strict && !surf.Gentle(sx, sz)) continue;
+                        // the rest of the drivable ground within the bound, but at a wall (a cell steeper than a car climbs within two
+                        // samples), whose straightened face fills the samples' steps
+                        if (!strict && (!surf.Gentle(sx, sz) || NearWall(sx, sz))) continue;
                         if (d > (strict ? Near : TerrainSurface.Gap + 0.01)) off.Add($"{label}: drivable ground at {x:0.0},{z:0.0}: drawn {d:0.00} m off the simulation's");
                     }
                 }

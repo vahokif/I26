@@ -10,8 +10,12 @@ namespace I76.Cli;
 /// mission, the ground a car reaches from the spawns, roads and script paths on the original's grid and on the drawn ground (both on
 /// the finest level's 1.25 m grid, steps no steeper than 36°), and what one reaches more than a sample from anything the other does:
 /// gained (a wall climbed, a plateau reached) and lost (a ramp or a pass blocked), in m², with the largest patches (area, where,
-/// heights). Every mission of the install with none named (--miss16: not the addon folder's); --except DIR skips the missions DIR's miss16 or addon also has (a pack's
-/// own maps over a merged install); --ppm DIR draws each map's samples with the gained ground red and the lost blue.
+/// heights), and how much the edge of the steep ground zigzags with the samples' steps on each (<see cref="GroundReach.Jog"/>: "locked",
+/// degrees). Every mission of the install with none named (--miss16: not the addon folder's); --except DIR skips the missions DIR's
+/// miss16 or addon also has (a pack's own maps over a merged install); --ppm DIR draws each map's samples with the gained ground red and
+/// the lost blue; --steep DIR each map's steep quads (original only red, drawn only green, both white); --jogwhere the regions (320 m) the
+/// zigzag comes from; --at x,z,r, --frontier N and --cell x,z look about a place; --bench N times the surface's build and N chunks' points
+/// on one thread; --dump DIR writes both grids' heights (raw float32).
 /// </summary>
 public static class ReachSurvey
 {
@@ -27,7 +31,7 @@ public static class ReachSurvey
             argv.RemoveRange(i, 2);
             return v;
         }
-        string? except = Opt("--except"), ppm = Opt("--ppm"), at = Opt("--at"), frontier = Opt("--frontier"), cell = Opt("--cell");
+        string? except = Opt("--except"), ppm = Opt("--ppm"), steep = Opt("--steep"), bench = Opt("--bench"), at = Opt("--at"), frontier = Opt("--frontier"), cell = Opt("--cell"), dump = Opt("--dump");
         var skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (except is not null)
             foreach (var d in new[] { "miss16", "addon" }.Select(m => Path.Combine(except, m)).Where(Directory.Exists))
@@ -44,6 +48,30 @@ public static class ReachSurvey
             try { w = new MissionWorld(vfs, asm, f); }
             catch (Exception ex) { Console.WriteLine($"{Path.GetFileName(f)}: {ex.Message}"); continue; }
             var rect = GroundReach.Bounds(w.Terrain);
+            if (bench is not null)
+            {
+                // --bench N: the surface's construction, then N chunks' finest points one after another on one thread (ms a chunk)
+                var t0 = System.Diagnostics.Stopwatch.StartNew();
+                var bs = ModernTerrain.Of(w, smooth: true).Make();
+                double make = t0.Elapsed.TotalMilliseconds;
+                int nb = int.Parse(bench), done = 0, nq = DrawnGround.Quads + 1;
+                var bg = new DrawnGround(bs, w.Terrain);
+                var times = new List<double>();
+                float sink = 0;
+                for (int cz = rect.Z0 / DrawnGround.Chunk; cz < (rect.Z0 + rect.H) / DrawnGround.Chunk && done < nb; cz++)
+                    for (int cx = rect.X0 / DrawnGround.Chunk + (cz % 3); cx < (rect.X0 + rect.W) / DrawnGround.Chunk && done < nb; cx += 3)
+                    {
+                        if (!bg.Covers(cx, cz)) continue;
+                        var t1 = System.Diagnostics.Stopwatch.StartNew();
+                        for (int j = 0; j < nq; j++)
+                            for (int i = 0; i < nq; i++) sink += bs.Point(cx * DrawnGround.Chunk + i * DrawnGround.Step, cz * DrawnGround.Chunk + j * DrawnGround.Step, out _).Y;
+                        times.Add(t1.Elapsed.TotalMilliseconds); done++;
+                    }
+                times.Sort();
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"{Path.GetFileName(f),-14} bench: surface {make:0} ms; a chunk's {nq * nq} points on one thread: median {times[times.Count / 2]:0.0} ms, max {times[^1]:0.0} ms over {times.Count} ({sink:0})"));
+                continue;
+            }
             if ((long)rect.W * rect.H > 4L << 20) { Console.WriteLine($"{Path.GetFileName(f)}: {rect.W}x{rect.H} samples, too big, skipped"); continue; }
             string ter = (w.Mission.TerrainName() ?? Path.GetFileName(f)).Trim('\0', ' ');
             var surf = ModernTerrain.Of(w, smooth: true).Surface();
@@ -60,6 +88,13 @@ public static class ReachSurvey
                 $"{Path.GetFileName(f),-14} {ter,-14} reach {res.Original * a / 1e6,6:0.000} km² orig {res.Drawn * a / 1e6,6:0.000} drawn  " +
                 $"gained {res.Gained * a,8:0} m² ({res.GainedPatches.Count,3})  lost {res.Lost * a,7:0} m² ({res.LostPatches.Count,3})  " +
                 $"+ {P(res.GainedPatches)}  - {P(res.LostPatches)}"));
+            var jo = GroundReach.Jog(original);
+            var jw = argv.Contains("--jogwhere") ? new Dictionary<(int, int), double>() : null;
+            var jd = GroundReach.Jog(new GroundReach.Grid(drawn.X0, drawn.Z0, drawn.W, drawn.H, drawn.Y.Select((v, k) => float.IsNaN(original.Y[k]) ? float.NaN : v).ToArray()), jw);
+            if (jw is not null)
+                foreach (var kv in jw.OrderByDescending(kv => kv.Value).Take(12))
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  jog at {kv.Key.Item1},{kv.Key.Item2}: {kv.Value:0.00} deg² of {jd.Locked * jd.Locked:0.00}"));
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  jog {Path.GetFileName(f),-14} original {jo.Locked,5:0.0}° locked ({jo.Mean,5:0.0}° mean, {jo.Edges,7} edges)  drawn {jd.Locked,5:0.0}° locked ({jd.Mean,5:0.0}° mean, {jd.Edges,7} edges)"));
             if (at is not null) { Console.WriteLine($"samples x {rect.X0}..{rect.X0 + rect.W}, z {rect.Z0}..{rect.Z0 + rect.H}"); Window(original, drawn, seeds, TerrainSurface.Links(w), at); }
             if (cell is not null)
             {
@@ -67,13 +102,60 @@ public static class ReachSurvey
                 int cx = (int)Math.Floor(v[0] / 5), cz = (int)Math.Floor(v[1] / 5);
                 for (int z = cz - 2; z <= cz + 3; z++)
                     Console.WriteLine(string.Join(" ", Enumerable.Range(cx - 2, 6).Select(x => (w.RawHeightAtSample(x, z) * 0.1).ToString("0.00", CultureInfo.InvariantCulture).PadLeft(7)
-                        + (surf is TerrainSurface ts ? (ts.Open(x, z) ? "o" : " ") + (ts.Strict(x, z) ? "h" : " ") : ""))));
+                        + "")));
+            }
+            if (argv.Contains("--repairs") && surf is TerrainSurface tr)
+                foreach (var note in tr.RepairNotes) Console.WriteLine("  repair " + note);
+            if (dump is not null)
+            {
+                // --dump DIR: both grids' heights (float32, row-major, W x H at 1.25 m, NaN off the tiles) as NAME.orig.f32 and NAME.drawn.f32
+                var stem = Path.Combine(dump, Path.GetFileNameWithoutExtension(f));
+                File.WriteAllText(stem + ".txt", string.Create(CultureInfo.InvariantCulture, $"{original.W} {original.H} {original.X0} {original.Z0}"));
+                File.WriteAllBytes(stem + ".orig.f32", System.Runtime.InteropServices.MemoryMarshal.AsBytes(original.Y.AsSpan()).ToArray());
+                File.WriteAllBytes(stem + ".drawn.f32", System.Runtime.InteropServices.MemoryMarshal.AsBytes(drawn.Y.Select((v, k) => float.IsNaN(original.Y[k]) ? float.NaN : v).ToArray().AsSpan()).ToArray());
+            }
+            if (steep is not null)
+            {
+                var dg = new GroundReach.Grid(drawn.X0, drawn.Z0, drawn.W, drawn.H, drawn.Y.Select((v, k) => float.IsNaN(original.Y[k]) ? float.NaN : v).ToArray());
+                SteepPicture(original, dg, Path.Combine(steep, Path.GetFileNameWithoutExtension(f) + ".ppm"));
             }
             if (frontier is not null) Frontier(original, drawn, seeds, TerrainSurface.Links(w), int.Parse(frontier));
             if (ppm is not null) Picture(original, res, Path.Combine(ppm, Path.GetFileNameWithoutExtension(f) + ".ppm"));
         }
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"all: gained {gainedAll:0} m², lost {lostAll:0} m²"));
         return 0;
+    }
+
+    /// <summary>--steep DIR: the quads steeper than a car climbs at 1.25 m a pixel: red on the original only, green on the drawn only, white on both; grey by height elsewhere.</summary>
+    private static void SteepPicture(GroundReach.Grid o, GroundReach.Grid d, string path)
+    {
+        int w = o.W - 1, h = o.H - 1;
+        float lo = float.MaxValue, hi = float.MinValue;
+        foreach (var y in o.Y) if (!float.IsNaN(y)) { lo = Math.Min(lo, y); hi = Math.Max(hi, y); }
+        double lim = GroundReach.Climb * GroundReach.Step;
+        bool Steep(float[] y, int k)
+        {
+            float a = y[k], b = y[k + 1], c = y[k + o.W], e = y[k + o.W + 1];
+            static double G(double e1, double e2) => Math.Sqrt(e1 * e1 + e2 * e2);
+            return Math.Max(Math.Max(G(b - a, c - a), G(b - a, e - b)), Math.Max(G(e - c, c - a), G(e - c, e - b))) > lim;
+        }
+        var img = new byte[w * h * 3];
+        Parallel.For(0, h, j =>
+        {
+            for (int i = 0; i < w; i++)
+            {
+                int k = j * o.W + i, q = (j * w + i) * 3;
+                float y = o.Y[k];
+                if (float.IsNaN(y) || float.IsNaN(d.Y[k + o.W + 1])) continue;
+                bool so = Steep(o.Y, k), sd = Steep(d.Y, k);
+                byte v = (byte)(40 + 140 * (y - lo) / Math.Max(1, hi - lo));
+                (img[q], img[q + 1], img[q + 2]) = so && sd ? ((byte)255, (byte)255, (byte)255) : so ? ((byte)255, (byte)40, (byte)40) : sd ? ((byte)40, (byte)255, (byte)40) : (v, v, v);
+            }
+        });
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var f = File.Create(path);
+        f.Write(System.Text.Encoding.ASCII.GetBytes($"P6 {w} {h} 255\n"));
+        f.Write(img);
     }
 
     /// <summary>The map's samples as grey (a pixel each), where ground was gained red and lost blue.</summary>

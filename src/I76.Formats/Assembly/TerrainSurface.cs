@@ -11,29 +11,31 @@ namespace I76.Formats.Assembly;
 /// detail) meets its neighbours exactly. No point moves in plan.
 ///
 /// <list type="bullet">
-/// <item>What cars touch (every cell under a road's ribbon, however steep, and its level shoulders; drivable cells about the spawns; on a
-/// surface given only seeds, drivable cells about every seed; cells under a placed object's ground-standing parts, <see cref="GroundFootprints"/>)
-/// is drawn on a smooth surface through the samples (separable monotone cubic, no overshoot), pulled back to within
-/// <see cref="Tolerance"/> of the bilinear surface the cars ride on.</item>
-/// <item>The rest of the gentle ground (cells nowhere steeper than <see cref="WallGradient"/>, what a car can drive) is the same cubic with a
-/// fractal relief, held within <see cref="Gap"/> of the simulation's ground.</item>
-/// <item>Steep cells are the simulation's bilinear surface itself, so what a car climbs on the samples it climbs here and what it cannot
-/// it cannot; but a cliff (a cell whose corners split at a jump a car cannot climb, the ground about it in two levels, <see cref="Step"/>)
-/// is drawn as crisp as the mesh allows: each side at its own level up to the cliff's outline, which is smooth in plan, and the face
-/// between them <see cref="FaceWidth"/> (2.5 m) wide whatever the wall's height (<see cref="Cliff"/>). Where a car reaches a cliff's
-/// side, that side keeps the samples' steepness out to a smooth line beyond their steps (<see cref="ApronSlope"/>), so no level strip
-/// opens a way the samples did not; gentle ground no car reaches is cut back to the outline (<see cref="Toward"/>). The samples step a
-/// cliff that runs at a slant or a curve a sample at a time; drawn from them it was a sawtooth, and softened (as before) a ramp a car
-/// climbed (<see cref="GroundReach"/>).</item>
+/// <item>Walls, banks and steps are the original's ground with its contour lines straightened (<see cref="Flow"/>): each point takes
+/// the weighted median of the original's heights along the line through it that follows the way the ground's steep bands run, read
+/// over a couple of samples about it (<see cref="Lie"/>), so a cliff or a bank the samples step a sample at a time at a slant or round
+/// a curve runs straight or round, not as a sawtooth. A median only reorders heights: a wall keeps its two levels and its face its
+/// steepness, a plateau its height; a straight wall, a lane, a tower or a pit keeps its shape, and a corner where two walls meet (no one
+/// way to follow) its own.</item>
+/// <item>Smooth flanks (ground that bends little, <see cref="KinkLo"/>) are the samples' B-spline within <see cref="SmoothGap"/> of
+/// their bilinear surface; gentle ground (cells nowhere steeper than <see cref="WallGradient"/>) is pulled toward the monotone cubic
+/// through the samples with a fractal relief, within <see cref="Gap"/> and on ground nearly as steep as a car climbs no further off
+/// than keeps it climbable (<see cref="GradeRoom"/>).</item>
+/// <item>What cars touch (the road ribbons, however steep, gentle ground about the spawns, the cells under a placed object's
+/// ground-standing parts, <see cref="GroundFootprints"/>) is the cubic within <see cref="Tolerance"/> of the original's bilinear,
+/// eased into the rest over <see cref="HoldEase"/> in plan.</item>
+/// <item>Where the straightening would still let a car reach ground it cannot on the original's, or keep it from ground it can
+/// (<see cref="GroundReach"/>: a path along a rim only the samples' steps make wide enough, a bank only their steps make too steep to
+/// climb at a slant), the ground about that way in is the original's (<see cref="Repair"/>).</item>
 /// </list>
 /// </summary>
 public sealed class TerrainSurface : IMapSurface
 {
-    /// <summary>The most the drawn ground may stand off the simulation's on held cells, metres.</summary>
+    /// <summary>The most the drawn ground may stand off the simulation's on held ground, metres.</summary>
     public const double Tolerance = 0.04;
 
     /// <summary>
-    /// I76_TERRAIN_FREE=1 (a dev hook, for A/B): no cell is held on the simulation's ground (the roads, spawns and placed objects too are
+    /// I76_TERRAIN_FREE=1 (a dev hook, for A/B): nothing is held on the simulation's ground (the roads, spawns and placed objects too are
     /// shaped as the rest of the ground). Rendering only; the simulation's ground and the 1997 look are unchanged.
     /// </summary>
     public static readonly bool FreeAll = Environment.GetEnvironmentVariable("I76_TERRAIN_FREE") == "1";
@@ -41,27 +43,20 @@ public sealed class TerrainSurface : IMapSurface
     /// <summary>A stretch of road between two of its points: their middles (sample coordinates) and its half width (samples).</summary>
     public readonly record struct RoadSpan(Vector2 A, Vector2 B, float Half);
 
-    /// <summary>Samples beside a road's ribbon within which its drivable cells stay on the simulation's ground with it.</summary>
-    public const double RoadMargin = 0;
+    /// <summary>Samples beyond a road's ribbon within which the ground is held with it (a finest-level quad and a bit: the triangles under the ribbon's edge).</summary>
+    public const float RoadMargin = 0.3f;
 
     /// <summary>
-    /// Samples past the cells under a road's ribbon within which its shoulders are held with it: steep cells that are no steeper across
-    /// the road than a car climbs (a ridge or a ramp the road runs up, level beside it); a wall or a drop beside the road is a cliff.
-    /// </summary>
-    public const float RoadShoulder = 2;
-
-    /// <summary>
-    /// How far gentle ground off what cars touch may stand off the simulation's (metres): the smooth surface and its relief, held within
-    /// this. Road ribbons, spawns (<see cref="StrictReach"/> about them) and placed objects stay within <see cref="Tolerance"/>, and the
-    /// bound grows from that over <see cref="GapEase"/> samples. I76_TERRAIN_GAP=m sets it.
+    /// How far gentle ground may stand off the simulation's (metres): the smooth surface and its relief, held within this. The held
+    /// ground (roads, spawns, placed objects) stays within <see cref="Tolerance"/>. I76_TERRAIN_GAP=m sets it.
     /// </summary>
     public static readonly double Gap = double.TryParse(Environment.GetEnvironmentVariable("I76_TERRAIN_GAP"), System.Globalization.NumberStyles.Float,
         System.Globalization.CultureInfo.InvariantCulture, out double gapEnv) ? Math.Max(Tolerance, gapEnv) : DefaultGap;
     public const double DefaultGap = 0.35;
-    /// <summary>Drivable cells within this many samples of a spawn point (of any seed, on a surface given only seeds) are held on the simulation's ground.</summary>
+    /// <summary>Gentle ground within this many samples of a spawn point (of any seed, on a surface given only seeds) is held on the simulation's ground.</summary>
     public const double StrictReach = 2.5;
-    /// <summary>Samples from a held cell over which the gentle ground's bound grows from <see cref="Tolerance"/> to <see cref="Gap"/>.</summary>
-    public const double GapEase = 3;
+    /// <summary>Samples in plan over which held ground eases into the rest.</summary>
+    public const double HoldEase = 1.5;
     /// <summary>
     /// A cell steeper than this anywhere (rise per unit run, 36°) is no ground a car
     /// reaches. Measured in the simulation (a Piranha on a plane, full throttle): it
@@ -71,7 +66,7 @@ public sealed class TerrainSurface : IMapSurface
     public const double WallGradient = 0.73;
     public const double Spacing = 5.0;
     /// <summary>
-    /// Gentle ground the fill does not drive to is held on the simulation's ground when a car comes down onto it from ground it reaches,
+    /// Gentle ground the fill does not drive to is reached when a car comes down onto it from ground it reaches,
     /// over steep cells each no more than this many metres above the one before (the cell's mean height): off a drop, down a step.
     /// </summary>
     public const float DropRise = 1f;
@@ -83,40 +78,6 @@ public sealed class TerrainSurface : IMapSurface
     public const float PinMargin = 1f;
 
     /// <summary>
-    /// A cliff's face rises over this much across its outline, metres (two of the finest level's 1.25 m steps, so the mesh draws the
-    /// outline where it lies between its vertices, not a step at a time), whatever the wall's height: a 3.65 m wall (the lowest a car
-    /// cannot climb straight up on the samples, 5 m apart) rises at 56°.
-    /// </summary>
-    public const double FaceWidth = 2.5;
-    /// <summary>
-    /// How far a cliff's drawn outline may lie from the samples' own (where their bilinear surface crosses the middle of the wall),
-    /// metres: enough to smooth the steps of a wall that runs at a slant (up to half a sample each way); <see cref="ThinReach"/> about a
-    /// wall, a tower or a gap a sample or two across, which the smoothing would otherwise shave down.
-    /// </summary>
-    public const double OutlineReach = 2.5;
-    /// <summary>
-    /// <see cref="OutlineReach"/> about a sample whose side of the cliff runs on for no more than two samples along a grid line or a
-    /// diagonal through it (a wall, a tower or a gap a sample or two across), metres: its middle keeps its full height or depth.
-    /// </summary>
-    public const double ThinReach = 1.25;
-    /// <summary>
-    /// The outline is where the cliff's sides, blurred over this many samples about the point (a triweight kernel, σ about 1.2 samples),
-    /// meet half way: a line with no steps.
-    /// </summary>
-    public const double OutlineBlur = 5;
-    /// <summary>
-    /// The share of the height range about each corner of a cell (its 3×3) the cell's jump leaves empty from which the ground there is a
-    /// cliff in two levels (<see cref="Step"/>): none under the first, fully from the second. A plane steep along the grid leaves a third
-    /// (its three rows), across it less.
-    /// </summary>
-    public const double CliffMin = 0.45, CliffFull = 0.7;
-    /// <summary>
-    /// A cell's jump (metres) from which it is drawn as a cliff (<see cref="Step"/>), fully from the second: under the first a car climbs
-    /// it straight up the samples (<see cref="WallGradient"/> over 5 m), from the second not even across their diagonal.
-    /// </summary>
-    public const double JumpMin = WallGradient * Spacing, JumpFull = JumpMin * 1.4142135623730951;
-
-    /// <summary>
     /// Gentle ground may stand off the simulation's by no more than this times how much gentler than <see cref="WallGradient"/> its
     /// steepest cell about the point is (metres per unit of rise per run): two points 1.25 m apart, each off by that much the other
     /// way, make a quad of the finest level as steep as a car climbs at worst. The cubic is steeper than the samples' bilinear surface
@@ -125,24 +86,68 @@ public sealed class TerrainSurface : IMapSurface
     /// </summary>
     public const double GradeRoom = 1.25 / (2 * 1.4142135623730951);
 
+    /// <summary>
+    /// The scale (samples, a Gaussian's σ) over which the ground's lie is read (<see cref="Flow"/>): a slanted wall's steps (a sample
+    /// across every one, two or three along) average out to its own way.
+    /// </summary>
+    public const double FlowScale = 2;
+    /// <summary>How far (samples) the line a point's median is taken along runs either way, where the ground's lie is one way (<see cref="Flow"/>).</summary>
+    public const double FlowReach = 6;
+    /// <summary>Points read along each half of the line.</summary>
+    public const int FlowSteps = 24;
+    /// <summary>The scale (samples, a Gaussian's σ) the cells' steepness is blurred over before its slope is read (<see cref="Lie"/>): a staircase's steps blur into its line.</summary>
+    public const double BandScale = 1;
+    /// <summary>
+    /// How sharply the ground bends (metres: a sample's largest second difference, blurred over <see cref="KinkScale"/> samples) from
+    /// which it is a wall, a bank or a step and straightened (<see cref="Flow"/>), fully from the second; under the first a smooth flank,
+    /// drawn as the B-spline on the samples (<see cref="SmoothGap"/>), whose slope runs smooth across the cells where a car's climb ends.
+    /// A wall's rim and foot bend by its height; a mountain's flank by a few tenths of a metre a sample.
+    /// </summary>
+    public const double KinkLo = 0.8, KinkHi = 1.6, KinkScale = 1;
+    /// <summary>The most a smooth flank stands off the samples' bilinear surface, metres.</summary>
+    public const double SmoothGap = 0.5;
+    /// <summary>
+    /// The bend (as <see cref="KinkLo"/>) over which the line's heights are read on the triangles (<see cref="Triangles"/>) rather than
+    /// the bilinear surface: from the first to the second in, from the third to the fourth out again (a wall tens of metres high is
+    /// too steep to climb either way).
+    /// </summary>
+    public const double TriLo = 0.6, TriHi = 1.2, TriTop = 6, TriOff = 9;
+    /// <summary>
+    /// A cell's slope (rise per run, at its middle) from which it counts as part of a steep band (<see cref="Lie"/>), fully from the
+    /// second: a wall reads as one band whatever its height, and a step across a slope as the step.
+    /// </summary>
+    public const double BandLo = 0.35, BandHi = 0.75;
+
     private readonly int _sx0, _sz0, _w, _h;
     private readonly float[] _ht;    // filtered heights, metres
     private readonly bool[] _open;   // per cell (indexed like samples; the last row and column unused)
-    private readonly bool[] _pin;    // per cell: under a placed object (drawn as an open cell, but no ground a car reaches)
-    private readonly bool[] _rest;   // per cell: gentle ground a car does not drive to but comes down onto (held)
-    // per cell: within StrictReach of a road, script path or spawn (the cars' ground: drivable cells there stay on the simulation's)
-    private readonly bool[] _near;
-    // per cell: under a road's ribbon (held on the simulation's ground however steep: a road is where cars drive)
-    private readonly bool[] _road;
-    // per cell, derived: held on the simulation's ground (a drivable cell near the cars' ground, a pinned one; every drivable one on a
-    // seedless surface); per sample: how far (samples) from such a cell, up to GapEase (the bound eases in over it)
-    private readonly bool[] _strict;
-    private readonly float[] _sd;
+    private readonly bool[] _pin;    // per cell: under a placed object (or touching the ground outside the map)
+    private readonly bool[] _rest;   // per cell: gentle ground a car does not drive to but comes down onto
+    // per sample: how much the ground is the original's (the bilinear surface) about where straightening it would change what a car
+    // reaches (Repair)
+    private readonly float[] _keep;
+    private readonly float[] _holds; // capsules held on the simulation's ground: A.x, A.z, B.x, B.z, radius, gentle-only (1) per capsule (samples)
     // derived from _ht (not cached: made again from it): per cell, gentle (no steeper than WallGradient anywhere) and its steepest
-    // gradient (rise per run)
+    // gradient (rise per run); per sample, how far gentle ground may stand off the simulation's (GradeRoom, Gap)
     private readonly bool[] _gentle;
     private readonly float[] _grade;
-    private readonly bool[] _jump;   // per cell: its corners split at a jump a car cannot climb straight up (JumpMin): a cliff's cell maybe (Step)
+    private readonly float[] _room;
+    // derived: per cell, the ground's lie: the structure tensor's xx, xz and zz, blurred over FlowScale (Flow)
+    private readonly float[] _jxx, _jxz, _jzz, _kxx, _kxz, _kzz;
+    /// <summary>
+    /// Where the lie read over <see cref="FlowScale"/> runs several ways (a mesa, a tower or a pit a few samples across: coherence
+    /// under 0.8, fully under 0.4), the way is read over this many samples instead, and the line runs <see cref="SmallReach"/> each way:
+    /// a small round mesa's outline follows its curve rather than the samples' octagon.
+    /// </summary>
+    public const double SmallScale = 1, SmallReach = 3;
+    // derived from _ht: per sample, how sharply the ground bends about it (Kinks)
+    private readonly float[] _kink;
+    // derived from _pin: per sample, how far (samples) from a pinned cell's corner, up to HoldEase + 1
+    private readonly float[] _pd;
+    // derived from _holds: the capsules about each bucket of HoldBucket × HoldBucket samples
+    private const int HoldBucket = 8;
+    private readonly int _bw, _bh;
+    private readonly int[][] _bucket;
     private int _openCount;
 
     public int OpenCells => _openCount;
@@ -154,7 +159,7 @@ public sealed class TerrainSurface : IMapSurface
     public string? Key { get; set; }
 
     /// <summary>Changes with anything that changes the surface's arrays: cached surfaces (<see cref="CacheKey"/>) are keyed by it.</summary>
-    public const int Version = 9;
+    public const int Version = 10;
 
     /// <summary>Samples of the outside ground the surface holds round the map's bounds (<see cref="OutsideGround"/>): the cubic and the filters reach this far.</summary>
     public const int OutsidePad = 8;
@@ -169,6 +174,7 @@ public sealed class TerrainSurface : IMapSurface
         k.Add<Vector2>(seeds.ToArray());
         k.Add(outside?.Key ?? "-");
         if (FreeAll) k.Add("free");
+        if (!RepairOn) k.Add("norepair");
         k.Add<GroundBox>((pins ?? []).ToArray());
         k.Add<Vector3>((links ?? []).SelectMany(l => new[] { l.A, l.B }).ToArray());
         k.Add<RoadSpan>((roads ?? []).ToArray());
@@ -181,7 +187,7 @@ public sealed class TerrainSurface : IMapSurface
     {
         static byte[] B<T>(T[] a) where T : unmanaged => System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan()).ToArray();
         var head = new int[] { _sx0, _sz0, _w, _h, _openCount };
-        return [new(0, 0, B(head)), new(1, 0, B(_ht)), new(2, 0, B(_open)), new(3, 0, B(_pin)), new(4, 0, B(_rest)), new(5, 0, B(_near)), new(6, 0, B(_road))];
+        return [new(0, 0, B(head)), new(1, 0, B(_ht)), new(2, 0, B(_open)), new(3, 0, B(_pin)), new(4, 0, B(_rest)), new(5, 0, B(_holds)), new(6, 0, B(_keep))];
     }
 
     /// <summary>A surface from <see cref="ToBlobs"/>' blobs, or null if they do not fit together.</summary>
@@ -192,19 +198,23 @@ public sealed class TerrainSurface : IMapSurface
         var head = A<int>(b[0].Data);
         long n = (long)head[2] * head[3];
         if (head[2] <= 0 || head[3] <= 0 || b[1].Data.Length != n * 4 || b[2].Data.Length != n || b[3].Data.Length != n || b[4].Data.Length != n
-            || b[5].Data.Length != n || b[6].Data.Length != n) return null;
-        return new TerrainSurface(head, A<float>(b[1].Data), A<bool>(b[2].Data), A<bool>(b[3].Data), A<bool>(b[4].Data), A<bool>(b[5].Data), A<bool>(b[6].Data));
+            || b[5].Data.Length % (HoldStride * 4) != 0 || b[6].Data.Length != n * 4) return null;
+        return new TerrainSurface(head, A<float>(b[1].Data), A<bool>(b[2].Data), A<bool>(b[3].Data), A<bool>(b[4].Data), A<float>(b[5].Data), A<float>(b[6].Data));
     }
 
-    private TerrainSurface(int[] head, float[] ht, bool[] open, bool[] pin, bool[] rest, bool[] near, bool[] road)
+    private const int HoldStride = 6;
+
+    private TerrainSurface(int[] head, float[] ht, bool[] open, bool[] pin, bool[] rest, float[] holds, float[] keep)
     {
         (_sx0, _sz0, _w, _h, _openCount) = (head[0], head[1], head[2], head[3], head[4]);
-        (_ht, _open, _pin, _rest, _near, _road) = (ht, open, pin, rest, near, road);
+        (_ht, _open, _pin, _rest, _holds, _keep) = (ht, open, pin, rest, holds, keep);
         int n = _w * _h;
-        (_strict, _sd) = (new bool[n], new float[n]);
-        Strictness();
-        (_gentle, _grade, _jump) = (new bool[n], new float[n], new bool[n]);
-        Derive(0, 0, _w - 1, _h - 1);
+        (_gentle, _grade, _room, _pd) = (new bool[n], new float[n], new float[n], new float[n]);
+        (_jxx, _jxz, _jzz, _kink) = (new float[n], new float[n], new float[n], new float[n]);
+        (_kxx, _kxz, _kzz) = (new float[n], new float[n], new float[n]);
+        (_bw, _bh) = ((_w + HoldBucket - 1) / HoldBucket, (_h + HoldBucket - 1) / HoldBucket);
+        _bucket = new int[_bw * _bh][];
+        Derived();
     }
 
     /// <param name="seeds">Points known to be reachable, in sample coordinates (placements, roads); none: every gentle cell is open.</param>
@@ -228,7 +238,8 @@ public sealed class TerrainSurface : IMapSurface
 
     /// <summary>
     /// The surface over a window of samples (a block of <see cref="BlockedSurface"/>): <paramref name="rect"/> is its corner and size in
-    /// sample coordinates; seedless, so every gentle cell is open. <paramref name="pins"/> as for the whole map's.
+    /// sample coordinates; seedless, so every gentle cell is open and nothing but the placed objects is held. <paramref name="pins"/> as
+    /// for the whole map's.
     /// </summary>
     public TerrainSurface(TerrainTiles tiles, (int X0, int Z0, int W, int H) rect, IReadOnlyList<GroundBox>? pins = null) : this(tiles, null, rect, null, pins, null, null, null) { }
 
@@ -380,9 +391,7 @@ public sealed class TerrainSurface : IMapSurface
                 }
             }
             // gentle ground a car comes down onto: over steep cells that never rise more than DropRise from one to the next (off a drop, down a
-            // step; not over a wall), and the gentle ground on from there. Held on the simulation's ground (softened, it stood over the cars
-            // on it) and keeping the walls' feet beside it in place, but no wall leans back from it: a moat a car could only fall into
-            // would cut the walls over it down to nothing
+            // step; not over a wall), and the gentle ground on from there
             var mean = new float[n];
             for (int z = 0; z < hh - 1; z++)
                 for (int x = 0; x < w - 1; x++)
@@ -417,83 +426,152 @@ public sealed class TerrainSurface : IMapSurface
                     if (tiles.Sample(_sx0 + x, _sz0 + z) is null || tiles.Sample(_sx0 + x + 1, _sz0 + z) is null
                         || tiles.Sample(_sx0 + x, _sz0 + z + 1) is null || tiles.Sample(_sx0 + x + 1, _sz0 + z + 1) is null)
                         _pin[z * _w + x] = true;
-        // the cars' ground: cells about the roads, the script's paths, the spawns and the drive-on structures' ends; with no seeds,
-        // every drivable cell (a seedless surface cannot tell the roads)
-        _near = new bool[n];
-        _road = new bool[n];
-        if (seedList is null || seedList.Count == 0) Array.Fill(_near, true);
-        else
+        // the cars' ground, held: the road ribbons (however steep: a road is where the cars drive) and the gentle ground about the spawns;
+        // with only seeds (no roads or spawns given), the gentle ground about every seed and every drive-on structure's end; with none,
+        // nothing (a seedless surface cannot tell the roads)
+        var holds = new List<float>();
+        void Capsule(Vector2 a, Vector2 b, float r, bool gentleOnly)
         {
-            void Mark(Vector2 q)
-            {
-                int r = (int)Math.Ceiling(StrictReach);
-                for (int z = (int)Math.Floor(q.Y - r) - _sz0; z <= (int)Math.Floor(q.Y + r) - _sz0; z++)
-                    for (int x = (int)Math.Floor(q.X - r) - _sx0; x <= (int)Math.Floor(q.X + r) - _sx0; x++)
-                    {
-                        if (x < 0 || z < 0 || x >= _w - 1 || z >= _h - 1) continue;
-                        // the cell's nearest point to q
-                        float dx = Math.Clamp(q.X, _sx0 + x, _sx0 + x + 1) - q.X, dz = Math.Clamp(q.Y, _sz0 + z, _sz0 + z + 1) - q.Y;
-                        if (dx * dx + dz * dz <= StrictReach * StrictReach) _near[z * _w + x] = true;
-                    }
-            }
-            // given the roads and the spawns (the game's surface), only they and the placed objects (pins) are held: the script's paths
-            // and the drive-on structures' ends are left to the free shaping (the structures' decks are pinned); else every seed, as
-            // the cars' ground
+            holds.Add(a.X); holds.Add(a.Y); holds.Add(b.X); holds.Add(b.Y); holds.Add(r); holds.Add(gentleOnly ? 1 : 0);
+        }
+        if (seedList is { Count: > 0 })
+        {
             if (roads is null && spawns is null)
             {
-                foreach (var q in seedList) Mark(q);
-                if (links is not null) foreach (var (a, c) in links) { Mark(new(a.X, a.Z)); Mark(new(c.X, c.Z)); }
+                foreach (var q in seedList) Capsule(q, q, (float)StrictReach, true);
+                if (links is not null) foreach (var (a, c) in links) { Capsule(new(a.X, a.Z), new(a.X, a.Z), (float)StrictReach, true); Capsule(new(c.X, c.Z), new(c.X, c.Z), (float)StrictReach, true); }
             }
-            else if (spawns is not null) foreach (var q in spawns) Mark(q);
-            // the roads: every cell the ribbon or RoadMargin beside it overlaps, held however steep (a road over a cell steeper than a car
-            // climbs, down a ramp or along a ridge, is still where the cars drive: shaped as free ground, it stood metres off the
-            // simulation's); and its shoulders (RoadShoulder)
-            if (roads is not null)
-                foreach (var rs in roads)
-                {
-                    float r = rs.Half + (float)RoadMargin;
-                    var lo = DetMath.Min(rs.A, rs.B) - new Vector2(r + 1 + RoadShoulder);
-                    var hi = DetMath.Max(rs.A, rs.B) + new Vector2(r + 1 + RoadShoulder);
-                    var dir = rs.B - rs.A;
-                    float dl = MathF.Sqrt(DetMath.Dot(dir, dir));
-                    var across = dl > 0 ? new Vector2(-dir.Y / dl, dir.X / dl) : Vector2.Zero;
-                    for (int z = Math.Max(0, (int)MathF.Floor(lo.Y) - _sz0); z <= Math.Min(_h - 2, (int)MathF.Floor(hi.Y) - _sz0); z++)
-                        for (int x = Math.Max(0, (int)MathF.Floor(lo.X) - _sx0); x <= Math.Min(_w - 2, (int)MathF.Floor(hi.X) - _sx0); x++)
-                        {
-                            // the cell (a unit square) against the segment: its middle's distance less the square's half-diagonal
-                            var c = new Vector2(_sx0 + x + 0.5f, _sz0 + z + 0.5f);
-                            var ab = rs.B - rs.A;
-                            float ab2 = DetMath.Dot(ab, ab);
-                            float tu = ab2 > 0 ? DetMath.Dot(c - rs.A, ab) / ab2 : 0, t = Math.Clamp(tu, 0, 1);
-                            var off = c - (rs.A + ab * t);
-                            float dist = MathF.Sqrt(DetMath.Dot(off, off));
-                            if (dist <= r + 0.7072f) _near[z * _w + x] = _road[z * _w + x] = true;
-                            // a shoulder beside the span, not past its ends (a cliff the road ends at)
-                            else if (dist <= r + 0.7072f + RoadShoulder && dl > 0 && tu * dl >= -0.7072f && tu * dl <= dl + 0.7072f
-                                && !gentle[z * _w + x] && Level(x, z, across)) _road[z * _w + x] = true;
-                        }
-                }
+            else if (spawns is not null) foreach (var q in spawns) Capsule(q, q, (float)StrictReach, true);
+            if (roads is not null) foreach (var rs in roads) Capsule(rs.A, rs.B, rs.Half + RoadMargin, false);
         }
-        _strict = new bool[n];
-        _sd = new float[n];
-        Strictness();
-        // a steep cell no steeper across the road than a car climbs anywhere (the bilinear's gradient at each corner, on the raw
-        // samples, along the road's normal)
-        bool Level(int x, int z, Vector2 nrm)
-        {
-            int a = R(x, z), b = R(x + 1, z), c = R(x, z + 1), d = R(x + 1, z + 1);
-            double nx = nrm.X, nz = nrm.Y;
-            double A(int gx, int gz) => Math.Abs(gx * nx + gz * nz);
-            return Math.Max(Math.Max(A(b - a, c - a), A(b - a, d - b)), Math.Max(A(d - c, c - a), A(d - c, d - b))) <= rise;
-        }
+        _holds = holds.ToArray();
         for (int i = 0; i < n; i++) if (_open[i]) _openCount++;
-        (_gentle, _grade, _jump) = (new bool[n], new float[n], new bool[n]);
-        Derive(0, 0, w - 1, hh - 1);
+        (_gentle, _grade, _room, _pd) = (new bool[n], new float[n], new float[n], new float[n]);
+        (_jxx, _jxz, _jzz, _kink) = (new float[n], new float[n], new float[n], new float[n]);
+        (_kxx, _kxz, _kzz) = (new float[n], new float[n], new float[n]);
+        (_bw, _bh) = ((_w + HoldBucket - 1) / HoldBucket, (_h + HoldBucket - 1) / HoldBucket);
+        _bucket = new int[_bw * _bh][];
+        _keep = new float[n];
+        Derived();
+        if (seedList is { Count: > 0 } && !FreeAll && RepairOn) Repair(tiles, seedList, links);
+    }
+
+    private static readonly bool RepairOn = Environment.GetEnvironmentVariable("I76_TERRAIN_NOREPAIR") != "1";
+    /// <summary>A patch of ground one surface reaches and the other does not (beyond <see cref="GroundReach.Tolerance"/>) from which it is repaired, square metres.</summary>
+    public const double RepairArea = 100;
+    /// <summary>Samples about a way in that opens or closes within which the ground is the original's, and over which that eases out; wider each pass after.</summary>
+    public const double RepairReach = 2, RepairEase = 1.5;
+    private const int RepairPasses = 4;
+    /// <summary>What <see cref="Repair"/> did at the build: per pass, the patches it found and where it drew the original's ground (a diagnostic, not cached).</summary>
+    public List<string> RepairNotes { get; } = [];
+
+    /// <summary>
+    /// Where straightening opens a way a car could not drive on the original's ground, or closes one it could (<see cref="GroundReach"/>:
+    /// a patch of <see cref="RepairArea"/> or more reached on one and not the other, from the seeds and over the links), the ground about
+    /// each place the way opens or closes (the patch's edge beside ground both reach) is the original's (<see cref="_keep"/>):
+    /// within <see cref="RepairReach"/>, easing out over <see cref="RepairEase"/>, wider each pass while a patch is left. A path along a
+    /// cliff's rim that only its steps make wide enough for a car, or a bank whose steps only a car cannot climb at a slant.
+    /// </summary>
+    private void Repair(TerrainTiles tiles, List<Vector2> seeds, IReadOnlyList<(Vector3 A, Vector3 B)>? links)
+    {
+        var rect = GroundReach.Bounds(tiles);
+        if (rect.W <= 0 || rect.H <= 0) return;
+        var original = GroundReach.Original(tiles, rect);
+        int gw = original.W, gh = original.H;
+        var y = new float[original.Y.Length];
+        void Draw(int j0, int j1)
+        {
+            Parallel.For(Math.Max(0, j0), Math.Min(gh - 1, j1) + 1, j =>
+            {
+                for (int i = 0; i < gw; i++)
+                {
+                    int k = j * gw + i;
+                    y[k] = float.IsNaN(original.Y[k]) ? float.NaN
+                        : Point(rect.X0 + (double)i / GroundReach.PerSample, rect.Z0 + (double)j / GroundReach.PerSample, out _).Y;
+                }
+            });
+        }
+        Draw(0, gh - 1);
+        var starts = new List<Vector2>(seeds);
+        if (links is not null) foreach (var (la, lb) in links) { starts.Add(new(la.X, la.Z)); starts.Add(new(lb.X, lb.Z)); }
+        double reach = RepairReach;
+        for (int pass = 0; pass < RepairPasses; pass++, reach *= 1.5)
+        {
+            var res = GroundReach.Compare(original, new GroundReach.Grid(original.X0, original.Z0, gw, gh, y), seeds, links);
+            int z0 = int.MaxValue, z1 = int.MinValue;
+            bool any = false;
+            foreach (var (patches, mine, other, beyond) in new[] { (res.GainedPatches, res.ReachDrawn, res.ReachOriginal, res.GainedMask), (res.LostPatches, res.ReachOriginal, res.ReachDrawn, res.LostMask) })
+                foreach (var p in patches)
+                {
+                    if (p.Area < RepairArea || p.First < 0) continue;
+                    var gates = GroundReach.Gates(mine, other, beyond, p.First, gw, gh);
+                    // none: one surface starts a car there and the other cannot (a seed, or a drive-on structure's end, on ground standable on
+                    // one only): the seeds' own squares reached by one only
+                    if (gates.Count == 0)
+                        foreach (var q in starts)
+                        {
+                            int qi = (int)Math.Floor((q.X - rect.X0) * GroundReach.PerSample), qj = (int)Math.Floor((q.Y - rect.Z0) * GroundReach.PerSample);
+                            for (int dj = -2; dj <= 2; dj++)
+                                for (int di = -2; di <= 2; di++)
+                                {
+                                    int ii = qi + di, jj = qj + dj;
+                                    if (ii < 0 || jj < 0 || ii >= gw || jj >= gh) continue;
+                                    int k = jj * gw + ii;
+                                    if (mine[k] != other[k] && !gates.Contains(k)) gates.Add(k);
+                                }
+                        }
+                    double g0x = gates.Count > 0 ? original.WorldX(gates[0] % gw) : 0, g0z = gates.Count > 0 ? original.WorldZ(gates[0] / gw) : 0;
+                    RepairNotes.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"pass {pass}: {(mine == res.ReachDrawn ? "gained" : "lost")} {p.Area:0} m² at {p.X:0},{p.Z:0}; {gates.Count} gates from {g0x:0},{g0z:0}"));
+                    foreach (int g in gates)
+                    {
+                        // the gate's quad's middle, in sample coordinates
+                        double gx = rect.X0 + (g % gw + 0.5) / GroundReach.PerSample, gz = rect.Z0 + (g / gw + 0.5) / GroundReach.PerSample;
+                        double r = reach + RepairEase;
+                        for (int sz = (int)Math.Floor(gz - r); sz <= (int)Math.Ceiling(gz + r); sz++)
+                            for (int sx = (int)Math.Floor(gx - r); sx <= (int)Math.Ceiling(gx + r); sx++)
+                            {
+                                int x = sx - _sx0, z = sz - _sz0;
+                                if (x < 0 || z < 0 || x >= _w || z >= _h) continue;
+                                double d = Math.Sqrt((sx - gx) * (sx - gx) + (sz - gz) * (sz - gz));
+                                float k = (float)(1 - SmoothStep(reach, reach + RepairEase, d));
+                                if (k > _keep[z * _w + x]) { _keep[z * _w + x] = k; any = true; }
+                            }
+                        z0 = Math.Min(z0, (int)Math.Floor((gz - r - 1 - rect.Z0) * GroundReach.PerSample));
+                        z1 = Math.Max(z1, (int)Math.Ceiling((gz + r + 1 - rect.Z0) * GroundReach.PerSample));
+                    }
+                }
+            if (!any) break;
+            Draw(z0, z1);
+        }
+    }
+
+    /// <summary>Everything made again from the cached arrays: the cells' steepness, the lie, the pins' distance, the capsules' buckets.</summary>
+    private void Derived()
+    {
+        Derive(0, 0, _w - 1, _h - 1);
+        Lie(0, 0, _w - 2, _h - 2);
+        Kinks(0, 0, _w - 1, _h - 1);
+        PinDistance();
+        // the capsules about each bucket (grown by the ease)
+        var lists = new List<int>?[_bw * _bh];
+        int nh = FreeAll ? 0 : _holds.Length / HoldStride;
+        for (int k = 0; k < nh; k++)
+        {
+            int o = k * HoldStride;
+            float r = _holds[o + 4] + (float)HoldEase + 1;
+            float lx = Math.Min(_holds[o], _holds[o + 2]) - r - _sx0, hx = Math.Max(_holds[o], _holds[o + 2]) + r - _sx0;
+            float lz = Math.Min(_holds[o + 1], _holds[o + 3]) - r - _sz0, hz = Math.Max(_holds[o + 1], _holds[o + 3]) + r - _sz0;
+            for (int bz = Math.Max(0, (int)MathF.Floor(lz / HoldBucket)); bz <= Math.Min(_bh - 1, (int)MathF.Floor(hz / HoldBucket)); bz++)
+                for (int bx = Math.Max(0, (int)MathF.Floor(lx / HoldBucket)); bx <= Math.Min(_bw - 1, (int)MathF.Floor(hx / HoldBucket)); bx++)
+                    (lists[bz * _bw + bx] ??= []).Add(k);
+        }
+        for (int i = 0; i < lists.Length; i++) _bucket[i] = lists[i]?.ToArray() ?? [];
     }
 
     /// <summary>
     /// Makes the derived fields over the cells x0..x1, z0..z1 (array coordinates, inclusive) from <see cref="_ht"/>: which are gentle,
-    /// and how steep.
+    /// how steep, and (one sample about) how far gentle ground may stand off the simulation's.
     /// </summary>
     private void Derive(int x0, int z0, int x1, int z1)
     {
@@ -510,18 +588,232 @@ public sealed class TerrainSurface : IMapSurface
                 double g = Math.Max(Math.Max(G(b - a, c - a), G(b - a, d - b)), Math.Max(G(d - c, c - a), G(d - c, d - b)));
                 _gentle[i] = g <= rise;
                 _grade[i] = (float)(g / Spacing);
-                // the widest gap between the corners' heights
-                Span<double> o = [a, b, c, d];
-                o.Sort();
-                _jump[i] = Math.Max(Math.Max(o[1] - o[0], o[2] - o[1]), o[3] - o[2]) >= JumpMin;
+            }
+        });
+        // a sample's room: the least of its cells'
+        Parallel.For(Math.Max(0, z0), Math.Min(hh - 1, z1 + 1) + 1, z =>
+        {
+            for (int x = Math.Max(0, x0); x <= Math.Min(w - 1, x1 + 1); x++)
+            {
+                double room = Gap;
+                for (int cz = z - 1; cz <= z; cz++)
+                    for (int cx = x - 1; cx <= x; cx++)
+                        if (cx >= 0 && cz >= 0 && cx < w - 1 && cz < hh - 1)
+                            room = Math.Min(room, GradeRoom * Math.Max(0, WallGradient - _grade[cz * w + cx]));
+                _room[z * w + x] = (float)room;
             }
         });
     }
 
     /// <summary>
+    /// The ground's lie over the cells x0..x1, z0..z1 (array coordinates, inclusive): which way its steep bands run, a cliff's face or a
+    /// bank's (not its contours: a step across a slope runs along the step, its contours slant across it). Each cell is steep or not
+    /// (its bilinear surface's slope at its middle, <see cref="BandLo"/> to <see cref="BandHi"/>: a wall of any height counts alike),
+    /// blurred over <see cref="BandScale"/>; that field's slope as the outer product with itself, blurred by a Gaussian of
+    /// <see cref="FlowScale"/> (the edge's cells carried on).
+    /// </summary>
+    private void Lie(int x0, int z0, int x1, int z1)
+    {
+        Lie(x0, z0, x1, z1, FlowScale, _jxx, _jxz, _jzz);
+        Lie(x0, z0, x1, z1, SmallScale, _kxx, _kxz, _kzz);
+    }
+
+    private void Lie(int x0, int z0, int x1, int z1, double scale, float[] oxx, float[] oxz, float[] ozz)
+    {
+        int w = _w, cw = _w - 1, ch = _h - 1;
+        if (cw <= 0 || ch <= 0) return;
+        static double[] Kernel(double sigma)
+        {
+            int r = (int)Math.Ceiling(3 * sigma);
+            var k = new double[2 * r + 1];
+            double ks = 0;
+            for (int t = -r; t <= r; t++) ks += k[t + r] = DetMath.Exp(-t * t / (2 * sigma * sigma));
+            for (int t = 0; t < k.Length; t++) k[t] /= ks;
+            return k;
+        }
+        var kb = Kernel(BandScale);
+        var kf = Kernel(scale);
+        int rb = kb.Length / 2, rf = kf.Length / 2;
+        x0 = Math.Max(0, x0); z0 = Math.Max(0, z0); x1 = Math.Min(cw - 1, x1); z1 = Math.Min(ch - 1, z1);
+        if (x1 < x0 || z1 < z0) return;
+        // the region each pass reads: the output, the flow blur about it, the slope's one cell, the band blur
+        int p1 = rf, p2 = rf + 1, p3 = rf + 1 + rb;
+        int ax0 = Math.Max(0, x0 - p3), ax1 = Math.Min(cw - 1, x1 + p3), az0 = Math.Max(0, z0 - p3), az1 = Math.Min(ch - 1, z1 + p3);
+        int aw = ax1 - ax0 + 1, ah = az1 - az0 + 1;
+        int Ax(int x) => Math.Clamp(x, ax0, ax1) - ax0;
+        int Az(int z) => Math.Clamp(z, az0, az1) - az0;
+        // the cells' steepness over the region (clamped to the map's)
+        var m = new double[aw * ah];
+        Parallel.For(0, ah, j =>
+        {
+            for (int i = 0; i < aw; i++)
+            {
+                int q = (az0 + j) * w + ax0 + i;
+                double a = _ht[q], b = _ht[q + 1], c = _ht[q + w], d = _ht[q + w + 1];
+                double gx = ((b - a) + (d - c)) * 0.5, gz = ((c - a) + (d - b)) * 0.5;
+                m[j * aw + i] = SmoothStep(BandLo, BandHi, Math.Sqrt(gx * gx + gz * gz) / Spacing);
+            }
+        });
+        // blurred over BandScale: along x, then z (the region less the band blur's reach still reads clamped cells at the map's edge)
+        var t1 = new double[aw * ah];
+        var mb = new double[aw * ah];
+        Parallel.For(0, ah, j =>
+        {
+            for (int i = 0; i < aw; i++)
+            {
+                double s = 0;
+                for (int t = -rb; t <= rb; t++) s += kb[t + rb] * m[j * aw + Ax(ax0 + i + t)];
+                t1[j * aw + i] = s;
+            }
+        });
+        Parallel.For(0, ah, j =>
+        {
+            for (int i = 0; i < aw; i++)
+            {
+                double s = 0;
+                for (int t = -rb; t <= rb; t++) s += kb[t + rb] * t1[Az(az0 + j + t) * aw + i];
+                mb[j * aw + i] = s;
+            }
+        });
+        // its slope (central differences, the map's edge cells carried on) as a tensor
+        const int C = 3;
+        var raw = new double[C][];
+        for (int c = 0; c < C; c++) raw[c] = new double[aw * ah];
+        Parallel.For(0, ah, j =>
+        {
+            int z = az0 + j;
+            for (int i = 0; i < aw; i++)
+            {
+                int x = ax0 + i;
+                double gx = (mb[j * aw + Ax(Math.Min(cw - 1, x + 1))] - mb[j * aw + Ax(Math.Max(0, x - 1))]) * 0.5;
+                double gz = (mb[Az(Math.Min(ch - 1, z + 1)) * aw + i] - mb[Az(Math.Max(0, z - 1)) * aw + i]) * 0.5;
+                raw[0][j * aw + i] = gx * gx; raw[1][j * aw + i] = gx * gz; raw[2][j * aw + i] = gz * gz;
+            }
+        });
+        // blurred over FlowScale into the output
+        int bw = x1 - x0 + 1;
+        var mid = new double[C][];
+        for (int c = 0; c < C; c++) mid[c] = new double[bw * ah];
+        Parallel.For(0, ah, j =>
+        {
+            for (int i = 0; i < bw; i++)
+                for (int c = 0; c < C; c++)
+                {
+                    double s = 0;
+                    for (int t = -rf; t <= rf; t++) s += kf[t + rf] * raw[c][j * aw + Ax(x0 + i + t)];
+                    mid[c][j * bw + i] = s;
+                }
+        });
+        var outs = new[] { oxx, oxz, ozz };
+        Parallel.For(z0, z1 + 1, z =>
+        {
+            Span<double> o = stackalloc double[C];
+            for (int i = 0; i < bw; i++)
+            {
+                for (int c = 0; c < C; c++)
+                {
+                    double s = 0;
+                    for (int t = -rf; t <= rf; t++) s += kf[t + rf] * mid[c][Az(z + t) * bw + i];
+                    o[c] = s;
+                }
+                for (int c = 0; c < 3; c++) outs[c][z * w + x0 + i] = (float)o[c];
+            }
+        });
+    }
+
+    /// <summary>
+    /// How sharply the ground bends at each sample of x0..x1, z0..z1 (array coordinates, inclusive): its largest second difference along
+    /// the grid and the diagonals (metres; a wall's rim and foot bend by its height, a mountain's flank by a fraction of a metre),
+    /// blurred by a Gaussian of <see cref="KinkScale"/>.
+    /// </summary>
+    private void Kinks(int x0, int z0, int x1, int z1)
+    {
+        int w = _w, hh = _h;
+        x0 = Math.Max(0, x0); z0 = Math.Max(0, z0); x1 = Math.Min(w - 1, x1); z1 = Math.Min(hh - 1, z1);
+        if (x1 < x0 || z1 < z0) return;
+        int r = (int)Math.Ceiling(3 * KinkScale);
+        var k = new double[2 * r + 1];
+        double ks = 0;
+        for (int t = -r; t <= r; t++) ks += k[t + r] = DetMath.Exp(-t * t / (2 * KinkScale * KinkScale));
+        for (int t = 0; t < k.Length; t++) k[t] /= ks;
+        int ax0 = Math.Max(0, x0 - r), ax1 = Math.Min(w - 1, x1 + r), az0 = Math.Max(0, z0 - r), az1 = Math.Min(hh - 1, z1 + r);
+        int aw = ax1 - ax0 + 1, ah = az1 - az0 + 1;
+        var raw = new double[aw * ah];
+        Parallel.For(0, ah, j =>
+        {
+            int z = az0 + j;
+            for (int i = 0; i < aw; i++)
+            {
+                int x = ax0 + i;
+                double c = _ht[z * w + x];
+                double F(int dx, int dz) => _ht[Math.Clamp(z + dz, 0, hh - 1) * w + Math.Clamp(x + dx, 0, w - 1)];
+                double kx = Math.Abs(F(1, 0) + F(-1, 0) - 2 * c), kz = Math.Abs(F(0, 1) + F(0, -1) - 2 * c);
+                double k1 = Math.Abs(F(1, 1) + F(-1, -1) - 2 * c) * 0.5, k2 = Math.Abs(F(1, -1) + F(-1, 1) - 2 * c) * 0.5;
+                raw[j * aw + i] = Math.Max(Math.Max(kx, kz), Math.Max(k1, k2));
+            }
+        });
+        int Ax(int x) => Math.Clamp(x, ax0, ax1) - ax0;
+        int Az(int z) => Math.Clamp(z, az0, az1) - az0;
+        int bw = x1 - x0 + 1;
+        var mid = new double[bw * ah];
+        Parallel.For(0, ah, j =>
+        {
+            for (int i = 0; i < bw; i++)
+            {
+                double sum = 0;
+                for (int t = -r; t <= r; t++) sum += k[t + r] * raw[j * aw + Ax(x0 + i + t)];
+                mid[j * bw + i] = sum;
+            }
+        });
+        Parallel.For(z0, z1 + 1, z =>
+        {
+            for (int i = 0; i < bw; i++)
+            {
+                double sum = 0;
+                for (int t = -r; t <= r; t++) sum += k[t + r] * mid[Az(z + t) * bw + i];
+                _kink[z * w + x0 + i] = (float)sum;
+            }
+        });
+    }
+
+    /// <summary><see cref="_pd"/>: each sample's distance (samples, two chamfer passes) from a pinned cell's corner, up to <see cref="HoldEase"/> + 1.</summary>
+    private void PinDistance()
+    {
+        int w = _w, hh = _h, n = w * hh;
+        const float Big = 1e4f;
+        for (int i = 0; i < n; i++) _pd[i] = Big;
+        if (!FreeAll)
+            for (int z = 0; z < hh - 1; z++)
+                for (int x = 0; x < w - 1; x++)
+                    if (_pin[z * w + x]) _pd[z * w + x] = _pd[z * w + x + 1] = _pd[(z + 1) * w + x] = _pd[(z + 1) * w + x + 1] = 0;
+        for (int z = 0; z < hh; z++)
+            for (int x = 0; x < w; x++)
+            {
+                int i = z * w + x;
+                float d = _pd[i];
+                if (x > 0) d = Math.Min(d, _pd[i - 1] + 1);
+                if (z > 0) d = Math.Min(d, _pd[i - w] + 1);
+                if (x > 0 && z > 0) d = Math.Min(d, _pd[i - w - 1] + 1.4142f);
+                if (x < w - 1 && z > 0) d = Math.Min(d, _pd[i - w + 1] + 1.4142f);
+                _pd[i] = d;
+            }
+        for (int z = hh - 1; z >= 0; z--)
+            for (int x = w - 1; x >= 0; x--)
+            {
+                int i = z * w + x;
+                float d = _pd[i];
+                if (x < w - 1) d = Math.Min(d, _pd[i + 1] + 1);
+                if (z < hh - 1) d = Math.Min(d, _pd[i + w] + 1);
+                if (x < w - 1 && z < hh - 1) d = Math.Min(d, _pd[i + w + 1] + 1.4142f);
+                if (x > 0 && z < hh - 1) d = Math.Min(d, _pd[i + w - 1] + 1.4142f);
+                _pd[i] = Math.Min(d, (float)HoldEase + 1);
+            }
+    }
+
+    /// <summary>
     /// Marks the cells each outline (grown by <see cref="PinMargin"/>) overlaps; an outline that stands on the ground only in places
     /// (<see cref="GroundBox.Bottom"/>: a bridge's deck) only the gentle ones whose highest corner is within <see cref="GroundFootprints.Reach"/>
-    /// of its bottom (a deck's end on a pillar's top; not the cliff it passes, which still leans back).
+    /// of its bottom (a deck's end on a pillar's top; not the cliff it passes).
     /// </summary>
     private void Pin(IReadOnlyList<GroundBox> pins, bool[] gentle)
     {
@@ -543,12 +835,14 @@ public sealed class TerrainSurface : IMapSurface
         }
     }
 
+    /// <summary>Samples about an edit whose drawn points can change: the lie reads three <see cref="FlowScale"/> about a cell, the line <see cref="FlowReach"/> about a point.</summary>
+    private static int EditReach => (int)Math.Ceiling(3 * FlowScale + 3 * BandScale + FlowReach) + 4;
+
     /// <summary>
     /// The map editor's edit: the samples in the rectangle (global sample coordinates, inclusive) changed in <paramref name="tiles"/>;
-    /// brings every array the drawn surface reads up to date for them and what they reach (the needle filter, the cells, the cliffs'
-    /// levels), in place. Reachability is not re-run (no seeds here): inside the edit a gentle cell is open (reached), so ground made
-    /// level is drawn as drivable ground, a cliff raised as a cliff. Returns the rectangle of samples whose drawn points can have changed
-    /// (the edit and eight samples about it).
+    /// brings every array the drawn surface reads up to date for them and what they reach (the needle filter, the cells, the lie), in
+    /// place. Reachability is not re-run (no seeds here): inside the edit a gentle cell is open (reached). Returns the rectangle of
+    /// samples whose drawn points can have changed (the edit and <see cref="EditReach"/> samples about it).
     /// </summary>
     public (int X0, int Z0, int X1, int Z1) Refresh(TerrainTiles tiles, int sx0, int sz0, int sx1, int sz1)
     {
@@ -557,7 +851,7 @@ public sealed class TerrainSurface : IMapSurface
         // the rectangle in array coordinates, clipped
         (int, int, int, int) Box(int pad) => (Math.Max(0, sx0 - _sx0 - pad), Math.Max(0, sz0 - _sz0 - pad), Math.Min(w - 1, sx1 - _sx0 + pad), Math.Min(hh - 1, sz1 - _sz0 + pad));
         var (ex0, ez0, ex1, ez1) = Box(0);
-        if (ex1 < ex0 || ez1 < ez0) return (sx0 - 8, sz0 - 8, sx1 + 8, sz1 + 8);
+        if (ex1 < ex0 || ez1 < ez0) return (sx0 - EditReach, sz0 - EditReach, sx1 + EditReach, sz1 + EditReach);
         int Raw(int x, int z)
         {
             x = Math.Clamp(x, 0, w - 1); z = Math.Clamp(z, 0, hh - 1);
@@ -589,21 +883,26 @@ public sealed class TerrainSurface : IMapSurface
                 if (open != was) { _open[z * w + x] = open; _openCount += open ? 1 : -1; }
                 _rest[z * w + x] = false;
             }
-        // the cells held on the simulation's ground and the bound's ease about them (the whole map's: two passes)
-        Strictness();
-        // a cell's gentleness reads its corners, a sample's levels its 3×3: two samples about the filtered heights
+        // edited ground is straightened again (the repair is the build's, from the seeds)
+        for (int z = ez0; z <= ez1; z++) Array.Clear(_keep, z * w + ex0, ex1 - ex0 + 1);
+        // a cell's gentleness reads its corners, a sample's room its cells: two samples about the filtered heights; the lie its cells and
+        // three FlowScale about
         var (d0, e0, d1, e1) = Box(2);
         Derive(d0, e0, d1, e1);
-        return (sx0 - 8, sz0 - 8, sx1 + 8, sz1 + 8);
+        var (l0, m0, l1, m1) = Box((int)Math.Ceiling(3 * FlowScale + 3 * BandScale) + 3);
+        Lie(l0, m0, l1, m1);
+        var (k0, n0, k1, n1) = Box((int)Math.Ceiling(3 * KinkScale) + 2);
+        Kinks(k0, n0, k1, n1);
+        return (sx0 - EditReach, sz0 - EditReach, sx1 + EditReach, sz1 + EditReach);
     }
 
-    /// <summary>The lowest and highest the drawn surface can be over a square of samples (the sample heights about it, widened by the gentle ground's bound).</summary>
+    /// <summary>The lowest and highest the drawn surface can be over a square of samples (the sample heights within the median's line of it, widened by the gentle ground's bound).</summary>
     public (float Min, float Max) HeightRange(int sx, int sz, int size)
     {
         float mn = float.MaxValue, mx = float.MinValue;
-        // the cubic reads the samples one about (two past its far corner), a cliff's levels the 3×3 about those
-        for (int z = sz - 2; z <= sz + size + 3; z++)
-            for (int x = sx - 2; x <= sx + size + 3; x++) { float v = H(x, z); mn = Math.Min(mn, v); mx = Math.Max(mx, v); }
+        int m = (int)Math.Ceiling(FlowReach) + 3;
+        for (int z = sz - m; z <= sz + size + m; z++)
+            for (int x = sx - m; x <= sx + size + m; x++) { float v = H(x, z); mn = Math.Min(mn, v); mx = Math.Max(mx, v); }
         return (mn - (float)Gap - 0.01f, mx + (float)Gap + 0.01f);
     }
 
@@ -674,44 +973,6 @@ public sealed class TerrainSurface : IMapSurface
     }
 
     /// <summary>
-    /// <see cref="_strict"/> and <see cref="_sd"/> from the cells: held on the simulation's ground are the pinned cells, the cells under a
-    /// road's ribbon, and the drivable (or come-down-onto) ones about the cars' ground; none with <see cref="FreeAll"/>.
-    /// </summary>
-    private void Strictness()
-    {
-        int w = _w, hh = _h, n = w * hh;
-        for (int i = 0; i < n; i++) _strict[i] = !FreeAll && (_pin[i] || _road[i] || _near[i] && (_open[i] || _rest[i]));
-        // the distance from a held cell's corners, samples (two chamfer passes), capped at GapEase
-        const float Big = 1e4f;
-        for (int i = 0; i < n; i++) _sd[i] = Big;
-        for (int z = 0; z < hh - 1; z++)
-            for (int x = 0; x < w - 1; x++)
-                if (_strict[z * w + x]) _sd[z * w + x] = _sd[z * w + x + 1] = _sd[(z + 1) * w + x] = _sd[(z + 1) * w + x + 1] = 0;
-        for (int z = 0; z < hh; z++)
-            for (int x = 0; x < w; x++)
-            {
-                int i = z * w + x;
-                float d = _sd[i];
-                if (x > 0) d = Math.Min(d, _sd[i - 1] + 1);
-                if (z > 0) d = Math.Min(d, _sd[i - w] + 1);
-                if (x > 0 && z > 0) d = Math.Min(d, _sd[i - w - 1] + 1.4142f);
-                if (x < w - 1 && z > 0) d = Math.Min(d, _sd[i - w + 1] + 1.4142f);
-                _sd[i] = d;
-            }
-        for (int z = hh - 1; z >= 0; z--)
-            for (int x = w - 1; x >= 0; x--)
-            {
-                int i = z * w + x;
-                float d = _sd[i];
-                if (x < w - 1) d = Math.Min(d, _sd[i + 1] + 1);
-                if (z < hh - 1) d = Math.Min(d, _sd[i + w] + 1);
-                if (x < w - 1 && z < hh - 1) d = Math.Min(d, _sd[i + w + 1] + 1.4142f);
-                if (x > 0 && z < hh - 1) d = Math.Min(d, _sd[i + w - 1] + 1.4142f);
-                _sd[i] = Math.Min(d, (float)GapEase);
-            }
-    }
-
-    /// <summary>
     /// The drive-on links for the reachability fill (<see cref="MissionWorld.DriveOnLinks"/>: the two ends of every bridge and ramp), X and Z
     /// in sample coordinates, Y in metres.
     /// </summary>
@@ -740,41 +1001,29 @@ public sealed class TerrainSurface : IMapSurface
         return x >= 0 && z >= 0 && x < _w - 1 && z < _h - 1 && _pin[z * _w + x];
     }
 
-    /// <summary>
-    /// Whether the cell with corner (sx, sz) is drawn on the simulation's ground: open, under a placed object or a road's ribbon, or gentle
-    /// ground a car comes down onto (which a wall leaning back from reached ground beside it may still cut, as it cut the wall: <see cref="Firm"/> is never cut).
-    /// </summary>
+    /// <summary>Whether the cell with corner (sx, sz) is ground a car drives on or comes down onto, or is pinned.</summary>
     public bool Held(int sx, int sz)
     {
         int x = sx - _sx0, z = sz - _sz0;
         if (x < 0 || z < 0 || x >= _w - 1 || z >= _h - 1) return false;
         int i = z * _w + x;
-        return _open[i] || _pin[i] || _rest[i] || _road[i];
+        return _open[i] || _pin[i] || _rest[i];
     }
 
-    /// <summary>
-    /// Whether the cell with corner (sx, sz) is drawn on the simulation's ground whatever stands about it: open, under a placed object, or
-    /// under a road's ribbon.
-    /// </summary>
-    public bool Firm(int sx, int sz)
-    {
-        int x = sx - _sx0, z = sz - _sz0;
-        if (x < 0 || z < 0 || x >= _w - 1 || z >= _h - 1) return false;
-        int i = z * _w + x;
-        return _open[i] || _pin[i] || _road[i];
-    }
-
-    /// <summary>Whether the cell with corner (sx, sz) is under a road's ribbon (held on the simulation's ground however steep).</summary>
+    /// <summary>Whether the middle of the cell with corner (sx, sz) is under a road's ribbon (held on the simulation's ground however steep).</summary>
     public bool Road(int sx, int sz)
     {
-        int x = sx - _sx0, z = sz - _sz0;
-        return x >= 0 && z >= 0 && x < _w - 1 && z < _h - 1 && _road[z * _w + x];
+        int nh = _holds.Length / HoldStride;
+        var p = new Vector2(sx + 0.5f, sz + 0.5f);
+        for (int k = 0; k < nh; k++)
+            if (_holds[k * HoldStride + 5] == 0 && Capsule(k, p.X, p.Y) <= _holds[k * HoldStride + 4] - RoadMargin) return true;
+        return false;
     }
 
     /// <summary>A needle-filtered sample's height, metres.</summary>
     public double Sample(int sx, int sz) => H(sx, sz);
 
-    /// <summary>The bilinear surface on the (needle-filtered) samples, metres: the simulation's own on open cells.</summary>
+    /// <summary>The bilinear surface on the (needle-filtered) samples, metres: the simulation's own.</summary>
     public double Bilinear(double fx, double fz)
     {
         int ix = (int)Math.Floor(fx), iz = (int)Math.Floor(fz);
@@ -807,6 +1056,28 @@ public sealed class TerrainSurface : IMapSurface
         return Pchip(row[0], row[1], row[2], row[3], tz);
     }
 
+    /// <summary>The uniform cubic B-spline on the samples (C², through none of them: each pulled toward its neighbours by a sixth of their curvature), metres.</summary>
+    public double BSpline(double fx, double fz)
+    {
+        int ix = (int)Math.Floor(fx), iz = (int)Math.Floor(fz);
+        double tx = fx - ix, tz = fz - iz;
+        static void Basis(double t, Span<double> b)
+        {
+            double u = 1 - t, t2 = t * t, t3 = t2 * t;
+            b[0] = u * u * u / 6; b[1] = (3 * t3 - 6 * t2 + 4) / 6; b[2] = (-3 * t3 + 3 * t2 + 3 * t + 1) / 6; b[3] = t3 / 6;
+        }
+        Span<double> bx = stackalloc double[4], bz = stackalloc double[4];
+        Basis(tx, bx); Basis(tz, bz);
+        double sum = 0;
+        for (int k = 0; k < 4; k++)
+        {
+            int z = iz - 1 + k;
+            double row = bx[0] * H(ix - 1, z) + bx[1] * H(ix, z) + bx[2] * H(ix + 1, z) + bx[3] * H(ix + 2, z);
+            sum += bz[k] * row;
+        }
+        return sum;
+    }
+
     /// <summary>The smooth surface through the samples, metres (no tolerance applied).</summary>
     public double SmoothHeight(double fx, double fz) => Smooth(_ht, fx, fz);
 
@@ -834,297 +1105,222 @@ public sealed class TerrainSurface : IMapSurface
     /// </summary>
     public Vector3 Point(double fx, double fz, out double shadeY)
     {
-        double b = Bilinear(fx, fz);
-        int ix = (int)Math.Floor(fx), iz = (int)Math.Floor(fz);
-        bool onX = fx == ix, onZ = fz == iz;
         double px = fx * Spacing, pz = fz * Spacing;
-        // the cells the point touches: held (the cars' ground, a placed object's), gentle (ground a car drives on) or steep
-        bool held = false, gentle = false, steep = false;
-        double grade = 0;
-        for (int cz = onZ ? iz - 1 : iz; cz <= iz; cz++)
-            for (int cx = onX ? ix - 1 : ix; cx <= ix; cx++)
-            {
-                int x = cx - _sx0, z = cz - _sz0;
-                if (x >= 0 && z >= 0 && x < _w - 1 && z < _h - 1) grade = Math.Max(grade, _grade[z * _w + x]);
-                if (Strict(cx, cz)) held = true;
-                else if (Gentle(cx, cz)) gentle = true;
-                else steep = true;
-            }
-        // how far the ground may stand off the simulation's here and leave what a car climbs on the samples climbable (GradeRoom)
-        double room = GradeRoom * Math.Max(0, WallGradient - grade);
-        double y;
-        if (held)
+        double b = Bilinear(fx, fz);
+        double room = Bilerp(_room, fx, fz);
+        double hold = Hold(fx, fz);
+        double s = Smooth(_ht, fx, fz);
+        // a wall, a bank or a step: the original's, its contours straightened (Flow); a smooth flank (the ground bends little) the
+        // B-spline within SmoothGap of the bilinear; between them a blend. About a way straightening would open or close, the original's
+        // (Repair). Gentle ground then pulled toward the cubic and a fractal relief within the room it has (Gap; less on ground nearly as
+        // steep as a car climbs, none on steeper)
+        double q = SmoothStep(KinkLo, KinkHi, Bilerp(_kink, fx, fz));
+        double y = q > 0 ? Flow(fx, fz) : 0;
+        if (q < 1)
         {
-            double s = Smooth(_ht, fx, fz), tol = Math.Min(Tolerance, room);
-            y = tol > 1e-6 ? b + tol * DetMath.Tanh((s - b) / tol) : b;
-            shadeY = s;
+            double sm = b + SmoothGap * DetMath.Tanh((BSpline(fx, fz) - b) / SmoothGap);
+            y = sm + q * (y - sm);
         }
-        else if (gentle && !steep)
+        double keep = Bilerp(_keep, fx, fz);
+        if (keep > 0) y += (b - y) * keep;
+        if (room > 1e-6)
         {
-            // the cubic and a fractal relief, no further from the simulation's ground than the bound, which eases in from the held cells;
-            // and on ground nearly as steep as a car climbs no further than leaves it climbable (GradeRoom)
-            double s = Smooth(_ht, fx, fz);
-            double g = Tolerance + (Gap - Tolerance) * SmoothStep(0, GapEase, Bilerp(_sd, fx, fz));
-            g = Math.Max(1e-4, Math.Min(g, room));
             double r = 0.5 * Noise.Fbm(px / 11, s / 11, pz / 11, 2);
-            shadeY = y = Toward(b + g * DetMath.Tanh((s + r - b) / g), fx, fz, ix, iz);
+            y += room * DetMath.Tanh((s + r - y) / room);
         }
-        // between gentle and steep ground the simulation's (what a car climbs or not there it climbs or not here), and so on the edge of a
-        // cliff's cell with steep ground that is no cliff (a ramp beside a wall); inside a cliff's cells its face, crisp and smooth in plan
-        else
+        // and ground that bends little, or is gentle all about (no steep cell at a corner: the room full), no further than Gap from the
+        // simulation's: only a wall's rim and foot move as straightening puts them
+        double free = q * (1 - SmoothStep(0, 0.05, room));
+        if (free < 1)
         {
-            bool cliffs = !gentle;
-            for (int cz = onZ ? iz - 1 : iz; cz <= iz && cliffs; cz++)
-                for (int cx = onX ? ix - 1 : ix; cx <= ix && cliffs; cx++)
-                    if (cx != ix || cz != iz) cliffs = Step(fx, fz, cx, cz).C > 0;
-            shadeY = y = cliffs ? Cliff(fx, fz, ix, iz, b) : gentle ? Toward(b, fx, fz, ix, iz) : b;
+            double g = Gap / (1 - free);
+            y = b + g * DetMath.Tanh((y - b) / g);
+        }
+        shadeY = y;
+        // held: the cubic within the tolerance of the simulation's (the bilinear itself where the ground is too steep for it), eased in
+        // over HoldEase
+        if (hold > 0)
+        {
+            double tol = Math.Min(Tolerance, room);
+            double yh = tol > 1e-6 ? b + tol * DetMath.Tanh((s - b) / tol) : b;
+            y += (yh - y) * hold;
+            shadeY += (s - shadeY) * hold;
         }
         return new Vector3((float)px, (float)y, (float)pz);
     }
 
     /// <summary>
-    /// Gentle ground no car reaches next to a cliff (<paramref name="y"/> its height; a mesa's top, the floor outside an arena's wall) is
-    /// cut back where the cliff's smooth outline passes inside a corner of it the samples' steps put out, a top lowered to the face and a
-    /// floor raised to it, never the other way: the samples step a gentle top or floor at a slant a cell at a time, and its edge was the
-    /// cliff's sawtooth outline. The cliff the nearest cell about the point that steps one (<see cref="Step"/>). Ground a car reaches
-    /// keeps its cells' edge: cut back there, it closed ways (a ridge's top, a pass beside a wall).
+    /// The samples' surface as triangles: each cell split along the diagonal whose ends are nearer in height (as the 1997 look's cells
+    /// are, <see cref="TerrainTriangles"/>), metres. Each triangle is as steep as the bilinear surface at its square corner, so a wall's
+    /// face is as steep, and every height on it lies the same way between the wall's two levels (the bilinear's levels curve each
+    /// their own way about a step's corner, and their mean lies wider).
     /// </summary>
-    private double Toward(double y, double fx, double fz, int ix, int iz)
+    public double Triangles(double fx, double fz)
     {
-        // not ground a car reaches: there it closed ways (a top cut back along a ridge, a floor raised in a pass beside a wall)
-        bool onX = fx == ix, onZ = fz == iz;
-        for (int cz = onZ ? iz - 1 : iz; cz <= iz; cz++)
-            for (int cx = onX ? ix - 1 : ix; cx <= ix; cx++)
-                if (Drive(cx, cz)) return y;
-        int bx = 0, bz = 0;
-        double best = double.MaxValue;
-        for (int cz = iz - 1; cz <= iz + 1; cz++)
-            for (int cx = ix - 1; cx <= ix + 1; cx++)
-            {
-                int x = cx - _sx0, z = cz - _sz0;
-                if (x < 0 || z < 0 || x >= _w - 1 || z >= _h - 1 || !_jump[z * _w + x]) continue;
-                double dx = Math.Max(0, Math.Max(cx - fx, fx - cx - 1)), dz = Math.Max(0, Math.Max(cz - fz, fz - cz - 1)), d = dx * dx + dz * dz;
-                if (d < best) { best = d; bx = cx; bz = cz; }
-            }
-        if (best == double.MaxValue) return y;
-        var (c, up, dn, _, _, _, _, _) = Step(fx, fz, bx, bz);
-        if (c <= 0) return y;
-        double yc = Cliff(fx, fz, bx, bz, y, crisp: true);
-        return y >= (up + dn) * 0.5 ? Math.Min(y, yc) : Math.Max(y, yc);
-    }
-
-    /// <summary>
-    /// A point's height by the cliff of cell (<paramref name="lx"/>, <paramref name="lz"/>): <paramref name="b0"/> (the simulation's, so
-    /// what a car climbs or not on the samples it climbs or not here) where the cell steps no cliff (<see cref="Step"/>); else each side
-    /// at its own level up to the cliff's outline and the face between them <see cref="FaceWidth"/> wide. The outline is where an
-    /// indicator (each sample's height between the lower and upper levels, 0 to 1) blurred over <see cref="OutlineBlur"/> crosses a half,
-    /// read as a distance by the blurred indicator's slope: a line with no steps. It lies no further than <see cref="OutlineReach"/> from
-    /// where the samples' own bilinear indicator crosses a half, so a wall or a gap thinner than the blur keeps its middle. With
-    /// <paramref name="crisp"/>, no apron on a side a car reaches.
-    /// </summary>
-    private double Cliff(double fx, double fz, int lx, int lz, double b0, bool crisp = false)
-    {
-        var (c, up, dn, thin, reachLo, reachHi, upC, dnC) = Step(fx, fz, lx, lz);
         int ix = (int)Math.Floor(fx), iz = (int)Math.Floor(fz);
-        if (c <= 0) return b0;
-        double span = up - dn;
-        // the indicator against the cell's levels (their means over its corners), the same for every point of it: read against each
-        // point's own, a sample's share changed across the cell and the outline with it (a dip in the face where three levels meet)
-        double inv = 1 / Math.Max(upC - dnC, 1e-3);
-        double Ind(int sx, int sz) => Math.Clamp((H(sx, sz) - dnC) * inv, 0, 1);
-        // the samples' own outline: their bilinear indicator's distance (samples) from a half, to first order
         double tx = fx - ix, tz = fz - iz;
-        double a = Ind(ix, iz), b = Ind(ix + 1, iz), cc = Ind(ix, iz + 1), d = Ind(ix + 1, iz + 1);
-        double ib = (a + (b - a) * tx) * (1 - tz) + (cc + (d - cc) * tx) * tz;
-        double gx = (b - a) * (1 - tz) + (d - cc) * tz, gz = (cc - a) * (1 - tx) + (d - b) * tx;
-        double gl = Math.Sqrt(gx * gx + gz * gz);
-        double own = gl > 1e-6 ? (ib - 0.5) / gl : 2 * (ib - 0.5);
-        // the smooth one: the indicator blurred by a separable triweight kernel (smooth as the point moves, samples entering its reach at
-        // no weight), and its slope, by the quotient rule
-        const int Back = (int)OutlineBlur, Taps = 2 * Back + 2;
-        Span<double> kx = stackalloc double[Taps], kz = stackalloc double[Taps], dkx = stackalloc double[Taps], dkz = stackalloc double[Taps];
-        double r2 = OutlineBlur * OutlineBlur, kxs = 0, kzs = 0, dkxs = 0, dkzs = 0;
-        for (int k = 0; k < Taps; k++)
-        {
-            double t = fx - (ix - Back + k), u = Math.Max(0, 1 - t * t / r2);
-            kx[k] = u * u * u; dkx[k] = -6 * t / r2 * u * u;
-            t = fz - (iz - Back + k); u = Math.Max(0, 1 - t * t / r2);
-            kz[k] = u * u * u; dkz[k] = -6 * t / r2 * u * u;
-            kxs += kx[k]; kzs += kz[k]; dkxs += dkx[k]; dkzs += dkz[k];
-        }
-        double sw = 0, swx = 0, swz = 0;
-        for (int j = 0; j < Taps; j++)
-        {
-            double rw = 0, rwx = 0;
-            int sz = iz - Back + j;
-            for (int k = 0; k < Taps; k++) { double v = Ind(ix - Back + k, sz); rw += kx[k] * v; rwx += dkx[k] * v; }
-            sw += kz[j] * rw; swx += kz[j] * rwx; swz += dkz[j] * rw;
-        }
-        double wsum = kxs * kzs, rho = sw / wsum;
-        double rx = (swx - rho * dkxs * kzs) / wsum, rz = (swz - rho * kxs * dkzs) / wsum, rl = Math.Sqrt(rx * rx + rz * rz);
-        double smooth = rl > 1e-6 ? (rho - 0.5) / rl : 8 * (rho - 0.5);
-        double reach = (OutlineReach + (ThinReach - OutlineReach) * thin) / Spacing, half = FaceWidth / Spacing / 2;
-        double phi = Math.Clamp(smooth, own - reach, own + reach);
-        double f = Math.Clamp(0.5 + phi / (2 * half), 0, 1);
-        // a side a car reaches (drivable ground about it) is not levelled out to the face where the samples were too steep to climb: the
-        // ground rises from its foot (falls from its rim) at ApronSlope at the least, from a line no nearer the wall than the samples' own
-        // foot (rim) anywhere along it within OutlineSpan, so smooth in plan as the face; no ground a car could not drive on before can it
-        // drive on now (a level strip at a wall's foot was a lane round its corner; a canyon the samples step at a slant, a ditch they
-        // break, a ledge between two drops, ways through). A
-        // side no car reaches (a mesa's top, the floor outside an arena's wall) keeps its crisp edge
-        if (!crisp && (reachLo > 0 || reachHi > 0))
-        {
-            // along the wall (across the smooth indicator's slope), the furthest in from the samples' foot and rim, to first order
-            double tl = rl > 1e-6 ? rl : gl > 1e-6 ? gl : 1;
-            double tX = rl > 1e-6 ? -rz / tl : gl > 1e-6 ? -gz / tl : 1, tZ = rl > 1e-6 ? rx / tl : gl > 1e-6 ? gx / tl : 0;
-            double inFoot = 0, inRim = 0;
-            for (int k = -OutlineSteps; k <= OutlineSteps; k++)
-            {
-                double qx = fx + tX * k * OutlineSpan / OutlineSteps, qz = fz + tZ * k * OutlineSpan / OutlineSteps;
-                int jx = (int)Math.Floor(qx), jz = (int)Math.Floor(qz);
-                double ux = qx - jx, uz = qz - jz;
-                double a2 = Ind(jx, jz), b2 = Ind(jx + 1, jz), c2 = Ind(jx, jz + 1), d2 = Ind(jx + 1, jz + 1);
-                double i2 = (a2 + (b2 - a2) * ux) * (1 - uz) + (c2 + (d2 - c2) * ux) * uz;
-                double g2x = (b2 - a2) * (1 - uz) + (d2 - c2) * uz, g2z = (c2 - a2) * (1 - ux) + (d2 - b2) * ux, g2 = Math.Sqrt(g2x * g2x + g2z * g2z);
-                inFoot = Math.Max(inFoot, g2 > 1e-6 ? i2 / g2 : i2 > 0 ? 2 : 0);
-                inRim = Math.Max(inRim, g2 > 1e-6 ? (1 - i2) / g2 : i2 < 1 ? 2 : 0);
-            }
-            double apron = ApronSlope * Spacing;
-            // a rim cut no lower than the samples' own surface, which is as steep (along a wall that turns, the line along it reads
-            // another wall's rim and cut a dip in the face); where the two sides' lines leave no room between them, as near the
-            // samples' slope as lies between them
-            double flo = reachLo * Math.Min(1, apron * inFoot / span), fhi = Math.Max(ib, 1 - reachHi * Math.Min(1, apron * inRim / span));
-            f = flo <= fhi ? Math.Clamp(f, flo, fhi) : Math.Clamp(ib, fhi, flo);
-        }
-        return b0 + c * (dn + span * f - b0);
+        double a = H(ix, iz), b = H(ix + 1, iz), c = H(ix, iz + 1), d = H(ix + 1, iz + 1);
+        if (Math.Abs(a - d) < Math.Abs(b - c))
+            return tx >= tz ? a + (b - a) * tx + (d - b) * tz : a + (c - a) * tz + (d - c) * tx;
+        return tx + tz <= 1 ? a + (b - a) * tx + (c - a) * tz : d + (c - d) * (1 - tx) + (b - d) * (1 - tz);
     }
 
     /// <summary>
-    /// Whether the cell with corner (ix, iz) steps a cliff, and its two levels at (fx, fz): its corners split at their widest gap (the
-    /// jump), each corner's own height on its side and on the other the mean of its 3×3's heights on that side. It is a cliff (1) when
-    /// the jump is a wall a car cannot climb across the samples (<see cref="JumpMin"/>, <see cref="JumpFull"/>) and the ground about every
-    /// corner is in two levels, the gap between them most of their range (<see cref="CliffMin"/>, <see cref="CliffFull"/>): a mesa's rim
-    /// or a wall's foot, not a slope that rises sample by sample nor a ramp beside a wall.
+    /// How much the point is held on the simulation's ground (0 to 1): fully within a road's ribbon (and <see cref="RoadMargin"/> past
+    /// it), within <see cref="StrictReach"/> of a spawn where the ground is gentle (the room for the cubic there tells), and on a pinned
+    /// cell; easing out over <see cref="HoldEase"/>.
     /// </summary>
-    private (double C, double Up, double Dn, double Thin, double ReachLo, double ReachHi, double UpC, double DnC) Step(double fx, double fz, int ix, int iz)
+    public double Hold(double fx, double fz)
     {
-        Span<double> h = [H(ix, iz), H(ix + 1, iz), H(ix, iz + 1), H(ix + 1, iz + 1)];
-        Span<double> o = stackalloc double[4];
-        h.CopyTo(o);
-        o.Sort();
-        double jump = 0, t = 0;
-        for (int k = 0; k < 3; k++) if (o[k + 1] - o[k] > jump) { jump = o[k + 1] - o[k]; t = (o[k + 1] + o[k]) * 0.5; }
-        double c = SmoothStep(JumpMin, JumpFull, jump);
-        if (c <= 0) return default;
-        Span<double> up = stackalloc double[4], dn = stackalloc double[4];
-        double two = 1;
-        for (int k = 0; k < 4; k++)
+        if (FreeAll) return 0;
+        double h = 1 - SmoothStep(0, HoldEase, Bilerp(_pd, fx, fz));
+        if (h >= 1) return 1;
+        int bx = (int)Math.Floor((fx - _sx0) / HoldBucket), bz = (int)Math.Floor((fz - _sz0) / HoldBucket);
+        if (bx < 0 || bz < 0 || bx >= _bw || bz >= _bh) return h;
+        double gentle = -1;
+        foreach (int k in _bucket[bz * _bw + bx])
         {
-            int sx = ix + (k & 1), sz = iz + (k >> 1);
-            double above = double.MaxValue, below = double.MinValue, lo = double.MaxValue, hi = double.MinValue;
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    double v = H(sx + dx, sz + dz);
-                    lo = Math.Min(lo, v); hi = Math.Max(hi, v);
-                    if (v > t) above = Math.Min(above, v); else below = Math.Max(below, v);
-                }
-            two = Math.Min(two, (above - below) / (hi - lo));
-            bool upper = h[k] > t;
-            double other = Extend(sx, sz, t, !upper);
-            up[k] = upper ? h[k] : other;
-            dn[k] = upper ? other : h[k];
-        }
-        c *= SmoothStep(CliffMin, CliffFull, two);
-        if (c <= 0) return default;
-        double tx = Math.Clamp(fx - ix, 0, 1), tz = Math.Clamp(fz - iz, 0, 1);
-        double U = (up[0] + (up[1] - up[0]) * tx) * (1 - tz) + (up[2] + (up[3] - up[2]) * tx) * tz;
-        double D = (dn[0] + (dn[1] - dn[0]) * tx) * (1 - tz) + (dn[2] + (dn[3] - dn[2]) * tx) * tz;
-        // thin corners: a wall or a gap a sample or two across (their side runs on for no more than two samples along a grid line or a
-        // diagonal through them, and so through a neighbour on their side across it), or a tower or a hole (so every way)
-        Span<double> thin = stackalloc double[4];
-        for (int k = 0; k < 4; k++)
-        {
-            int sx = ix + (k & 1), sz = iz + (k >> 1);
-            bool upper = h[k] > t;
-            bool Same(int x, int z) => H(x, z) > t == upper;
-            bool Short(int x, int z, int dx, int dz)
+            int o = k * HoldStride;
+            double d = Capsule(k, fx, fz), r = _holds[o + 4];
+            if (d >= r + HoldEase) continue;
+            double c = 1 - SmoothStep(r, r + HoldEase, d);
+            if (_holds[o + 5] != 0)
             {
-                int n = 1;
-                if (Same(x + dx, z + dz)) n += Same(x + 2 * dx, z + 2 * dz) ? 2 : 1;
-                if (Same(x - dx, z - dz)) n += Same(x - 2 * dx, z - 2 * dz) ? 2 : 1;
-                return n <= 2;
+                if (gentle < 0) gentle = SmoothStep(0, 0.05, Bilerp(_room, fx, fz));
+                c *= gentle;
             }
-            int shortWays = 0;
-            bool ridge = false;
-            foreach (var (dx, dz) in ThinDirs)
-            {
-                if (!Short(sx, sz, dx, dz)) continue;
-                shortWays++;
-                // across: the perpendicular direction
-                int px = dz == 0 ? 0 : dx == 0 ? 1 : dx, pz = dz == 0 ? 1 : dx == 0 ? 0 : -dz;
-                ridge |= Same(sx + px, sz + pz) && Short(sx + px, sz + pz, dx, dz) || Same(sx - px, sz - pz) && Short(sx - px, sz - pz, dx, dz);
-            }
-            thin[k] = ridge || shortWays == ThinDirs.Length ? 1 : 0;
+            h = Math.Max(h, c);
         }
-        double T = (thin[0] + (thin[1] - thin[0]) * tx) * (1 - tz) + (thin[2] + (thin[3] - thin[2]) * tx) * tz;
-        // each side a car reaches: a corner of the cell on it touches drivable ground (reached, or come down onto)
-        double reachLo = 0, reachHi = 0;
-        for (int k = 0; k < 4; k++)
-        {
-            int sx = ix + (k & 1), sz = iz + (k >> 1);
-            if (!(Drive(sx - 1, sz - 1) || Drive(sx, sz - 1) || Drive(sx - 1, sz) || Drive(sx, sz))) continue;
-            if (h[k] > t) reachHi = 1; else reachLo = 1;
-        }
-        return (c, U, D, T, reachLo, reachHi, (up[0] + up[1] + up[2] + up[3]) * 0.25, (dn[0] + dn[1] + dn[2] + dn[3]) * 0.25);
+        return h;
     }
 
-    /// <summary>
-    /// The least slope (rise per run) a cliff's side a car reaches keeps toward the face from a line no nearer the wall than the samples'
-    /// foot (rim) of it (<see cref="Cliff"/>): more than a car climbs (<see cref="WallGradient"/>), as it was on the samples.
-    /// </summary>
-    public const double ApronSlope = 0.8;
+    /// <summary>The distance (samples) from (fx, fz) to capsule k's line.</summary>
+    private double Capsule(int k, double fx, double fz)
+    {
+        int o = k * HoldStride;
+        double ax = _holds[o], az = _holds[o + 1], dx = _holds[o + 2] - ax, dz = _holds[o + 3] - az;
+        double l2 = dx * dx + dz * dz, t = l2 > 0 ? Math.Clamp(((fx - ax) * dx + (fz - az) * dz) / l2, 0, 1) : 0;
+        double ex = fx - (ax + dx * t), ez = fz - (az + dz * t);
+        return Math.Sqrt(ex * ex + ez * ez);
+    }
 
-    /// <summary>Samples along a wall either way over which a reached side's foot or rim is read (<see cref="Cliff"/>), and the steps it is read in.</summary>
-    public const double OutlineSpan = 2;
-    private const int OutlineSteps = 8;
-
-    private bool Drive(int sx, int sz)
+    /// <summary>Whether the cell with corner (sx, sz) is held on the simulation's ground all over (<see cref="Hold"/> 1 at its finest level's every point).</summary>
+    public bool Strict(int sx, int sz)
     {
         int x = sx - _sx0, z = sz - _sz0;
-        return x >= 0 && z >= 0 && x < _w - 1 && z < _h - 1 && (_open[z * _w + x] || _rest[z * _w + x]);
+        if (x < 0 || z < 0 || x >= _w - 1 || z >= _h - 1) return false;
+        for (int j = 0; j <= 4; j++)
+            for (int i = 0; i <= 4; i++)
+                if (Hold(sx + i * 0.25, sz + j * 0.25) < 1) return false;
+        return true;
     }
 
-    private static readonly (int, int)[] ThinDirs = [(1, 0), (0, 1), (1, 1), (1, -1)];
+    /// <summary>
+    /// The ground's way at (fx, fz), from the lie (the blurred structure tensor, read bilinearly between the cells' middles; where it runs
+    /// several ways, the narrow one's, <see cref="SmallScale"/>): the unit vector along its steep bands (either sign), how much one way
+    /// it is (0: every way alike, or level; 1: one way), and how far the line runs each way (<see cref="FlowReach"/>, or
+    /// <see cref="SmallReach"/> on the narrow lie).
+    /// </summary>
+    private (double X, double Z, double Coherence, double Reach) Way(double fx, double fz)
+    {
+        double ux = Math.Clamp(fx - _sx0 - 0.5, 0, _w - 2), uz = Math.Clamp(fz - _sz0 - 0.5, 0, _h - 2);
+        int ix = Math.Min((int)ux, Math.Max(0, _w - 3)), iz = Math.Min((int)uz, Math.Max(0, _h - 3));
+        double tx = ux - ix, tz = uz - iz;
+        int i = iz * _w + ix, i1 = _w > 2 ? i + 1 : i, i2 = _h > 2 ? i + _w : i, i3 = _w > 2 && _h > 2 ? i + _w + 1 : i;
+        double L(float[] f) { double p = f[i] + (f[i1] - f[i]) * tx, q = f[i2] + (f[i3] - f[i2]) * tx; return p + (q - p) * tz; }
+        double a = L(_jxx), b = L(_jxz), c = L(_jzz);
+        double tr = a + c, d = a - c, r = Math.Sqrt(d * d + 4 * b * b);
+        double reach = FlowReach;
+        if (tr > 1e-9)
+        {
+            // where the broad lie runs several ways (a mesa or a pit a few samples across), the narrow one's way, normalised
+            double w = SmoothStep(0.4, 0.8, r / tr);
+            double a1 = L(_kxx), b1 = L(_kxz), c1 = L(_kzz), t1 = a1 + c1;
+            if (w < 1 && t1 > 1e-9)
+            {
+                a = a / tr * w + a1 / t1 * (1 - w); b = b / tr * w + b1 / t1 * (1 - w); c = c / tr * w + c1 / t1 * (1 - w);
+                tr = a + c; d = a - c; r = Math.Sqrt(d * d + 4 * b * b);
+                reach = FlowReach * w + SmallReach * (1 - w);
+            }
+        }
+        if (tr <= 1e-9 || r <= 1e-12) return (1, 0, 0, reach);
+        // the slope's way (cos θ, sin θ) from (cos 2θ, sin 2θ) = (a − c, 2b) / r; along the contours, across it
+        double c2 = d / r, cs = Math.Sqrt(Math.Max(0, (1 + c2) * 0.5)), sn = Math.Sqrt(Math.Max(0, (1 - c2) * 0.5));
+        if (b < 0) sn = -sn;
+        return (-sn, cs, Math.Min(1, r / tr), reach);
+    }
 
     /// <summary>
-    /// The ground of one side of a cliff (above <paramref name="t"/> if <paramref name="upper"/>, else at or below it) carried on under
-    /// sample (sx, sz) on the other: from each neighbour on that side (along the grid; across its diagonals where none is), straight on
-    /// along the line from the sample on past it where that is on the side too and the ground rises to the wall (falls, above: the
-    /// floor's own slope continued under the wall, so a floor too steep to drive is no level lane at the wall's foot), else level; their mean, kept on the side.
+    /// The original's ground at (fx, fz) with its contours straightened: the weighted median (interpolated between neighbouring heights,
+    /// weights falling linearly to the ends) of its heights (<see cref="Triangles"/>) along the line through the point that follows the ground's way
+    /// (<see cref="Way"/>, stepped at its middle), <see cref="FlowReach"/> each way where the ground runs one way, shorter as it runs
+    /// several (a corner keeps its own). A median reorders heights and mixes none: a wall keeps its levels and its face its steepness,
+    /// while the samples' steps along a wall at a slant (a sample across every one, two or three along) even out to the wall's line.
     /// </summary>
-    private double Extend(int sx, int sz, double t, bool upper)
+    private double Base(double fx, double fz, double kappa) => kappa <= 0 ? Bilinear(fx, fz) : kappa >= 1 ? Triangles(fx, fz)
+        : Bilinear(fx, fz) + kappa * (Triangles(fx, fz) - Bilinear(fx, fz));
+
+    private double Flow(double fx, double fz)
     {
-        bool On(double v) => upper ? v > t : v <= t;
-        double sum = 0;
-        int n = 0;
-        for (int pass = 0; pass < 2 && n == 0; pass++)
-            for (int k = 0; k < 4; k++)
+        var (tx, tz, coh, along) = Way(fx, fz);
+        // the triangles where a wall is a few metres high (its face as steep as the original's at a slant, where that decides what a car
+        // climbs); the bilinear surface elsewhere (its slope runs smooth across a cell, the triangles' turns at their diagonals)
+        double kink = Bilerp(_kink, fx, fz), kappa = SmoothStep(TriLo, TriHi, kink) * (1 - SmoothStep(TriTop, TriOff, kink));
+        double b = Base(fx, fz, kappa);
+        // the samples' steps along a wall repeat every 1 / sin(its angle off the grid) samples: a wall near the grid's way reads further
+        double reach = along * SmoothStep(0, 1, coh);
+        int n = FlowSteps;
+        if (reach < 1e-3 || n <= 0) return b;
+        double step = reach / n;
+        int m = 2 * n + 1;
+        Span<double> v = stackalloc double[m], wt = stackalloc double[m];
+        v[0] = b; wt[0] = 1;
+        int k = 1;
+        double x0 = _sx0, x1 = _sx0 + _w - 1, z0 = _sz0, z1 = _sz0 + _h - 1;
+        for (int sgn = -1; sgn <= 1; sgn += 2)
+        {
+            double x = fx, z = fz, dx = tx * sgn, dz = tz * sgn;
+            for (int i = 1; i <= n; i++)
             {
-                // the grid's four directions, then the diagonals'
-                int dx = pass == 0 ? (k == 0 ? 1 : k == 1 ? -1 : 0) : (k & 1) == 0 ? 1 : -1;
-                int dz = pass == 0 ? (k == 2 ? 1 : k == 3 ? -1 : 0) : (k & 2) == 0 ? 1 : -1;
-                double a = H(sx + dx, sz + dz);
-                if (!On(a)) continue;
-                double b = H(sx + 2 * dx, sz + 2 * dz);
-                // carried on along its own slope toward the wall where it rises to it (falls, above); else level: a floor falling into the
-                // wall dug a ditch at its foot
-                sum += On(b) ? (upper ? Math.Min(2 * a - b, a) : Math.Max(2 * a - b, a)) : a;
-                n++;
+                var (ux, uz, _, _) = Way(x + dx * step * 0.5, z + dz * step * 0.5);
+                if (ux * dx + uz * dz < 0) { ux = -ux; uz = -uz; }
+                x = Math.Clamp(x + ux * step, x0, x1); z = Math.Clamp(z + uz * step, z0, z1);
+                (dx, dz) = (ux, uz);
+                v[k] = Base(x, z, kappa); wt[k] = 1 - (double)i / (n + 1); k++;
             }
-        if (n == 0) return t;
-        double v = sum / n;
-        return upper ? Math.Max(v, t) : Math.Min(v, t);
+        }
+        return Median(v, wt);
+    }
+
+    /// <summary>
+    /// The weighted median of <paramref name="v"/>: sorted (stably), each height stands at the middle of its share of the weight, and the
+    /// half way is read between the two heights about it. Exact on a plateau, smooth as the heights move.
+    /// </summary>
+    public static double Median(Span<double> v, Span<double> w)
+    {
+        int m = v.Length;
+        // insertion sort, stable: the same order for the same heights on every machine
+        for (int i = 1; i < m; i++)
+        {
+            double a = v[i], b = w[i];
+            int j = i - 1;
+            while (j >= 0 && v[j] > a) { v[j + 1] = v[j]; w[j + 1] = w[j]; j--; }
+            v[j + 1] = a; w[j + 1] = b;
+        }
+        double tot = 0;
+        for (int i = 0; i < m; i++) tot += w[i];
+        double half = tot * 0.5, acc = 0, prevC = 0, prevV = v[0];
+        for (int i = 0; i < m; i++)
+        {
+            double c = acc + w[i] * 0.5;
+            if (c >= half)
+            {
+                if (i == 0) return v[0];
+                return prevV + (v[i] - prevV) * ((half - prevC) / (c - prevC));
+            }
+            acc += w[i]; prevC = c; prevV = v[i];
+        }
+        return v[m - 1];
     }
 
     /// <summary>Whether the cell with corner (sx, sz) is gentle: nowhere steeper than <see cref="WallGradient"/> on the (needle-filtered) samples.</summary>
@@ -1132,13 +1328,6 @@ public sealed class TerrainSurface : IMapSurface
     {
         int x = sx - _sx0, z = sz - _sz0;
         return x >= 0 && z >= 0 && x < _w - 1 && z < _h - 1 && _gentle[z * _w + x];
-    }
-
-    /// <summary>Whether the cell with corner (sx, sz) is held on the simulation's ground (on the cars' ground or pinned).</summary>
-    public bool Strict(int sx, int sz)
-    {
-        int x = sx - _sx0, z = sz - _sz0;
-        return x >= 0 && z >= 0 && x < _w - 1 && z < _h - 1 && _strict[z * _w + x];
     }
 
     private static double SmoothStep(double a, double b, double x)
@@ -1191,5 +1380,4 @@ public sealed class TerrainSurface : IMapSurface
             }
             return s / norm * 1.6;
         }
-    }
-}
+    }}

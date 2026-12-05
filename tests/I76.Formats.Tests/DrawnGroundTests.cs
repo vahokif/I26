@@ -33,9 +33,9 @@ public class DrawnGroundTests(ITestOutputHelper log)
     /// these on purpose (and the drawing with them); any other change here means a machine would drive on other ground.
     /// </summary>
     [InstallTheory]
-    [InlineData("a01", 0x539ff2240cca4c08UL)]
-    [InlineData("m13", 0xc5daae44e1045764UL)]
-    [InlineData("t01", 0xd01b1ff3b03804a5UL)]
+    [InlineData("a01", 0x8e78eff46224d405UL)]
+    [InlineData("m13", 0x62f598a85337c722UL)]
+    [InlineData("t01", 0x67b657f9b191994bUL)]
     public void TheBuiltSurfaceIsTheSameOnEveryMachine(string mission, ulong pinned)
     {
         var (_, g, spawn) = Load(mission);
@@ -92,10 +92,10 @@ public class DrawnGroundTests(ITestOutputHelper log)
     }
 
     /// <summary>
-    /// The roads the cars drive stay on the original's ground: across every road's ribbon, every cell under it held (steep ones too:
-    /// M13's canyon road at its walls stood up to 0.8 m off when they were shaped as free ground), the drawn ground is within the
-    /// surface's 4 cm of the simulation's bilinear at the 1.25 m vertices, and between them by no more than the bilinear's own twist
-    /// over a 1.25 m quad (a quarter of the 5 m cell's twist / 16).
+    /// The roads the cars drive stay on the original's ground: across every road's ribbon, held however steep (M13's canyon road at
+    /// its walls stood up to 0.8 m off when they were shaped as free ground), the drawn ground is within the surface's 4 cm of the
+    /// simulation's bilinear at the 1.25 m vertices, and between them by no more than the bilinear's own twist over a 1.25 m quad (a
+    /// quarter of the 5 m cell's twist / 16).
     /// </summary>
     [InstallTheory]
     [InlineData("a01")]
@@ -106,8 +106,8 @@ public class DrawnGroundTests(ITestOutputHelper log)
     {
         var (w, g, _) = Load(mission);
         var surf = (TerrainSurface)g.Surface;
-        int held = 0, free = 0;
-        double worst = 0, freeWorst = 0;
+        int held = 0;
+        double worst = 0;
         foreach (var rs in TerrainSurface.Roads(w))
         {
             var dir = rs.B - rs.A;
@@ -122,7 +122,6 @@ public class DrawnGroundTests(ITestOutputHelper log)
                     int sx = (int)Math.Floor(q.X / 5), sz = (int)Math.Floor(q.Y / 5);
                     if (!g.TryQuery(q.X, q.Y, out float h, out _)) continue;
                     double d = Math.Abs(h - w.BilinearHeight(q.X, q.Y));
-                    if (!surf.Strict(sx, sz)) { free++; freeWorst = Math.Max(freeWorst, d); continue; }
                     held++;
                     double twist = Math.Abs(surf.Sample(sx, sz) + surf.Sample(sx + 1, sz + 1) - surf.Sample(sx + 1, sz) - surf.Sample(sx, sz + 1));
                     double bound = TerrainSurface.Tolerance + twist / 64 + 1e-3;
@@ -130,8 +129,7 @@ public class DrawnGroundTests(ITestOutputHelper log)
                     Assert.True(d <= bound, $"{mission} road at {q.X:0.0},{q.Y:0.0}: drawn {d:0.000} m off the original's (bound {bound:0.000})");
                 }
         }
-        log.WriteLine($"{mission}: {held} ribbon points on held cells, worst {worst:0.000} m; {free} on cells not held, worst {freeWorst:0.000} m");
+        log.WriteLine($"{mission}: {held} ribbon points, worst {worst:0.000} m");
         Assert.True(held > 1000);
-        Assert.Equal(0, free);
     }
 }

@@ -68,14 +68,11 @@ public static class GroundReach
         g.TryQuery((r.X0 + (double)i / PerSample) * TerrainSurface.Spacing, (r.Z0 + (double)j / PerSample) * TerrainSurface.Spacing, out float y, out _) ? y : float.NaN);
 
     /// <summary>
-    /// Where a car reaches from the seeds (sample coordinates): the squares of 2 × 2 quads (2.5 m, about a car's width; indexed by their
-    /// low corner's vertex) whose four 1.25 m quads are no steeper than <see cref="Climb"/> anywhere (the gradient at each corner from
-    /// the two edges meeting there, as TerrainSurface reads a cell), from one to the next a quad over; and over the links (X and Z in
-    /// sample coordinates, Y metres: the ends of a bridge or a ramp) from ground at about one end's height to the other's. Read per
-    /// square, not per vertex: the original's bilinear cells stepping a cliff at a slant leave a ridge along their diagonal as narrow as
-    /// a vertex, and a crisp cliff's foot a level strip a quad wide, neither of which a car drives along.
+    /// The squares a car stands on (indexed by their low corner's vertex): 2 × 2 quads (2.5 m, about a car's width) whose four 1.25 m
+    /// quads are no steeper than <see cref="Climb"/> anywhere (the gradient at each corner from the two edges meeting there), and each
+    /// quad's mean height.
     /// </summary>
-    public static bool[] Fill(Grid g, IEnumerable<Vector2> seeds, IReadOnlyList<(Vector3 A, Vector3 B)>? links = null)
+    public static (bool[] Stand, float[] Mean) Stand(Grid g)
     {
         int w = g.W, h = g.H;
         var y = g.Y;
@@ -104,7 +101,22 @@ public static class GroundReach
                 stand[k] = gentle[k] && gentle[k + 1] && gentle[k + w] && gentle[k + w + 1];
             }
         });
-        gentle = stand;
+        return (stand, mean);
+    }
+
+    /// <summary>
+    /// Where a car reaches from the seeds (sample coordinates): the squares of 2 × 2 quads (2.5 m, about a car's width; indexed by their
+    /// low corner's vertex) whose four 1.25 m quads are no steeper than <see cref="Climb"/> anywhere (the gradient at each corner from
+    /// the two edges meeting there, as TerrainSurface reads a cell), from one to the next a quad over; and over the links (X and Z in
+    /// sample coordinates, Y metres: the ends of a bridge or a ramp) from ground at about one end's height to the other's. Read per
+    /// square, not per vertex: the original's bilinear cells stepping a cliff at a slant leave a ridge along their diagonal as narrow as
+    /// a vertex, and a crisp cliff's foot a level strip a quad wide, neither of which a car drives along.
+    /// </summary>
+    public static bool[] Fill(Grid g, IEnumerable<Vector2> seeds, IReadOnlyList<(Vector3 A, Vector3 B)>? links = null)
+    {
+        int w = g.W, h = g.H;
+        var y = g.Y;
+        var (gentle, mean) = Stand(g);
         var reach = new bool[y.Length];
         var queue = new Queue<int>();
         void Start(Vector2 s, float lo = float.NegativeInfinity, float hi = float.PositiveInfinity)
@@ -165,14 +177,19 @@ public static class GroundReach
     }
 
     /// <summary>A connected patch of reached quads: how many, its middle (metres), and its lowest and highest heights.</summary>
-    public readonly record struct Patch(int Count, double X, double Z, float Low, float High)
+    public readonly record struct Patch(int Count, double X, double Z, float Low, float High, int First = -1)
     {
         /// <summary>Its area, square metres.</summary>
         public double Area => Count * Step * Step;
     }
 
     /// <summary>What one surface reaches that the other does not (beyond <see cref="Tolerance"/>), both ways.</summary>
-    public sealed record Result(long Original, long Drawn, long Gained, long Lost, List<Patch> GainedPatches, List<Patch> LostPatches, bool[] GainedMask, bool[] LostMask);
+    public sealed record Result(long Original, long Drawn, long Gained, long Lost, List<Patch> GainedPatches, List<Patch> LostPatches, bool[] GainedMask, bool[] LostMask)
+    {
+        /// <summary>The quads each reaches.</summary>
+        public bool[] ReachOriginal { get; init; } = [];
+        public bool[] ReachDrawn { get; init; } = [];
+    }
 
     /// <summary>Fills both grids from the same seeds and links, and compares.</summary>
     public static Result Compare(Grid original, Grid drawn, IReadOnlyList<Vector2> seeds, IReadOnlyList<(Vector3 A, Vector3 B)>? links = null)
@@ -186,16 +203,171 @@ public static class GroundReach
         var gained = Beyond(b, a, original.W, original.H);
         var lost = Beyond(a, b, original.W, original.H);
         return new Result(a.LongCount(v => v), b.LongCount(v => v), gained.LongCount(v => v), lost.LongCount(v => v),
-            Patches(gained, drawn), Patches(lost, original), gained, lost);
+            Patches(gained, drawn), Patches(lost, original), gained, lost) { ReachOriginal = a, ReachDrawn = b };
     }
 
-    /// <summary>The vertices of <paramref name="mine"/> further than <see cref="Tolerance"/> from every vertex of <paramref name="other"/>.</summary>
+    /// <summary>
+    /// How much the edge of the steep ground (the quads steeper than <see cref="Climb"/>) zigzags in plan: at every edge between a steep
+    /// and a gentle quad, the angle (degrees) between the edge's way across read finely (the steep quads blurred over σ 1.5 quads) and
+    /// broadly (σ 4 quads, a sample). A sample's steps along a slanted or curved edge turn it by up to 90° every 5 m, which the fine
+    /// reading follows and the broad one does not; a smooth edge reads alike at both. The edges counted, the mean angle, its 90th
+    /// percentile, and the part of the turn locked to the samples' grid (the staircase alone: the root mean square of the signed turn's
+    /// mean per place in a sample and way the edge faces).
+    /// </summary>
+    public static (long Edges, double Mean, double P90, double Locked) Jog(Grid g) => Jog(g, null);
+
+    /// <summary><see cref="Jog(Grid)"/>, and with <paramref name="where"/> each region's share (64 × 64 samples, by its corner in metres) of the locked turn squared.</summary>
+    public static (long Edges, double Mean, double P90, double Locked) Jog(Grid g, Dictionary<(int, int), double>? where)
+    {
+        var edges = where is null ? null : new List<(int I, int J, int Bin, double A)>();
+        int w = g.W, h = g.H;
+        var y = g.Y;
+        var steep = new float[y.Length];
+        var valid = new bool[y.Length];
+        double lim = Climb * Step;
+        Parallel.For(0, h - 1, j =>
+        {
+            for (int i = 0; i < w - 1; i++)
+            {
+                int k = j * w + i;
+                float a = y[k], b = y[k + 1], c = y[k + w], d = y[k + w + 1];
+                if (float.IsNaN(a) || float.IsNaN(b) || float.IsNaN(c) || float.IsNaN(d)) continue;
+                static double G(double e1, double e2) => Math.Sqrt(e1 * e1 + e2 * e2);
+                double m = Math.Max(Math.Max(G(b - a, c - a), G(b - a, d - b)), Math.Max(G(d - c, c - a), G(d - c, d - b)));
+                valid[k] = true;
+                steep[k] = m > lim ? 1 : 0;
+            }
+        });
+        float[] Blur(double sigma)
+        {
+            int r = (int)Math.Ceiling(3 * sigma);
+            var kern = Enumerable.Range(-r, 2 * r + 1).Select(t => Math.Exp(-t * t / (2 * sigma * sigma))).ToArray();
+            var tmp = new float[y.Length];
+            var o = new float[y.Length];
+            Parallel.For(0, h, j =>
+            {
+                for (int i = 0; i < w; i++)
+                {
+                    double s = 0, ws = 0;
+                    for (int t = -r; t <= r; t++) { int ii = Math.Clamp(i + t, 0, w - 1); s += kern[t + r] * steep[j * w + ii]; ws += kern[t + r]; }
+                    tmp[j * w + i] = (float)(s / ws);
+                }
+            });
+            Parallel.For(0, h, j =>
+            {
+                for (int i = 0; i < w; i++)
+                {
+                    double s = 0, ws = 0;
+                    for (int t = -r; t <= r; t++) { int jj = Math.Clamp(j + t, 0, h - 1); s += kern[t + r] * tmp[jj * w + i]; ws += kern[t + r]; }
+                    o[j * w + i] = (float)(s / ws);
+                }
+            });
+            return o;
+        }
+        var fine = Blur(1.5);
+        var broad = Blur(4);
+        var angles = new List<double>();
+        // the turn locked to the samples' grid: the signed angle's mean per place in the sample (4 × 4 quads) and way the edge faces (8),
+        // which a sample's steps keep and the relief's own wiggle averages away
+        var sum = new double[16 * 8];
+        var cnt = new int[16 * 8];
+        for (int j = 1; j < h - 2; j++)
+            for (int i = 1; i < w - 2; i++)
+            {
+                int k = j * w + i;
+                if (!valid[k]) continue;
+                foreach (int n in new[] { k + 1, k + w })
+                {
+                    if (!valid[n] || steep[n] == steep[k]) continue;
+                    (double X, double Z) Grad(float[] f) => ((f[k + 1] - f[k - 1] + f[n + 1] - f[n - 1]) * 0.25, (f[k + w] - f[k - w] + f[n + w] - f[n - w]) * 0.25);
+                    var (fx, fz) = Grad(fine);
+                    var (bx, bz) = Grad(broad);
+                    double fl = Math.Sqrt(fx * fx + fz * fz), bl = Math.Sqrt(bx * bx + bz * bz);
+                    if (fl < 1e-4 || bl < 1e-4) continue;
+                    double c = Math.Clamp((fx * bx + fz * bz) / (fl * bl), -1, 1);
+                    double ang = Math.Acos(c) * 180 / Math.PI;
+                    angles.Add(ang);
+                    double sgn = Math.Sign(fx * bz - fz * bx);
+                    int oct = (int)Math.Floor((Math.Atan2(bz, bx) + Math.PI) / (Math.PI / 4)) & 7;
+                    int bin = ((j % PerSample) * PerSample + i % PerSample) * 8 + oct;
+                    sum[bin] += sgn * ang; cnt[bin]++;
+                    edges?.Add((i, j, bin, sgn * ang));
+                }
+            }
+        if (angles.Count == 0) return (0, 0, 0, 0);
+        angles.Sort();
+        double ls = 0; long ln = 0;
+        for (int b = 0; b < sum.Length; b++)
+            if (cnt[b] >= 50) { double m = sum[b] / cnt[b]; ls += m * m * cnt[b]; ln += cnt[b]; }
+        if (edges is not null && ln > 0)
+            foreach (var (i, j, b, a) in edges)
+            {
+                if (cnt[b] < 50) continue;
+                var key = ((int)(Math.Floor(g.WorldX(i) / 320) * 320), (int)(Math.Floor(g.WorldZ(j) / 320) * 320));
+                where![key] = where.GetValueOrDefault(key) + a * sum[b] / cnt[b] / ln;
+            }
+        return (angles.Count, angles.Average(), angles[(int)(angles.Count * 0.9)], ln > 0 ? Math.Sqrt(ls / ln) : 0);
+    }
+
+    /// <summary>
+    /// Where one surface's reach goes on past the other's into a patch: from the patch (the quads of <paramref name="beyond"/> joined to
+    /// <paramref name="start"/>) back through the quads <paramref name="mine"/> reaches and <paramref name="other"/> does not, the nearest
+    /// beside a quad both reach (within <paramref name="slack"/> quads of the nearest): where the way in opens or closes.
+    /// </summary>
+    public static List<int> Gates(bool[] mine, bool[] other, bool[] beyond, int start, int w, int h, int slack = 2)
+    {
+        var depth = new int[mine.Length];
+        Array.Fill(depth, -1);
+        var q = new Queue<int>();
+        // the patch: its beyond quads, eight-connected as Patches joins them
+        var st = new Stack<int>();
+        depth[start] = 0; st.Push(start);
+        while (st.Count > 0)
+        {
+            int k = st.Pop(), i = k % w, j = k / w;
+            q.Enqueue(k);
+            for (int dj = -1; dj <= 1; dj++)
+                for (int di = -1; di <= 1; di++)
+                {
+                    int ii = i + di, jj = j + dj;
+                    if (ii < 0 || jj < 0 || ii >= w || jj >= h) continue;
+                    int n = jj * w + ii;
+                    if (beyond[n] && depth[n] < 0) { depth[n] = 0; st.Push(n); }
+                }
+        }
+        var o = new List<int>();
+        int found = -1;
+        while (q.Count > 0)
+        {
+            int k = q.Dequeue(), i = k % w, j = k / w;
+            if (found >= 0 && depth[k] > found + slack) break;
+            bool gate = false;
+            foreach (int n in new[] { i > 0 ? k - 1 : -1, i < w - 1 ? k + 1 : -1, j > 0 ? k - w : -1, j < h - 1 ? k + w : -1 })
+            {
+                if (n < 0) continue;
+                if (mine[n] && other[n]) gate = true;
+                else if (mine[n] && !other[n] && depth[n] < 0) { depth[n] = depth[k] + 1; q.Enqueue(n); }
+            }
+            if (gate) { o.Add(k); if (found < 0) found = depth[k]; }
+        }
+        return o;
+    }
+
+    /// <summary>The quads of <paramref name="mine"/> further than <see cref="Tolerance"/> from every quad of <paramref name="other"/>.</summary>
     public static bool[] Beyond(bool[] mine, bool[] other, int w, int h)
     {
-        // a chamfer distance from the other's vertices (1 and √2), two passes
-        var d = new float[mine.Length];
+        var d = Distance(other, w, h);
+        var o = new bool[mine.Length];
+        for (int k = 0; k < o.Length; k++) o[k] = mine[k] && d[k] > Tolerance + 1e-3f;
+        return o;
+    }
+
+    /// <summary>Each quad's chamfer distance (1 and √2 a step, in quads) from the nearest of <paramref name="from"/>.</summary>
+    public static float[] Distance(bool[] from, int w, int h)
+    {
+        var d = new float[from.Length];
         const float big = 1e6f, r2 = 1.41421356f;
-        for (int k = 0; k < d.Length; k++) d[k] = other[k] ? 0 : big;
+        for (int k = 0; k < d.Length; k++) d[k] = from[k] ? 0 : big;
         for (int j = 0; j < h; j++)
             for (int i = 0; i < w; i++)
             {
@@ -218,9 +390,7 @@ public static class GroundReach
                 if (i > 0 && j < h - 1) v = Math.Min(v, d[k + w - 1] + r2);
                 d[k] = v;
             }
-        var o = new bool[mine.Length];
-        for (int k = 0; k < o.Length; k++) o[k] = mine[k] && d[k] > Tolerance + 1e-3f;
-        return o;
+        return d;
     }
 
     /// <summary>The connected patches (eight-connected) of a mask, largest first, with heights from <paramref name="g"/>.</summary>
@@ -249,7 +419,7 @@ public static class GroundReach
                         if (mask[q] && !seen[q]) { seen[q] = true; stack.Push(q); }
                     }
             }
-            o.Add(new Patch(n, sx / n, sz / n, lo, hi));
+            o.Add(new Patch(n, sx / n, sz / n, lo, hi, s));
         }
         o.Sort((p, q) => q.Count.CompareTo(p.Count));
         return o;

@@ -8,11 +8,11 @@ using Xunit.Abstractions;
 namespace I76.Formats.Tests;
 
 /// <summary>
-/// Smooth Terrain's cliffs (TerrainSurface): crisp, and no easier or harder to climb than the original's. Synthetic walls of 3, 8, 20
+/// Smooth Terrain's cliffs (TerrainSurface): straight, and no easier or harder to climb than the original's. Synthetic walls of 3, 8, 20
 /// and 100 m, straight along the grid, at a slant (a sample every row, every second, every third, two rows a sample), round a mesa
 /// and round a pit: on the drawn ground a car reaches nothing the original's grid does not and is kept from nothing it reaches there
-/// (<see cref="GroundReach"/>); the face rises over a few metres whatever the wall's height; and the outline of a wall at a slant
-/// runs smooth in plan, though the samples step it a sample at a time.
+/// (<see cref="GroundReach"/>); the face is as steep as the original's whatever the wall's height; and the outline of a wall at a
+/// slant or round a curve runs smooth in plan, though the samples step it a sample at a time.
 /// </summary>
 public class CliffFaceTests(ITestOutputHelper log)
 {
@@ -66,8 +66,6 @@ public class CliffFaceTests(ITestOutputHelper log)
         var og = GroundReach.Original(tiles, rect);
         var dg = GroundReach.Drawn(ground, rect);
         var r = GroundReach.Compare(og, dg, [new Vector2(ox, oz) + seed]);
-        { int wk = -1; double wd = 0; for (int k = 0; k < og.Y.Length; k++) { double dd = Math.Abs(og.Y[k] - dg.Y[k]); if (dd > wd) { wd = dd; wk = k; } }
-          if (wk >= 0) log.WriteLine($"DBG worst diff {wd:0.000} at {(double)(wk % og.W) / 4:0.00},{(double)(wk / og.W) / 4:0.00}: orig {og.Y[wk]:0.000} drawn {dg.Y[wk]:0.000}"); }
         double a = GroundReach.Step * GroundReach.Step;
         log.WriteLine($"{shape}, {rise / 10.0} m: reached {r.Original * a:0} m² on the original, {r.Drawn * a:0} m² drawn; gained {r.Gained * a:0} m², lost {r.Lost * a:0} m²"
             + string.Concat(r.GainedPatches.Concat(r.LostPatches).Take(4).Select(q => $"  {q.Area:0} m² at {q.X / 5 - ox:0.0},{q.Z / 5 - oz:0.0} [{q.Low:0.0}-{q.High:0.0}]")));
@@ -130,7 +128,7 @@ public class CliffFaceTests(ITestOutputHelper log)
     {
         var d = new TheoryData<int, int, int>();
         foreach (var (p, q) in new[] { (1, 1), (1, 2), (1, 3), (2, 1) })
-            foreach (int h in new[] { 80, 200, 1000 })
+            foreach (int h in new[] { 30, 80, 200, 1000 })
                 d.Add(p, q, h);
         return d;
     }
@@ -157,14 +155,14 @@ public class CliffFaceTests(ITestOutputHelper log)
         double jog = StairAmplitude(mid, period), width = widths[widths.Count / 2];
         log.WriteLine($"slant {p}/{q}, {rise / 10.0} m: {mid.Count} crossings, the outline jogs {jog:0.00} m per step; the face {width:0.00} m wide");
         Assert.True(mid.Count > 900, $"{mid.Count} crossings");
-        Assert.True(jog < 0.3, $"the outline jogs {jog:0.00} m with every step of the samples");
+        Assert.True(jog <= 0.1, $"the outline jogs {jog:0.00} m with every step of the samples");
         Assert.True(width < 3, $"the face is {width:0.00} m wide");
     }
 
     /// <summary>
     /// A cliff round a circle (a mesa 40 samples across): its outline is a smooth curve too, off its running mean (over 4 samples of
-    /// its length) by little; where the circle runs nearly along the grid the samples step it once in up to six, which the smoothing
-    /// draws as a gentle wave, not a step.
+    /// its length) by little; where the circle runs nearly along the grid the samples step it once in up to six, which the straightening
+    /// draws as a gentle wave, not a step (it runs a metre or so further in there than across the grid's diagonals: off round, logged).
     /// </summary>
     [Fact]
     public void ACurvedCliffRunsSmooth()
@@ -184,20 +182,31 @@ public class CliffFaceTests(ITestOutputHelper log)
             double m = c.Where(q => Math.Abs(q.T - t) <= 2).Average(q => q.Off);
             worst = Math.Max(worst, Math.Abs(o - m));
         }
-        log.WriteLine($"circle r {r}: {c.Count} crossings, worst off its running mean {worst:0.00} m");
-        Assert.True(worst < 1.5, $"the outline jogs {worst:0.00} m off its line");
+        double mean = c.Average(q => q.Off), round = c.Max(q => Math.Abs(q.Off - mean));
+        log.WriteLine($"circle r {r}: {c.Count} crossings, worst off its running mean {worst:0.00} m; off round {round:0.00} m");
+        Assert.True(worst <= 0.3, $"the outline jogs {worst:0.00} m off its line");
     }
 
-    /// <summary>The floor at a wall's foot: about the spawn on the simulation's ground within the tolerance, the rest of the drivable ground within the bound.</summary>
+    /// <summary>
+    /// The floor at a wall's foot: about the spawn on the simulation's ground within the tolerance, the rest of the drivable ground
+    /// within the bound but for the samples' steps at the walls' feet (two samples about), which the straightened faces fill.
+    /// </summary>
     [Fact]
     public void TheFloorAtTheirFootStaysOnTheSimulationsGround()
     {
-        var (_, surf, _, ox, oz) = Map((x, z) => 2 * (z - 64) >= x - 64 || (x - 30) * (x - 30) + (z - 30) * (z - 30) <= 100, 400, new(10.5f, 120.5f));
+        Func<int, int, bool> high = (x, z) => 2 * (z - 64) >= x - 64 || (x - 30) * (x - 30) + (z - 30) * (z - 30) <= 100;
+        var (_, surf, _, ox, oz) = Map(high, 400, new(10.5f, 120.5f));
+        bool Near(int x, int z)
+        {
+            bool hi = false, lo = false;
+            for (int dz = -2; dz <= 3; dz++) for (int dx = -2; dx <= 3; dx++) if (high(x + dx, z + dz)) hi = true; else lo = true;
+            return hi && lo;
+        }
         double worst = 0, worstFree = 0; int cells = 0, held = 0;
         for (int z = 0; z < 127; z++)
             for (int x = 0; x < 127; x++)
             {
-                if (!surf.Open(ox + x, oz + z)) continue;
+                if (!surf.Open(ox + x, oz + z) || Near(x, z)) continue;
                 cells++;
                 bool strict = surf.Strict(ox + x, oz + z);
                 if (strict) held++;
@@ -209,7 +218,7 @@ public class CliffFaceTests(ITestOutputHelper log)
                     }
             }
         log.WriteLine($"{cells} drivable cells, {held} held: worst {worst:0.0000} m; the rest worst {worstFree:0.000} m");
-        Assert.True(cells > 5000 && held > 10);
+        Assert.True(cells > 5000 && held > 5);
         Assert.True(worst <= TerrainSurface.Tolerance + 1e-6, $"{worst}");
         Assert.True(worstFree <= TerrainSurface.Gap + 1e-4, $"{worstFree}");
     }

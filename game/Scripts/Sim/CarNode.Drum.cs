@@ -18,9 +18,8 @@ public partial class CarNode
 
     /// <summary>
     /// Puts the revolver's drum on weapon <paramref name="weapon"/>'s gun (its turret's gun node when it has one, so it turns
-    /// with it): round the barrel's axis (the gun's longer level side), a third of the way from its breech to the muzzle at
-    /// <paramref name="muzzle"/> (car space). The drum takes the gun's own material and the texel of the gun nearest to it, so
-    /// it is lit and coloured as the gun is in either look.
+    /// with it): round the barrel's axis (the gun's longer level side), three tenths of the way from its breech to the muzzle at
+    /// <paramref name="muzzle"/> (car space), in blued steel.
     /// </summary>
     public void AddDrum(int weapon, Vector3 muzzle)
     {
@@ -39,28 +38,25 @@ public partial class CarNode
         float breech = tipHigh ? lo : hi, front = tipHigh ? hi : lo;
         float length = Mathf.Abs(front - breech);
         var centre = box.GetCenter();
-        centre[axis] = breech + (front - breech) * 0.33f;
+        centre[axis] = breech + (front - breech) * 0.3f;
         int other = axis == 0 ? 2 : 0;
-        float radius = Mathf.Clamp(0.42f * Mathf.Max(box.Size.Y, box.Size[other]), 0.09f, 0.24f);
-        float half = Mathf.Clamp(length * 0.16f, 0.1f, 0.24f);
-        // the texel of the gun nearest the drum: its colour there
-        var arrays = mesh.SurfaceGetArrays(0);
-        var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-        var uvs = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
-        Vector2 uv = Vector2.Zero;
-        float best = float.MaxValue;
-        for (int i = 0; i < verts.Length && i < uvs.Length; i++)
-        {
-            float d = verts[i].DistanceSquaredTo(centre);
-            if (d < best) { best = d; uv = uvs[i]; }
-        }
-        var drum = Drum(radius, half, uv, mesh.SurfaceGetMaterial(0));
+        // standing proud of the gun's body all round, as a revolver's cylinder does of its frame
+        float radius = Mathf.Clamp(0.7f * Mathf.Max(box.Size.Y, box.Size[other]), 0.12f, 0.4f);
+        float half = Mathf.Clamp(length * 0.14f, 0.1f, 0.26f);
+        var drum = Drum(radius, half, DrumSteel);
         var basis = axis == 0 ? new Basis(Vector3.Back, Mathf.Pi / 2) : new Basis(Vector3.Right, Mathf.Pi / 2);
         gun.AddChild(new MeshInstance3D { Mesh = drum, Transform = new Transform3D(basis, centre), Name = "Drum" });
+        GD.Print($"car: the Devolver's drum on weapon {weapon}, radius {radius:0.00} m");
     }
 
     /// <summary>A fluted cylinder along y: 18 sides, every third set in (the six flutes), capped at both ends.</summary>
-    private static ArrayMesh Drum(float r, float half, Vector2 uv, Material? material)
+    /// <summary>The drum's blued steel, drawn from both sides.</summary>
+    private static readonly StandardMaterial3D DrumSteel = new()
+    {
+        AlbedoColor = new Color(0.2f, 0.21f, 0.23f), Metallic = 0.7f, Roughness = 0.4f, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+    };
+
+    private static ArrayMesh Drum(float r, float half, Material material)
     {
         const int Sides = 18;
         var st = new SurfaceTool();
@@ -74,7 +70,7 @@ public partial class CarNode
         {
             // the normal outward, the corners clockwise seen from outside (Godot's front face)
             var n = (b - a).Cross(c - a).Normalized();
-            foreach (var p in new[] { a, c, b }) { st.SetNormal(n); st.SetUV(uv); st.AddVertex(p); }
+            foreach (var p in new[] { a, c, b }) { st.SetNormal(n); st.AddVertex(p); }
         }
         for (int k = 0; k < Sides; k++)
         {
@@ -84,7 +80,7 @@ public partial class CarNode
             Tri(new Vector3(0, -half, 0), a0, a1);
         }
         var m = st.Commit();
-        if (material is not null) m.SurfaceSetMaterial(0, material);
+        m.SurfaceSetMaterial(0, material);
         return m;
     }
 }

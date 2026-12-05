@@ -12,10 +12,10 @@ public class WireTests
     private static readonly I76.Formats.Imaging.CarPaint Red = new(new I76.Formats.Imaging.PaintColour(200, 10, 20), new I76.Formats.Imaging.PaintColour(1, 2, 3), I76.Formats.Imaging.PaintFinish.Metallic);
 
     [Fact]
-    public void TheProtocolIs30()
+    public void TheProtocolIs31()
     {
-        Assert.Equal(30, Protocol.Version);   // 30: co-op poems (29: a melee arena's own vehicles; 28: the host's Smooth Terrain; 27: the co-op lobby's rename, and the sim's portable maths)
-        Assert.Equal(23, I76.Sim.Save.SnapshotHeader.CurrentVersion);   // 23: a car's handguns by their file (the hand-held weapons)
+        Assert.Equal(31, Protocol.Version);   // 31: the cars burning with napalm (30: co-op poems; 29: a melee arena's own vehicles; 28: the host's Smooth Terrain; 27: the co-op lobby's rename, and the sim's portable maths)
+        Assert.Equal(24, I76.Sim.Save.SnapshotHeader.CurrentVersion);   // 24: the napalm burns (23: a car's handguns by their file)
     }
 
     /// <summary>The host's ignition lock (protocol 23): the join accept's last byte and one of the listing's host rules; an older listing without them reads as off.</summary>

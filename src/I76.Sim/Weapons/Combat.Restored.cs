@@ -108,8 +108,9 @@ public sealed partial class Combat
 
     /// <summary>
     /// After an Unhappiness Delivery System's stream is built: every <see cref="PuddleEvery"/> s of its life a puddle of burning
-    /// napalm (a fire drop, kind 0x11, with the weapon's ordnance) on the ground under the stream's end, when the end is within
-    /// <see cref="PuddleReach"/> of it; it burns <see cref="PuddleLife"/> s.
+    /// napalm (a fire drop, kind 0x11, with the weapon's ordnance) where the stream comes down: where it first runs into the
+    /// ground (a slope, a bank), else on the ground under its end when that is within <see cref="PuddleReach"/> of it; it burns
+    /// <see cref="PuddleLife"/> s.
     /// </summary>
     private void UdsPuddles(Flame f, float dt)
     {
@@ -117,9 +118,15 @@ public sealed partial class Combat
         f.Puddle += dt;
         if (f.Puddle < PuddleEvery) return;
         f.Puddle -= PuddleEvery;
+        // where the stream comes down: its first cross-section at or under the ground (into a slope or a bank), else its end
         var end = f.PrevEnd;
+        for (int i = 1; i < f.Count; i++)
+        {
+            var c = (f.Cross[i * 3] + f.Cross[i * 3 + 1] + f.Cross[i * 3 + 2]) / 3f;
+            if (c.Y <= World.Ground.Query(c.X, c.Y, c.Z).Height) { end = c; break; }
+        }
         var (h, n) = World.Ground.Query(end.X, end.Y, end.Z);
-        if (end.Y - h > PuddleReach || end.Y < h - 1f) return;
+        if (end.Y - h > PuddleReach) return;
         var pos = new Vector3(end.X, h + 0.0001f, end.Z);
         var fwd = f.Owner.Rot.Forward - n * Vector3.Dot(f.Owner.Rot.Forward, n);
         if (fwd.LengthSquared() < 1e-6f) fwd = Vector3.Cross(Vector3.UnitX, n);

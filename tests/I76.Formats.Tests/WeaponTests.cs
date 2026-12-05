@@ -21,8 +21,8 @@ public class WeaponTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.All(mg.GunPoints, g => Assert.NotNull(g));
         Assert.Contains(mg.Geometry, n => n.Name == "GMLP11GN");
         int n = 0;
-        // the install's own (the port's restored cut weapons are made in memory: CutWeapons)
-        foreach (var name in TestInstall.Vfs.Names.Where(x => x.EndsWith(".gdf", StringComparison.OrdinalIgnoreCase) && !CutWeapons.Builders.ContainsKey(x)).Order())
+        // the shipped ones (the port's restored cut weapons are made in memory: CutWeapons)
+        foreach (var name in TestInstall.Vfs.Names.Where(x => x.EndsWith(".gdf", StringComparison.OrdinalIgnoreCase) && !CutWeapons.Builders.ContainsKey(x) && RestoredWeapons.Of(x) is null).Order())
         {
             var g = Gdf(name);
             Assert.NotNull(g.Ordnance);
@@ -171,7 +171,8 @@ public class TurretModelTests(Xunit.Abstractions.ITestOutputHelper log)
                 var g = GizmoDef.Read(name, vfs.Read(name))!;
                 if (!g.MountsAsTurret) continue;
                 n++;
-                static bool Identity(float[] r) => r.Select((x, i) => System.MathF.Abs(x - (i % 4 == 0 ? 1 : 0))).Max() < 1e-3f;
+                // unrotated, at most scaled alike on every axis (the restored Devolver Turret is the 30mm's a fifth bigger)
+                static bool Identity(float[] r) => r.Select((x, i) => System.MathF.Abs(x / r[0] - (i % 4 == 0 ? 1 : 0))).Max() < 1e-3f;
                 Assert.True(g.GunPoint(3) is null || Identity(g.GunPoint(3)!.Rotation), $"{name}: GPOF[2] rotated");
                 foreach (var node in g.Geometry.Where(x => x.Name.Length >= 8 && char.ToUpperInvariant(x.Name[3]) == 'T'))
                     Assert.True(Identity(node.Transform.Rotation), $"{name}: {node.Name} rotated");

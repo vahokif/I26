@@ -868,7 +868,9 @@ public partial class CombatView : Node3D
                         _fx.Explode(G(i.At), 13f, 5.0, new Color(0.22f, 0.19f, 0.15f), 1f);
                         I76.Game.World.BrushImpacts.Blast(G(i.At), 14f, 1f);
                     }
-                    else if (Combat.Effects(i.Effect) is { } cx && Sprites?.Get(cx) is { } clook) Animate(clook with { Size = clook.Size * 2.5f }, i.At);
+                    // (raised by a third of its size: the bigger sprite would stand half in the new bowl)
+                    else if (Combat.Effects(i.Effect) is { } cx && Sprites?.Get(cx) is { } clook)
+                        Animate(clook with { Size = clook.Size * 2.5f }, i.At + new System.Numerics.Vector3(0, clook.Size * 2.5f * 0.33f, 0));
                     else Flash(i.At, 6f, 1.0);
                     break;
                 case Impact i:

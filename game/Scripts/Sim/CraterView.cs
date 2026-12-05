@@ -146,6 +146,9 @@ public partial class CraterView : Node3D
 
     // ---- the bombs ----
 
+    /// <summary>The bomb drawn bigger than its canisters' 0.6 m (the round itself is a point): big enough to be seen from a car.</summary>
+    private const float BombScale = 1.4f;
+
     private sealed class Bomb
     {
         public required Node3D Root;
@@ -163,10 +166,13 @@ public partial class CraterView : Node3D
 
     private void Materials(bool modern)
     {
-        _canMat = new StandardMaterial3D { AlbedoColor = new Color(0.27f, 0.29f, 0.2f), Metallic = 0.55f, Roughness = 0.45f, ShadingMode = modern ? BaseMaterial3D.ShadingModeEnum.PerPixel : BaseMaterial3D.ShadingModeEnum.PerVertex };
-        _bandMat = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.12f, 0.12f), Metallic = 0.3f, Roughness = 0.6f, ShadingMode = _canMat.ShadingMode };
+        // the 1997 look: lit per vertex with no shine, as its models are
+        var shading = modern ? BaseMaterial3D.ShadingModeEnum.PerPixel : BaseMaterial3D.ShadingModeEnum.PerVertex;
+        var specular = modern ? BaseMaterial3D.SpecularModeEnum.SchlickGgx : BaseMaterial3D.SpecularModeEnum.Disabled;
+        _canMat = new StandardMaterial3D { AlbedoColor = new Color(0.27f, 0.29f, 0.2f), Metallic = modern ? 0.55f : 0, Roughness = modern ? 0.45f : 1, ShadingMode = shading, SpecularMode = specular };
+        _bandMat = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.12f, 0.12f), Metallic = modern ? 0.3f : 0, Roughness = modern ? 0.6f : 1, ShadingMode = shading, SpecularMode = specular };
         _lampOn = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1f, 0.12f, 0.06f), EmissionEnabled = true, Emission = new Color(1f, 0.1f, 0.05f), EmissionEnergyMultiplier = 4f };
-        _lampOff = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.04f, 0.03f), Roughness = 0.3f, ShadingMode = _canMat.ShadingMode };
+        _lampOff = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.04f, 0.03f), Roughness = modern ? 0.3f : 1, ShadingMode = shading, SpecularMode = specular };
     }
 
     /// <summary>Two canisters side by side along the bomb's forward, strapped by two bands, a lamp on the strap between them.</summary>
@@ -175,8 +181,8 @@ public partial class CraterView : Node3D
         if (_can is null)
         {
             _can = new CapsuleMesh { Radius = 0.13f, Height = 0.62f, RadialSegments = 12, Rings = 3 };
-            _band = new BoxMesh { Size = new Vector3(0.36f, 0.2f, 0.05f) };
-            _lampMesh = new SphereMesh { Radius = 0.045f, Height = 0.07f, RadialSegments = 8, Rings = 4, IsHemisphere = true };
+            _band = new BoxMesh { Size = new Vector3(0.58f, 0.28f, 0.06f) };
+            _lampMesh = new SphereMesh { Radius = 0.07f, Height = 0.1f, RadialSegments = 8, Rings = 4, IsHemisphere = true };
             Materials(_modern);
         }
         var root = new Node3D();
@@ -184,7 +190,7 @@ public partial class CraterView : Node3D
             root.AddChild(new MeshInstance3D { Mesh = _can, MaterialOverride = _canMat, Position = new Vector3(x, 0.13f, 0), Rotation = new Vector3(Mathf.Pi / 2, 0, 0) });
         foreach (float z in new[] { -0.16f, 0.16f })
             root.AddChild(new MeshInstance3D { Mesh = _band, MaterialOverride = _bandMat, Position = new Vector3(0, 0.13f, z), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        var lamp = new MeshInstance3D { Mesh = _lampMesh, MaterialOverride = _lampOff, Position = new Vector3(0, 0.235f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        var lamp = new MeshInstance3D { Mesh = _lampMesh, MaterialOverride = _lampOff, Position = new Vector3(0, 0.27f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         root.AddChild(lamp);
         AddChild(root);
         return new Bomb { Root = root, Lamp = lamp, Seen = _t };
@@ -212,7 +218,7 @@ public partial class CraterView : Node3D
                 if (r.Kind != Combat.CraterKind) continue;
                 _live.Add(r);
                 if (!_bombs.TryGetValue(r, out var b)) _bombs[r] = b = MakeBomb();
-                b.Root.Transform = new Transform3D(Coords.ToGodot(r.Rot.ToEngine()), G(r.Pos));
+                b.Root.Transform = new Transform3D(Coords.ToGodot(r.Rot.ToEngine()).Scaled(Vector3.One * BombScale), G(r.Pos));
                 double left = FuseLeft(r, b);
                 double period = left > 1.5 ? 0.8 : left > 0.6 ? 0.3 : 0.12;
                 bool on = (_t - b.Seen) % period < period * 0.35;
@@ -233,7 +239,7 @@ public partial class CraterView : Node3D
 
     private static OmniLight3D AddLight(Node3D root)
     {
-        var l = new OmniLight3D { LightColor = new Color(1f, 0.15f, 0.08f), LightEnergy = 1.6f, OmniRange = 3.5f, Position = new Vector3(0, 0.35f, 0), ShadowEnabled = false };
+        var l = new OmniLight3D { LightColor = new Color(1f, 0.15f, 0.08f), LightEnergy = 2.5f, OmniRange = 4f, Position = new Vector3(0, 0.35f, 0), ShadowEnabled = false };
         root.AddChild(l);
         return l;
     }

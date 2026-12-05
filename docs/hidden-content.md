@@ -262,3 +262,50 @@ dropper tier 1 for SMOKE SCREEN. No definition, round, effect or sound.
 | sound | `doil.wav` (the oil dropper's hiss) once a cloud |
 | look | modern: the damage smoke's billows (its modern shader, pale grey) through the smoke layer, which caps a column's opacity and thins puffs by the cockpit camera; 1997: the damage smoke's sprites (`xwp1`, some `xsg1`), point-sampled at its 0.6 alpha, a few metres wide, puffed per tick across the cloud, faded out 2 to 6 m from the camera so a car in it still sees out (`SmokeScreens`) |
 | restrictions | base game: its own line under the droppers (whose header then sits a line higher, so the Car-E-Racer still fits); Nitro Pack: no line of its own (the art's left half is full): All Droppers and All Weapons cover it; `i26-server --restrict gsmoke` (or `6:1`, `droppers`) |
+
+### Devolver and Unhappiness Delivery System
+
+The garage's PARTS CATALOG lists items it marks "Call !": parts the game never shipped. Some left art, plates or code; the
+Devolver and the Unhappiness Delivery System left only their names. I26 builds them as new weapons, in the game's spirit,
+behind **Hidden Weapons & Cars**: offered in CONFIGURE CHASSIS only with it on, refused by a server whose host has it off
+(`HiddenContent.IsRestored`: hidden by both shells' rule, complete for the setting), never in the trip's salvage and never on an
+A.I. car (no stock variant names them; the debug car skips them). Each has a turret twin, as the catalogue's footnote promises
+for flamethrowers and slug throwers.
+
+Their `.gdf` files are made in memory when the install is opened (`I76.Formats.Bwd2.RestoredWeapons`, served by `AssetVfs`
+under their names; a file on disk of that name wins): a shipped donor's file with new GDFC numbers, so the parts database,
+the garage, the car check, WEAPON RESTRICTIONS, the savestate and every client see ordinary weapons. Nothing is written to the
+install.
+
+| file | name | class / tier | donor | damage | rate, burst, delay | ammo | weight | garage art | plate |
+|---|---|---|---|---|---|---|---|---|---|
+| `gcdevolv` / `tcdevolv` | Devolver / Devolver Turret | 2/9, 2/109 | `gcheavy` / `tcheavy` (30mm), model and muzzles ×1.2 | 130 (ballistic) | 4/s, 6, 3 s | 180 | 175 | the 30mm's (`slg06`) | DEVOLVER, DEVOLVER TRT |
+| `gfuds` / `tfuds` | Unhappiness DS / Unhappiness Trt | 5/4, 5/104 | `gfheavy` / `tfheavy` (Napalm Hose), OGEO from `gfirdrop` | 50 a point (fire) | 20/s | 550 | 110 | the Pyro-Tomic's (`flm04`) | U.D.S., U.D.S. TURRET |
+
+Tier 9 for the Devolver: 7 and 8 would put its turret on the Nitro Pack's gunner MGs (2/107, 2/108), and from 10 the 1997 rule
+makes a gun a turret. The Unhappiness Delivery System's 4 is free in both games.
+
+- **Devolver.** A revolver cannon: six heavy shells 0.25 s apart (the burst runs on once started, so a tap empties the
+  cylinder), then 3 s to reload it; each shell hits as a cannon's (130, between the 25mm's 60 and the 30mm's 150). A fluted
+  drum is drawn on the gun (`CarNode.AddDrum`, in the gun's own material), its shot is the 30mm's sample pitched down and the
+  cylinder clunks home (the gear lever's sound) when the reload ends. Its plate shows the rounds left in the cylinder only
+  through the counter (the plate system has one picture a weapon); `Combat.CylinderRounds` is the count.
+- **Unhappiness Delivery System.** Sticky napalm: the heavy stream (the Napalm Hose's frames and sounds, tinted crimson in both
+  looks, its hiss pitched down) with at most 12 cross-sections (`Combat.UdsLinks`; the others reach 19). A car the stream (or a
+  puddle) touches burns (`Combat.Burns`): 4 s from the last touch at twice the weapon's damage a second on the fire channel,
+  at the touch's place on the car, the shooter's difficulty factor in it and the shooter credited; another touch restarts the
+  time and keeps the higher rate (burns do not stack). The damage is dealt in whole points as it falls due, so 4 s burn 400 at
+  any tick rate. While the stream is out it lays a burning puddle under its end every 0.4 s (within 2.5 m of the ground): a
+  fire drop (kind 0x11) with the weapon's ordnance and the Fire-Dropper's ground-fire model, burning 3 s, 5 a tick on what
+  stands in it, and setting it burning. A burning car shows the wreck fire's flames, embers and light (modern) or the
+  original's xflht1 bursts over its body (1997).
+- **Network.** The burning cars go to the clients in the snapshot's tail (protocol 30: car and time left, for the views; the
+  damage is the server's); the puddles are rounds (a client takes a round of the Unhappiness Delivery System for a puddle).
+  The burns and each stream's puddle clock are in the savestate (format 22).
+- **WEAPON RESTRICTIONS.** The art has no line left for them, so they are on a page of their own, MORE, between the weapons
+  and the specials (the page button steps WEAPONS → MORE → SPECIALS): the same blank art as SPECIALS with "WEAPONS" lettered
+  back (or the drawn pop-up), each class under its group's header (`RestrictionChecklist.RestoredRows`). The boxes are one
+  list with the weapons page's, so a header on either page covers both, and the server's check is the usual (class, tier) one.
+- **Plates** (`RestoredPlates`): lettered at run time in the shipped plates' own Dymo lettering: the EMPTY plate's tape with its
+  word taken off, each letter cut from a shipped plate whose words are known, lit and unlit from the lit and unlit plates; the
+  V, which no plate has, drawn in the U's stroke and colour.

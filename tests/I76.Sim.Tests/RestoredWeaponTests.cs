@@ -150,7 +150,7 @@ public class RestoredWeaponTests(Xunit.Abstractions.ITestOutputHelper log)
             Assert.True(list.Checked[main.Count + more.FindIndex(r => r.Tier == 109)]);
             Assert.True(list.Build().Restricts(2, 9));
             // the restored rows keep the base game's page as it was (the Car-E-Racer still on it)
-            Assert.Contains(main, r => r.Class == 6 && r.Tier == 6);
+            if (!vfs.Install.IsNitro) Assert.Contains(main, r => r.Class == 6 && r.Tier == 6);
         }
     }
 
@@ -187,7 +187,9 @@ public class RestoredWeaponTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.Equal(r.Weapon.Def.Ammo - (uint)shots.Count, (uint)r.Weapon.Ammo);
         // the plate's count: down through the burst, empty through the reload, full again
         Assert.Equal([5, 4, 3, 2, 1, 0], cylinder.Distinct().Take(6));
-        Assert.Contains(6, cylinder);
+        // let go after the reload: a full cylinder
+        for (int i = 0; i < rate.TicksFor(5f); i++) { Hold(r, false); r.Combat.Frame(rate.TickSeconds); }
+        Assert.Equal(6, Combat.CylinderRounds(r.Weapon));
     }
 
     /// <summary>A tap fires the whole cylinder (the burst runs on without the trigger), as a revolver fanned.</summary>

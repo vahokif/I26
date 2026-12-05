@@ -606,7 +606,7 @@ the original; single player stays the base melee. They are here server-side
   car (`SimSession.EndBrake`), and a client's prediction from the end event's server tick (`MeleeClient.EndTick`), so
   the predicted car does not snap back. The original holds its car the same way while a network regen's fresh car is
   pending; here a regen's car comes at once.
-- **Wire.** Protocol version 30 carries a co-op seat's poetry key (`CarCommands.Poem`, which a melee's server still drops) and names a
+- **Wire.** Protocol version 31 adds the cars burning with the Unhappiness Delivery System's napalm (docs/hidden-content.md §6): the snapshot tail's script byte has bit 8, a count, then each car's id and its time left in sixteenths of a second (`BurnState`); and keeps builds apart whose savestates are format 23 and 24 (the burns). Protocol version 30 carries a co-op seat's poetry key (`CarCommands.Poem`, which a melee's server still drops) and names a
   poetry line's seat as its radio line's speaker (`RadioEvent.Seat`, −3 − seat, in the event and the join accept's line on the air), and keeps
   builds apart whose host migration hands over a savestate of format 21, which has no poem mark on the CB's lines (format 22). Protocol version 29 changes nothing in a message: it keeps builds apart whose melee arenas have no vehicles of
   their own (up to 28) from those that build a map's placed cars, helicopters and guns (above, "The arena's own vehicles"),

@@ -43,7 +43,7 @@ public static class DebugCar
             .Select(p => (p, g: GizmoDef.Read(p.Stem, vfs.TryRead(p.Stem) ?? [])))
             .Where(x => x.g is not null).Select(x => (x.p, g: x.g!)).ToList();
         string? Pick(Func<GizmoDef, bool> cls, Func<GizmoDef, double> score, string[] banned) =>
-            gizmos.Where(x => cls(x.g) && !banned.Any(b => x.p.Stem.StartsWith(b, StringComparison.OrdinalIgnoreCase)))
+            gizmos.Where(x => cls(x.g) && !HiddenContent.IsRestored(x.p.Stem) && !banned.Any(b => x.p.Stem.StartsWith(b, StringComparison.OrdinalIgnoreCase)))
                 .OrderBy(x => score(x.g)).Select(x => x.p.Stem).LastOrDefault();
         string? cannon = Pick(g => g.Class == 2, g => g.Damage, BannedWeapons);                       // heaviest shot: gcheavy
         string? gun = Pick(g => g.Class == 2, g => g.Damage * g.Rate, BannedWeapons);                  // most damage a second: gmheavy

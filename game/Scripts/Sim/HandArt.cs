@@ -297,8 +297,9 @@ public static class HandArt
                 break;
             case HandKind.M79:
                 // the "pirate" M79: the fat 40 mm tube, its break-open action, a walnut pistol grip, the leaf sight up
-                Cyl(o, Mat.Olive, 0, 0, 0.026f, 0.04f, 0.3f, 12);
-                Box(o, Mat.Olive, -0.024f, 0.024f, -0.03f, 0.022f, -0.03f, 0.05f);
+                Cyl(o, Mat.Olive, 0, 0, 0.026f, -0.01f, 0.3f, 12);
+                Cyl(o, Mat.Metal, 0, 0, 0.012f, -0.012f, 0.0f, 10);
+                Box(o, Mat.Olive, -0.016f, 0.016f, -0.04f, -0.012f, -0.03f, 0.05f);
                 Box(o, Mat.Wood, -0.016f, 0.016f, -0.13f, -0.025f, -0.08f, -0.02f);
                 Box(o, Mat.Metal, -0.012f, 0.012f, 0.024f, 0.06f, 0.06f, 0.075f);
                 break;

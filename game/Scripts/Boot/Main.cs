@@ -189,6 +189,9 @@ public partial class Main : Node3D
     /// <summary>The loading screen is up and the mission is being built: frames and keys wait.</summary>
     private bool _loading;
 
+    /// <summary>This scene is the first start's shader warm-up (ShaderWarmup): its arena runs under the boot screen and takes no keys.</summary>
+    private bool _shaderWarmup;
+
     private static bool _buildPrinted;
 
     /// <summary>For the switch guard (<see cref="SwitchProbe"/>): the install this scene runs, and whether a mission is built and running.</summary>
@@ -336,6 +339,17 @@ public partial class Main : Node3D
             else { _opt.Drive = null; _editorMode = true; }
             _opt.NoMusic = true; _opt.SkipMovies = true;
         }
+        // the first start on this graphics card, driver and settings: the renderer's pipelines made under the boot screen first, in
+        // the arena's world, which is then dropped for the start-up movies and the menu (ShaderWarmup)
+        if (NextMission is null && !_opt.MissionGiven && _opt.Install is not null && !_menuShown && !_opt.Network && !I76.Game.Editor.EditorSession.Active
+            && ShaderWarmup.Due(_opt.Mode1997, _opt.Screenshot is not null) && ShaderWarmup.ArenaIn(new GameInstall(_opt.Install)) is { } arena)
+        {
+            _shaderWarmup = true;
+            ShaderWarmup.Begin(_opt.Mode1997);
+            BootSplash.KeepThroughReload(GetTree());
+            _opt.Mission = arena; _opt.MissionGiven = true; _opt.Melee = true; _opt.Drive = ""; _opt.NoMusic = true; _opt.SkipMovies = true;
+            _opt.HoldFire = true; _opt.HoldThrottle = true;
+        }
         if (NextMission is { } next)
         {
             _opt.Mission = next; _opt.MissionGiven = true; _opt.Drive ??= _launch?.Car ?? DebugCar ?? ""; NextMission = null;
@@ -358,6 +372,7 @@ public partial class Main : Node3D
             var loadError = _lastLoadError;
             _lastLoadError = null;
             I76.Game.Shell.Shell.DropCarriedMusic(GetTree());
+            HoldGameSound(false);   // (held through a shader warm-up's arena)
             PlayMovies(install, startup, () => AddChild(new I76.Game.Shell.Shell
             {
                 Install = install, Name = "Shell", Faithful = _opt.Mode1997,
@@ -412,7 +427,7 @@ public partial class Main : Node3D
                 await loading.FadeIn();
             }
             MissionBuilder.Trace("loading card up");
-            BootSplash.Dismiss(now: true);
+            if (!_shaderWarmup) BootSplash.Dismiss(now: true);
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             if (!IsInsideTree()) return;
         }
@@ -465,6 +480,7 @@ public partial class Main : Node3D
         await RunSteps(FinishSteps(sliced: false), sliced: false);
         load.Dispose();
         if (loading is not null) await WarmEffects();
+        if (_shaderWarmup && loading is not null) { await FinishShaderWarmup(loading); return; }
         if (loading is not null)
         {
             // back out to black with the mission held still, then the briefing or the mission itself
@@ -2917,7 +2933,7 @@ public partial class Main : Node3D
     private void UpdateMouseCapture()
     {
         if (_editor is not null) return;   // the editor camera captures the pointer for its own drags
-        bool inMission = _sim is not null && !_inMenu && _menu is null && !_loading && _picture is null && !_installerOnly && _reconfig is null && _dev is null
+        bool inMission = _sim is not null && !_inMenu && _menu is null && !_loading && !_shaderWarmup && _picture is null && !_installerOnly && _reconfig is null && _dev is null
             && _opt.Install is not null;
         bool chase = !CameraHeld && _chase is { Current: true, Fixed: null };
         bool cockpit = !CameraHeld && _car?.CockpitCamera?.Current == true && _pit is { Binoculars: false } && I76.Formats.Input.DashToggle.FreeLookAllowed(_pit.Dash3D);
@@ -3036,7 +3052,7 @@ public partial class Main : Node3D
             LeavePlaytest();
             return;
         }
-        if (_sim is null || _inMenu || _menu is not null || _loading || _picture is not null || _gamePaused) return;
+        if (_sim is null || _inMenu || _menu is not null || _loading || _shaderWarmup || _picture is not null || _gamePaused) return;
         // the pad's B skips a skippable cut-scene as Esc does (Start already is the menu key, which skips there)
         if (e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B } skipB && GodotPads.IsStandard(skipB.Device) && SkipPolled && (_net is null || NetCoop) && SkipsCutscenes)
         {
@@ -3134,7 +3150,7 @@ public partial class Main : Node3D
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (_inMenu || _menu is not null || _loading || _picture is not null || _installerOnly || InstallerScreen.Busy || _reconfig is not null || BriefingUp) return;
+        if (_inMenu || _menu is not null || _loading || _shaderWarmup || _picture is not null || _installerOnly || InstallerScreen.Busy || _reconfig is not null || BriefingUp) return;
         // the typed cheats first, as the original hands every code to the cheat matcher before the menus and the game keys
         if (_sim is not null && e is InputEventKey { Pressed: true } ck && GameKeys.CodeOf(ck) is var cc && (cc & 0xff00) == 0x300)
             TypedCheat(_typer.Push(cc));

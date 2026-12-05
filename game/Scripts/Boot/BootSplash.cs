@@ -100,6 +100,12 @@ public static class BootSplash
         catch (System.Exception ex) { GD.PushWarning($"boot splash: picture not made ({ex.Message})"); }
     }
 
+    /// <summary>The overlay kept over the next scene reload (the shader warm-up's world dropped for the menu): moved under the tree's root.</summary>
+    internal static void KeepThroughReload(SceneTree tree)
+    {
+        if (_overlay is { } o && GodotObject.IsInstanceValid(o) && o.GetParent() != tree.Root) o.CallDeferred(Node.MethodName.Reparent, tree.Root, false);
+    }
+
     /// <summary>Fades the overlay out (quickly), if there is one; <paramref name="now"/> takes it away at once (before a build that holds the frame, where a fade would not run).</summary>
     public static void Dismiss(bool now = false)
     {

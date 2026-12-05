@@ -114,12 +114,7 @@ public partial class Main
         if (_opt.Drive is not null) ApplyCarHooks(builder);
         int vegLevel = _opt.Mode1997 ? 0 : VegetationNode.LevelFor(settings.Vegetation);
         // the game's code compiled meanwhile, so its first runs under the movie do not wait for the JIT
-        _ = System.Threading.Tasks.Task.Run(() =>
-        {
-            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            int n = JitWarm.Prepare(typeof(Main).Assembly, typeof(I76.Sim.Session.SimSession).Assembly, typeof(I76.Formats.Assembly.MissionWorld).Assembly);
-            if (n > 0) GD.Print($"briefing load: {n} methods compiled ahead in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms");
-        });
+        JitWarm.Start("briefing load");
         MissionBuilder.Trace("build: on its own thread, under the briefing");
         var thread = new System.Threading.Thread(() =>
         {

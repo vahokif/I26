@@ -79,8 +79,8 @@ public partial class ModernFx : Node3D
         }
         _strip = st.Commit();
 
-        // sparks: hot streaks along their velocity, falling and fading
-        var sparkShader = new Shader
+        // sparks: hot streaks along their velocity, falling and fading (one shader for every ModernFx: the rehearsal's pipelines are the game's)
+        var sparkShader = _sparkShader ??= new Shader
         {
             Code = """
                 shader_type spatial;
@@ -128,6 +128,8 @@ public partial class ModernFx : Node3D
             ScaleCurve = Curve1((0, 0.5f), (1, 3f)),
         };
     }
+
+    private static Shader? _sparkShader, _starShader, _emberShader;
 
     private static GradientTexture1D Ramp(params (float At, Color C)[] stops) =>
         new() { Gradient = new Gradient { Offsets = stops.Select(s => s.At).ToArray(), Colors = stops.Select(s => s.C).ToArray() } };
@@ -227,7 +229,7 @@ public partial class ModernFx : Node3D
         Size = new Vector3(0.1f, 0.7f, 0.1f),
         Material = new ShaderMaterial
         {
-            Shader = new Shader
+            Shader = _starShader ??= new Shader
             {
                 Code = """
                     shader_type spatial;
@@ -695,7 +697,7 @@ public partial class ModernFx : Node3D
         Size = new Vector2(0.12f, 0.12f),
         Material = new ShaderMaterial
         {
-            Shader = new Shader
+            Shader = _emberShader ??= new Shader
             {
                 Code = """
                     shader_type spatial;

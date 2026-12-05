@@ -644,8 +644,8 @@ public partial class CombatView : Node3D
 
     /// <summary>
     /// The first-use rehearsal of the explosion effects, in a private ModernFx (the game's own is not touched) at <paramref name="at"/>,
-    /// out of everyone's sight; <see cref="EndWarm"/> frees it. The renderer makes a material's pipelines when its instance is made,
-    /// seen or not.
+    /// drawn under the loading card; <see cref="EndWarm"/> frees it (its materials are held: Boot/WarmHold). The renderer makes the
+    /// last of a material's pipelines when it is drawn.
     /// </summary>
     public void Warm(Vector3 at)
     {
@@ -714,7 +714,7 @@ public partial class CombatView : Node3D
 
     /// <summary>
     /// The rounds' own looks, made behind the loading card as their first shots would make them, each drawn once at
-    /// <paramref name="at"/> (out of sight) so that its pipelines are made: the model of every weapon on the field whose round has
+    /// <paramref name="at"/> (under the loading card) so that its pipelines are made: the model of every weapon on the field whose round has
     /// one (a mine, a Blox, a rocket, a mortar shell: its mesh, textures and materials; the first landmine dropped cost 31 ms,
     /// most of it the material's shader), the rocket's body, the slicks' and the fireball's animated frames (the original's
     /// textures), the cannon round's tube. <see cref="EndWarm"/> takes them away.
@@ -722,10 +722,11 @@ public partial class CombatView : Node3D
     public IEnumerable<object?> WarmRoundsSteps(Vector3 at)
     {
         var defs = FieldWeapons(Combat);
-        void Show(Mesh? mesh, Material? mat)
+        // a round's own model casts a shadow in flight, as here (its shadow pass's pipelines made too)
+        void Show(Mesh? mesh, Material? mat, bool shadow = false)
         {
             if (mesh is null) return;
-            var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat, Position = at, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat, Position = at, CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(mi);
             _warmRounds.Add(mi);
         }
@@ -733,7 +734,7 @@ public partial class CombatView : Node3D
         {
             uint kind = d.Ordnance?.Kind ?? 0;
             if (!(IsDropped(kind) || IsRocket(kind) || kind is 4 or 5 or 7 or 0x15 or 0x16) || OrdnanceMesh(d) is not { } m) continue;
-            Show(m, null);
+            Show(m, null, shadow: true);
             yield return null;
         }
         Show(_box, _missile);
@@ -787,6 +788,9 @@ public partial class CombatView : Node3D
         _warmFx = null;
     }
 
+    /// <summary>I76_FX_LOG=1: a line for each shot, impact and explosion the view shows, with the frame (to line up with frame times).</summary>
+    private static readonly bool FxLog = System.Environment.GetEnvironmentVariable("I76_FX_LOG") == "1";
+
     public override void _Process(double delta)
     {
         using var _view = Hitch.Time(Hitch.Phase.Views);
@@ -794,6 +798,7 @@ public partial class CombatView : Node3D
         bool skipBlast = false;
         foreach (var e in Combat.Events)
         {
+            if (FxLog && e is Explosion or Impact or ShotFired) GD.Print($"fx: frame {Engine.GetProcessFrames()} jitted {System.Runtime.JitInfo.GetCompiledMethodCount()} {e.GetType().Name} {(e as Explosion)?.Effect.File ?? (e as Impact)?.Effect ?? (e as ShotFired)?.Weapon.Def.File}");
             if (e is not Explosion) skipBlast = false;
             // the scattered plants answer a blast (World/BrushImpacts.cs): laid down outward and shaken, perhaps set alight
             if (e is Explosion bx && !skipBlast && IsModern && Blast(bx.Effect) is { } bb) I76.Game.World.BrushImpacts.Blast(G(bx.At), bb.Size, bb.Fire);

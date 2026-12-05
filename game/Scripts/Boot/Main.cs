@@ -456,6 +456,8 @@ public partial class Main : Node3D
         // off by the effects warm-up's pause; from tick 0 the world itself is held still (FinishSteps), as under a briefing
         _holdFromTick0 = loading is not null && HoldToFirstPicture;
         if (_holdFromTick0) HoldGameSound(true);
+        // the game's code compiled meanwhile, as under a briefing (JitWarm)
+        if (loading is not null) JitWarm.Start("card load");
         // the build is one long frame behind the loading card: timed as a phase, so its hitch line says what it was
         var load = Hitch.Time(Hitch.Phase.Load);
         try { LoadMission(); }
@@ -1342,9 +1344,11 @@ public partial class Main : Node3D
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         bool paused = GetTree().Paused;   // (under a briefing the tree is held still already, and stays so)
         GetTree().Paused = true;
-        // all of it at a spot far below the world, out of sight (the renderer makes a material's pipelines when its instance is made, seen
-        // or not), and on stand-ins of its own: nothing of the game's is touched, nothing is left to take away but what was made
-        var away = cam.GlobalPosition + Vector3.Down * 400f;
+        // all of it 10 m in front of the camera, drawn under the card: the renderer makes some of a material's pipelines when its instance
+        // is made, but the rest (the passes and the lights it is drawn with) only when it is drawn; far below the world, out of sight, the
+        // first missile's hit still compiled 5 of them in its frame and a car's first death 4. On stand-ins of its own: nothing of the game's
+        // is touched, nothing is left to take away but what was made
+        var away = cam.GlobalPosition - cam.GlobalBasis.Z * 10f;
         I76.Game.Sim.SceneSun.Of(this);   // the smoke's sun, found once (a walk of the whole tree) here rather than at the first puff
         if (_combatView is { } cv) foreach (var step in cv.WarmSteps(away)) yield return step;
         MissionBuilder.Trace("warm-up: blasts");
@@ -1422,6 +1426,8 @@ public partial class Main : Node3D
         }
         for (int i = 0; i < 4; i++) yield return NextFrame;
         for (int i = 0; i < views.Count; i++) if (IsInstanceValid(views[i])) views[i].ProcessMode = was[i];
+        // their materials stay (WarmHold): the last of a generated shader's materials freed takes the shader with it
+        WarmHold.Keep([_combatView, _damageView, stage, I76.Game.World.BrushImpacts.Current, .. others]);
         if (stage is not null) { _damageView?.EndWarm(stage); stage.QueueFree(); }
         foreach (var kind in others) kind.QueueFree();
         _damageView?.EndWarmStructures();

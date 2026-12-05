@@ -17,6 +17,7 @@ public static class Hitch
     public static readonly double LimitMs = double.TryParse(System.Environment.GetEnvironmentVariable("I76_HITCH_MS"), out var lim) ? lim : 200;   // I76_HITCH_MS lowers it, to hunt small hitches
     private static long _pipes;
     private static long[] _kinds = new long[5];
+    private static TimeSpan _jit, _jitMain;   // the JIT's time so far, in every thread and in the main one (Report runs on the main thread)
 
     /// <summary>The render pipelines compiled so far, by kind: canvas, mesh (at load), surface (first draw), draw (a stall in the draw call), specialization (in the background).</summary>
     private static long[] Kinds() => new[] { RenderingServer.RenderingInfo.PipelineCompilationsCanvas, RenderingServer.RenderingInfo.PipelineCompilationsMesh, RenderingServer.RenderingInfo.PipelineCompilationsSurface, RenderingServer.RenderingInfo.PipelineCompilationsDraw, RenderingServer.RenderingInfo.PipelineCompilationsSpecialization }.Select(k => (long)RenderingServer.GetRenderingInfo(k)).ToArray();
@@ -78,9 +79,9 @@ public static class Hitch
                 : $"hitch: frame {Godot.Engine.GetProcessFrames()} {ms:0} ms, mostly outside the measured phases (render/loading/engine; slowest measured: {Names[top]} {topMs:0} ms)";
             _ = sum;
             if (LimitMs < 200) { var now = Kinds(); line += $" pipelines {now.Sum() - _pipes} (total {now.Sum()}; canvas/mesh/surface/draw/specialization {string.Join('/', now.Select((n, k) => n - _kinds[k]))})"; }
-            if (LimitMs < 200) line += $" [terrain update {I76.Game.Boot.FrameProfiler.TerrainUpdateMs:0.0} ms, gc0 {GC.CollectionCount(0)} gc2 {GC.CollectionCount(2)}]";
+            if (LimitMs < 200) line += $" [terrain update {I76.Game.Boot.FrameProfiler.TerrainUpdateMs:0.0} ms, gc0 {GC.CollectionCount(0)} gc2 {GC.CollectionCount(2)}, jit {(System.Runtime.JitInfo.GetCompilationTime() - _jit).TotalMilliseconds:0.0} ms main {(System.Runtime.JitInfo.GetCompilationTime(true) - _jitMain).TotalMilliseconds:0.0} ms]";
         }
-        { _kinds = Kinds(); _pipes = _kinds.Sum(); }
+        { _kinds = Kinds(); _pipes = _kinds.Sum(); _jit = System.Runtime.JitInfo.GetCompilationTime(); _jitMain = System.Runtime.JitInfo.GetCompilationTime(true); }
         if (reset) { Array.Clear(Ticks); Array.Clear(Worst); }
         return line;
     }

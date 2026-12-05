@@ -13,6 +13,18 @@ public static class JitWarm
 {
     private static int _done;
 
+    /// <summary>
+    /// <see cref="Prepare"/> of the game's, the simulation's and the formats' assemblies on a worker thread, once a run (a load behind the
+    /// card as under a briefing: the first shot, hit and death of a mission were each 10-17 ms of the JIT on the main thread). <paramref name="what"/>
+    /// names the load in the log line.
+    /// </summary>
+    public static void Start(string what) => System.Threading.Tasks.Task.Run(() =>
+    {
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        int n = Prepare(typeof(Main).Assembly, typeof(I76.Sim.Session.SimSession).Assembly, typeof(I76.Formats.Assembly.MissionWorld).Assembly);
+        if (n > 0) Godot.GD.Print($"{what}: {n} methods compiled ahead in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms");
+    });
+
     /// <summary>Every method of these assemblies' types compiled, once a run (the second call does nothing); the count compiled.</summary>
     public static int Prepare(params Assembly[] assemblies)
     {

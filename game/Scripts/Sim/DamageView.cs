@@ -271,7 +271,7 @@ public partial class DamageView : Node3D
 
     /// <summary>
     /// Each kind of structure on the field that can be destroyed, its destroyed look made once behind the loading card and drawn
-    /// at <paramref name="at"/> (out of sight) as its first destruction would make it (the wreck's textures, materials and pipelines),
+    /// at <paramref name="at"/> (under the loading card) as its first destruction would make it (the wreck's textures, materials and pipelines),
     /// and a piece of debris thrown: the first building a cluster bomb brought down cost 97 ms in the damage view.
     /// <see cref="EndWarmStructures"/> takes them away.
     /// </summary>

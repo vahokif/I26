@@ -87,11 +87,13 @@ public partial class BrushImpacts : Node3D
 
     /// <summary>
     /// The effects' rehearsal behind the loading card (Main.WarmSteps): a burst of leaves, straw and twigs and a burning
-    /// plant's smoke and flames at <paramref name="at"/>, out of sight, so that their particle processes and draw passes are made
+    /// plant's smoke and flames at <paramref name="at"/>, under the loading card, so that their particle processes and draw passes are made
     /// before the first blast among the plants; <see cref="EndWarm"/> takes them away.
     /// </summary>
     public static void Warm(Vector3 at) => _current?.OnWarm(at);
     public static void EndWarm() => _current?.OnEndWarm();
+    /// <summary>The mission's plants' answer to the fighting, if it has one (the rehearsal's materials are held from it: Boot/WarmHold).</summary>
+    public static Node? Current => _current;
 
     private readonly List<GpuParticles3D> _warm = [];
 

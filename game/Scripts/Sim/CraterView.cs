@@ -41,7 +41,10 @@ public partial class CraterView : Node3D
     public override void _Process(double delta)
     {
         Bombs(delta);
+        // the scorch's texture made as soon as its picture is baked, not in the frame of the first blast
+        if (_scorchTex is null && _scorchBake is { IsCompletedSuccessfully: true } baked) _scorchTex = ImageTexture.CreateFromImage(baked.Result);
         if (Combat.World.Craters is not { } craters) return;
+        CraterAhead(craters);
         if (Builder?.Terrain is { } terrain && !ReferenceEquals(terrain.Craters, craters)) terrain.Craters = craters;
         if (craters.Version == _version) return;
         _version = craters.Version;
@@ -67,6 +70,23 @@ public partial class CraterView : Node3D
         parts?.Append($", scorch {System.Diagnostics.Stopwatch.GetElapsedTime(t2).TotalMilliseconds:0.0}");
         if (Log) GD.Print($"craters: {added.Count} made{string.Concat(added.Select(c => $" at {c.X:0.0},{c.Z:0.0} (ground {Combat.World.Ground.BareHeight(c.X, c.Z):0.00})"))}, {removed.Count} gone, {craters.Count} in all; redrawn in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms on the main thread ({parts})");
     }
+
+    /// <summary>
+    /// Capture hook I76_CRATER_AHEAD=D[,T]: T seconds into the mission (default 2) a crater D metres ahead of the player's car, made in the
+    /// simulation as a blast makes one (no blast): one to drive through. Not for network games.
+    /// </summary>
+    private void CraterAhead(Craters craters)
+    {
+        if (_aheadDone || System.Environment.GetEnvironmentVariable("I76_CRATER_AHEAD") is not { Length: > 0 } spec) return;
+        var parts = spec.Split(',').Select(t => float.Parse(t, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        if (SimClock.Now * SimClock.Tick < (parts.Length > 1 ? parts[1] : 2f) || Combat.World.Player is not { } p || Combat.NetworkGame) return;
+        _aheadDone = true;
+        var f = p.Rot.Forward with { Y = 0 };
+        var at = p.Pos.ToVector3() + System.Numerics.Vector3.Normalize(f) * parts[0];
+        Combat.StampCrater(craters, at, true);
+    }
+
+    private bool _aheadDone;
 
     /// <summary>I76_CRATER_LOG=1: a line for each change, with what it cost.</summary>
     private static readonly bool Log = System.Environment.GetEnvironmentVariable("I76_CRATER_LOG") == "1";

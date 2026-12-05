@@ -2,6 +2,7 @@ using System.Numerics;
 using I76.Formats.Assembly;
 using I76.Formats.Bwd2;
 using I76.Formats.Vfs;
+using I76.Sim.Math;
 using I76.Sim.Missions;
 using I76.Sim.Session;
 using I76.Sim.Terrain;
@@ -268,5 +269,56 @@ public class CraterizerTests(ITestOutputHelper output)
         Assert.True(p.Speed > 5f, "the car stopped");
         Assert.True(MathF.Abs(Under() - ride) < 0.5f, "the car is not back on the ground");
     }
+
+    private sealed class Flat : IGround
+    {
+        public (float Height, Vector3 Normal) Query(double x, double y, double z) => (0, Vector3.UnitY);
+        public int SurfaceId(double x, double z) => 0;
+        public Surface Surface(int id) => new(2f, 0.03f, 0, 0, 0);
+    }
+
+    private static readonly GizmoDef BombDef = new("gcrater.gdf", "Craterizer", 6, 7, 900, 300, 120, 4, 3, 0.5f, 1, 5, Combat.CraterKind, 4, 0, "", "", 0, [], [],
+        new OrdnanceDef(Combat.CraterKind, 0, 1, 2, 0, ["xcarx1.xdf", "", "", ""], ["vexplode.wav", "", "", ""]), []);
+
+    private static Round Bomb(Vehicle owner, Vector3 at) => new()
+    {
+        Kind = Combat.CraterKind, Shooter = owner, Def = BombDef, Ord = BombDef.Ordnance!, Pos = at, PrevPos = at, Rot = Rows.Identity,
+        Life = 4, Launched = true, Settled = true, Damage = 900, Age = 2,
+    };
+
+    /// <summary>
+    /// A round that meets a bomb lying on the ground sets it off at once (a moment later, <see cref="Combat.ChainDelay"/>), not when its
+    /// fuse is out; its blast sets off another bomb near it.
+    /// </summary>
+    [Fact]
+    public void AShotSetsABombOffAndItsBlastTheNext()
+    {
+        var world = new SimWorld(new Flat(), new I76.Sim.Rng.CrtRand(1));
+        var shooter = new Vehicle { Pos = new I76.Sim.Math.Double3(0, 0, -40) };
+        var combat = new Combat(world, _ => null);
+        var a = Bomb(shooter, new Vector3(0, 0, 0));
+        var b = Bomb(shooter, new Vector3(6, 0, 0));
+        var far = Bomb(shooter, new Vector3(60, 0, 0));
+        combat.Rounds.AddRange([a, b, far]);
+        var gun = Armory.HandgunDef(1);
+        var shot = new Round
+        {
+            Kind = gun.Kind, Shooter = new Vehicle(), Def = gun, Ord = gun.Ordnance!, Pos = new Vector3(0, 0.3f, -30), PrevPos = new Vector3(0, 0.3f, -30),
+            Rot = Rows.Identity, LocalVel = new Vector3(0, 0, 120), Life = 2.5f, Damage = 1,
+        };
+        combat.Rounds.Add(shot);
+        var blasts = new List<(int Tick, Vector3 At)>();
+        for (int t = 0; t < 20; t++)
+        {
+            combat.Frame(0.05f);
+            blasts.AddRange(combat.Events.OfType<Impact>().Where(i => i.Kind == Combat.CraterKind).Select(i => (t, i.At)));
+            combat.Events.Clear();
+        }
+        output.WriteLine(string.Join("; ", blasts.Select(x => $"tick {x.Tick} at {x.At.X}")));
+        Assert.Equal([0f, 6f], blasts.Select(x => x.At.X));
+        Assert.True(blasts[0].Tick < 12 && blasts[1].Tick > blasts[0].Tick && blasts[1].Tick < 16, "long before the fuse (80 ticks)");
+        Assert.Contains(far, combat.Rounds);                 // out of reach: still ticking
+    }
 }
+
 

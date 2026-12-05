@@ -195,11 +195,13 @@ public class RestrictionTests
         Assert.Equal(370, y[17]);
         // the port's rows for the hidden weapons sit in boxes the original leaves empty
         var mine = HiddenContent.ChecklistRows(new AssetVfs(install));
-        Assert.Equal(9, mine.Count);
+        Assert.Equal(10, mine.Count);
         Assert.DoesNotContain(mine, m => rows.Any(r => (r.Column, r.Row) == (m.Column, m.Row)));
         Assert.Equal(mine.Count, mine.Select(m => (m.Column, m.Row)).Distinct().Count());
         Assert.Contains(mine, m => m.Name == "Howitzer" && (m.Class, m.Tier, m.Group, m.Column, m.Row) == (3, 103, 2, 5, 16));
         Assert.Contains(mine, m => m.Name == "HADES Cannon" && (m.Class, m.Tier) == (2, 6));
+        // the port's Craterizer: in the Car-E-Racer's line, where a turret's box would be (the art has no line left)
+        Assert.Contains(mine, m => m.Name == "Craterizer" && (m.Class, m.Tier, m.Group, m.Column, m.Row) == (6, 7, 5, 5, 15));
     }
 
     [Fact]

@@ -21,10 +21,12 @@ public class RestrictionChecklistTests
         Assert.Contains(rows, r => r is { Class: -1, Tier: -1, Column: 3, Row: 17 });
         foreach (var r in rows.Where(r => !r.IsHeader))
         {
-            // its group's header is in the same half, above it, in the header column
+            // its group's header is in the same half, above it, in the header column; or its group ran past its half's foot and goes
+            // on in the other half's free rows
             var head = rows.Single(h => h.IsHeader && h.Class == r.Class);
-            Assert.Equal(r.Column >= 3, head.Column >= 3);
-            Assert.True(head.Row < r.Row);
+            if (r.Column >= 3 != head.Column >= 3)
+                Assert.Contains(rows, o => o.Class == r.Class && !o.IsHeader && (o.Column >= 3) == (head.Column >= 3) && o.Row == RestrictionChecklist.GridY.Length - 1);
+            else Assert.True(head.Row < r.Row);
             Assert.Contains(r.Column % 3, new[] { 1, 2 });
             Assert.Equal(RestrictionChecklist.GroupOf(r.Class), r.Group);
         }
@@ -54,6 +56,8 @@ public class RestrictionChecklistTests
         Assert.Contains(rows, r => r.Name == HiddenContent.WeaponName(vfs, "gmlight"));
         Assert.Contains(rows, r => r is { Class: 2, Tier: 6 });
         Assert.DoesNotContain(rows, r => r.Class == 1);
+        // the droppers fill their half: the port's Craterizer goes on in the right half's free row
+        Assert.Contains(rows, r => r is { Class: 6, Tier: 7, Column: 4, Row: 16 });
         // every weapon a base car can mount is in it: All Weapons and the headers aside, the boxes stand for each (class, tier) once
         var built = new RestrictionChecklist(rows);
         built.Toggle(rows.FindIndex(r => r is { Class: 4, Tier: -1 }));

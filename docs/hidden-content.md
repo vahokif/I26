@@ -195,6 +195,7 @@ It also folds every `.gdf`, the `.vdf`, `.vtf`, wheels and `compnent.cdf` it rea
   & Cars off (the host's setting when it started the game): pick a stock car, or the host turns Hidden Wpns & Cars on in
   the host form and hosts again"). An internet game's listing carries the setting (docs/multiplayer.md, the user bytes). The
   incomplete ones (handgun, emplacements, mission cars) are refused either way.
+- **The PARTS CATALOG's cut items** the port makes (§6: the Craterizer) come with the same setting, hidden in both games' pickers.
 - **Fixed on the way**: I26 used the base game's ban list on Nitro too, hiding Nitro's Chemical Mortar, 4Get-U-Not,
   Ball O'Flame and Caltrops from every car not named `natk`; and the Nitro secrets `hotair` and `thetruthishere` were
   missing. Both now follow the Nitro front end.
@@ -309,3 +310,41 @@ makes a gun a turret. The Unhappiness Delivery System's 4 is free in both games.
 - **Plates** (`RestoredPlates`): lettered at run time in the shipped plates' own Dymo lettering: the EMPTY plate's tape with its
   word taken off, each letter cut from a shipped plate whose words are known, lit and unlit from the lit and unlit plates; the
   V, which no plate has, drawn in the U's stroke and colour.
+
+### The Craterizer (`gcrater.gdf`, dropper, class 6 tier 7)
+
+A timed bomb that blows a crater in the ground (the owner's design; the base game's catalogue lists it under DROPPERS, the
+Nitro Pack's catalogue drops it). Made from the Landmines (`glandmin.gdf`: their dropper geometry and drop sound), on both
+installs and with the 1997 CD's shorter definition (grown to the 1998 struct for the plates).
+
+| | |
+|---|---|
+| garage | DROPPERS: "Craterizer", 120 kg (the Landmines' 60), 300 HP, 4 bombs, one every 2 s (3 s after each); blueprint the catalogue's seventh dropper drawing (bank 0x39 `drp07`, two linked capsules with blast lines), which no shipped part uses. The port's garage has no prices |
+| plate | `craterizer_on`/`_off`, lettered at run time from the shipped plates' Dymo glyphs (no plate of its own in the data) |
+| the bomb | round kind 0x13 (the original's unused settling round, start speed 5): dropped behind, it falls, bounces and settles as a mine does but sets nothing off; two linked canisters with a red lamp that blinks faster as its 4 s fuse runs out |
+| the blast | 900 at its centre on the explosive channel (×the shooter's difficulty factor offline), less by (1 − d/20 m)² with the distance d to a car's or a structure's collider; each car (not a helicopter) is thrown away and up (up to 11 and 7 m/s) and spun by the side it was caught on. A car's death explosion (`xcarx1.xdf`) drawn bigger, and its sound (`vexplode.wav`). Other bombs within 10 m, and a bomb a round hits or another blast reaches, go off 0.15 s later |
+| the crater | 5.5 m to the lip, 1.5 m deep, a 0.35 m rim falling to the ground at 8.25 m: a stamp every ground query of the simulation adds on top of the finished surface (§6.1). None on a drive-on surface (a ramp, a bridge or road deck) or where a drive-on piece's or a building's outline comes within 8.25 m: there the blast leaves its scorch alone. A charred scorch lies over the bowl |
+
+In WEAPON RESTRICTIONS: on the base game's drawn checklist its line goes on in the right half's free row (the droppers' half is
+full); on the Nitro Pack's art, which has no line left, its box is in the Car-E-Racer's line where a turret's would be, and the
+line is named for both. `i26-server --restrict gcrater` or `6:7` restricts it.
+
+### 6.1 Craters
+
+The ground the simulation stands on (`TerrainGround`: the original's bilinear heightfield, or Smooth Terrain's drawn ground)
+keeps a list of crater stamps (`Terrain.Craters`), added after the surface in `Height`, `Normal`, `Query`, `BareHeight` and
+`BareNormal`, so the cars, the AI's probes, the rounds, the wall sweep and the physics all meet them; the roads' heights (the
+AI's road network, built at the start) leave them out. A crater (a few metres) is smaller than a height sample (5 m), so the
+samples are never edited. The profile is a bowl `0.5·s·(3 − s²)` of the way from the floor to the rim's top (s the distance
+over the radius, squared), level at the lip, then the rim falling smoothly to nothing; overlapping stamps add up, held between
+−2.4 m and +0.5 m. At most 24 are kept a mission; a new one past that takes the oldest one's place. Plain float arithmetic and a
+square root: the same bits on every machine. The stamps are in savestates (format 22) and every network client stamps the
+server's from the blast's event (docs/multiplayer.md).
+
+Redrawn when one is made or lost (`CraterView`): the terrain chunks under it in both looks (`TerrainNode.RefreshCraters`, off
+the main thread: the 1997 grid's cells under the crater drawn as a finer grid on the cell's own triangles, lowered and lit by
+the crater's slope; the modern look's levels of detail with the craters on their points, their shading and their morph
+targets, never on the drawn ground's shared pages), what reads the drawn ground (`DrawnHeights`, `Drawn1997`: the drop shadows,
+the skid marks laid again, the slicks), the plants (none grow in a bowl; those already there are blown out, those on the rim
+stand on it) and the modern physics' heightfield (refilled, but at its 5 m cells the crater is only the dip of the samples
+inside it). The first crater of a mission costs a few tens of milliseconds on the main thread (its first use), the next a few.

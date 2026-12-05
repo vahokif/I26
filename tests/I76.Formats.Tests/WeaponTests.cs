@@ -30,7 +30,7 @@ public class WeaponTests(Xunit.Abstractions.ITestOutputHelper log)
             log.WriteLine($"{name,-14} {g.Name,-18} c{g.Class} t{g.Tier} dmg {g.Damage} hp {g.HitPoints} rate {g.Rate} burst {g.Burst} v {g.Speed} vT {g.Ordnance.TerminalSpeed} g {g.Ordnance.Gravity} life {g.Life:0.##} kind {g.Kind} mask {g.Ordnance.Mask} {g.FireSound} {string.Join('/', g.Ordnance.ImpactXdf)}");
             n++;
         }
-        Assert.Equal(43, n);
+        Assert.Equal(44, n);   // the install's 43 and the port's Craterizer (CutParts)
     }
 
     [InstallFact]

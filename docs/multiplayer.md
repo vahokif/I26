@@ -2192,6 +2192,15 @@ flames from the snapshot); `I76_NET_DEBUG` adds the shots to its summary. Tested
   throw, the fire's burn) is the server's, which reaches the client through its car's state and the events. Ball
   O'Flame (kind 0x15) is a bullet-like round that leaves nothing behind (the texture animation released
   at its end is not a fire), and 4Get-U-Not (0x14) a guided missile: neither lingers.
+- **The Craterizer** (the port's cut dropper, docs/hidden-content.md §6; kind 0x13) is a round in the snapshot like a mine
+  (the bomb, drawn with its blinking lamp by `CraterView`; a client's copy is never stepped, so its blink follows the time it
+  was first seen). Its blast is the server's: the damage and the push reach the clients through the cars' state, and the
+  crater comes with no message of its own: the blast's `ImpactEvent` (round kind 0x13) carries the crater's centre as exact
+  floats (`Hit`) and whether one was made (`N.y` 1, 0 where it lay on a deck or by a structure), and `ClientWorld` stamps the
+  same crater (`Combat.StampCrater`) in its copy of the arena however late the event comes, so the own car's prediction drives
+  on the server's ground to the bit (`AClientStampsTheServersCrater`). Not carried: the craters made before a client joined
+  (the snapshot has no crater list; a joiner's ground lacks them until the server's next one, and the server's cars still
+  meet them), the full version's work.
 - **The caltrops** (Nitro, kind 0xe) only made their sound, in single player too: `CaltropTyreHit`
   was not modelled. Now a car over one has its nearest tyre set to 25 of 100 and blown (Tire Covers: a quarter off a
   frame instead; `DamageModel.CaltropTyreHit`). On the server that is ordinary sim state: the blown tyre

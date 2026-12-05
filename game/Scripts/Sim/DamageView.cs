@@ -73,6 +73,7 @@ public partial class DamageView : Node3D
         // a driver killed at the wheel (the .45, Nitro's chemical cloud) sounded the horn until the wreck timer's end: a
         // respawn or a regen pad before then is a fresh driver
         car.StopHorn();
+        CancelLook(car);
         car.Conditions.Clear();
         System.Array.Clear(car.ZoneFrames);
         if (_fires.Remove(car, out var fire)) { fire.Detach(); fire.QueueFree(); GD.Print($"wreck fire: {car.Name} renewed, out"); }
@@ -179,14 +180,15 @@ public partial class DamageView : Node3D
             return _tyres[(def, slot, blown)] = mesh;
         }
 
-        public (ArrayMesh? Body, CarNode.LampMeshes Lamps) WreckLook(string def, bool modern, AssembledModel m)
+        /// <param name="pre">the wreck's pure geometry, made ahead on a worker thread (<see cref="LookGeometry.Look"/>), or null</param>
+        public (ArrayMesh? Body, CarNode.LampMeshes Lamps) WreckLook(string def, bool modern, AssembledModel m, LookGeometry.Look? pre = null)
         {
             string key = def + "|" + modern + "|" + string.Join(',', m.Parts.Select(p => p.NodeName));
             if (_wrecks.TryGetValue(key, out var look)) return look;
             // the wreck's texture frames do not depend on the car (CarNode.TexFrame, wrecked), so every car of the kind shares them
             var body = builder.Meshes!.Build(m, wheels: false, include: CarNode.BodyParts(m), bothSides: modern,
-                frameOf: t => DamageTextures.Zone(t) >= 0 ? (modern ? 2 : DamageTextures.WreckFrame) : 0);
-            var lamps = CarNode.BuildLamps(builder.Meshes, m, new ModelAssembler(builder.Vfs) { SkipParts = [] }.Assemble(def));
+                frameOf: t => DamageTextures.Zone(t) >= 0 ? (modern ? 2 : DamageTextures.WreckFrame) : 0, pairings: pre?.Body);
+            var lamps = CarNode.BuildLamps(builder.Meshes, m, pre?.Intact ?? new ModelAssembler(builder.Vfs) { SkipParts = [] }.Assemble(def), pre?.Lamps);
             return _wrecks[key] = (body, lamps);
         }
 
@@ -317,24 +319,105 @@ public partial class DamageView : Node3D
 
     private static bool IsHeli(CarNode car) => car.Sim?.IsHeli == true;
 
-    private (ArrayMesh? Body, CarNode.LampMeshes Lamps) WreckLook(string def, bool modern, AssembledModel m) => WreckCache.WreckLook(def, modern, m);
-
+    /// <summary>A car's look as its damage and death have it, made here and now (a hit in play goes through <see cref="RebuildLater"/>).</summary>
     public void Rebuild(CarNode car)
     {
-        var asm = new ModelAssembler(Builder.Vfs) { PartCondition = part => car.Conditions.GetValueOrDefault(part, '1'), SkipParts = [], Wrecked = car.Wrecked, WreckShape = car.Modern };
-        if (asm.Assemble(car.Definition) is not { } m) return;
+        CancelLook(car);
+        if (PrepareLook(Builder.Vfs, car.Definition, car.Conditions, car.Wrecked, car.Modern, pairs: false) is { } look) ApplyLook(car, look);
+    }
+
+    // ---- a hit's new look, its geometry made on a worker thread ----
+
+    /// <summary>Each kind of car assembled intact, once (the lamps' supports), on any thread.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, AssembledModel?> _intact = new(StringComparer.OrdinalIgnoreCase);
+
+    private LookGeometry.Look? PrepareLook(I76.Formats.Vfs.AssetVfs vfs, string def, IReadOnlyDictionary<string, char> conditions, bool wrecked, bool modern, bool pairs) =>
+        LookGeometry.Prepare(vfs, def, conditions, wrecked, modern, d => _intact.GetOrAdd(d, k => new ModelAssembler(vfs) { SkipParts = [] }.Assemble(k)), pairs);
+
+    private void ApplyLook(CarNode car, LookGeometry.Look look)
+    {
+        var m = look.Model;
         if (car.Wrecked)
         {
-            var (body, lamps) = WreckLook(car.Definition, car.Modern, m);
+            var (body, lamps) = WreckCache.WreckLook(car.Definition, car.Modern, m, look);
             car.SetBody(body);
             car.RefreshHood();
             car.SetLamps(lamps);
             return;
         }
         // the modern wreck's shape (WreckShape) is open where its zones' damaged parts leave gaps: drawn from both sides, so its insides show
-        car.SetBody(Builder.Meshes!.Build(m, wheels: false, include: CarNode.BodyParts(m), bothSides: car.Wrecked && car.Modern, frameOf: car.TexFrame));
+        car.SetBody(Builder.Meshes!.Build(m, wheels: false, include: CarNode.BodyParts(m), bothSides: car.Wrecked && car.Modern, frameOf: car.TexFrame, pairings: look.Body));
         car.RefreshHood();
-        car.SetLamps(Builder.Meshes, m, new ModelAssembler(Builder.Vfs) { SkipParts = [] }.Assemble(car.Definition));
+        car.SetLamps(CarNode.BuildLamps(Builder.Meshes, m, look.Intact, look.Lamps));
+    }
+
+    /// <summary>I76_DAMAGE_LOOK=now: a hit's new look made in its own frame, as before (for timing).</summary>
+    private static readonly bool LookNow = System.Environment.GetEnvironmentVariable("I76_DAMAGE_LOOK") == "now";
+
+    private sealed record LookJob(int Want, System.Threading.Tasks.Task<LookGeometry.Look?> Prep);
+    private readonly Dictionary<CarNode, LookJob> _lookJobs = [];
+    /// <summary>The look each car waits for (a number that grows with each change), its fire lit when it comes (a death).</summary>
+    private readonly Dictionary<CarNode, int> _lookWant = [];
+    private readonly HashSet<CarNode> _burnWithLook = [], _lookStart = [];
+    private int _lookSeq;
+
+    /// <summary>
+    /// A car's look after a hit or its death, made a frame or two later: its geometry on a worker thread (<see cref="LookGeometry.Look"/>), then
+    /// its meshes here (<see cref="PumpLooks"/>), the same meshes <see cref="Rebuild"/> makes. A death's fire is lit with the burnt look
+    /// (it is laid out over the wreck's bounds). A change while one is being made is made after it.
+    /// </summary>
+    private void RebuildLater(CarNode car, bool burn = false)
+    {
+        if (LookNow) { Rebuild(car); if (burn) Burn(car); return; }
+        _lookWant[car] = ++_lookSeq;
+        if (burn) _burnWithLook.Add(car);
+        _lookStart.Add(car);
+    }
+
+    /// <summary>A look made here and now instead: what was waiting for one is dropped (its fire with it).</summary>
+    private void CancelLook(CarNode car)
+    {
+        _lookWant.Remove(car);
+        _burnWithLook.Remove(car);
+        _lookStart.Remove(car);
+    }
+
+    private void StartLook(CarNode car)
+    {
+        var vfs = Builder.Vfs;
+        string def = car.Definition;
+        var conditions = new Dictionary<string, char>(car.Conditions, StringComparer.OrdinalIgnoreCase);
+        bool wrecked = car.Wrecked, modern = car.Modern;
+        _lookJobs[car] = new LookJob(_lookWant[car], System.Threading.Tasks.Task.Run(() => PrepareLook(vfs, def, conditions, wrecked, modern, pairs: true)));
+    }
+
+    /// <summary>The looks whose geometry is ready, built and shown; those asked for this frame, started.</summary>
+    private void PumpLooks()
+    {
+        foreach (var car in _lookStart)
+            if (!IsInstanceValid(car)) { _lookWant.Remove(car); _burnWithLook.Remove(car); }
+            else if (!_lookJobs.ContainsKey(car) && _lookWant.ContainsKey(car)) StartLook(car);
+        _lookStart.Clear();
+        if (_lookJobs.Count == 0) return;
+        List<CarNode>? done = null;
+        foreach (var (car, job) in _lookJobs) if (job.Prep.IsCompleted) (done ??= []).Add(car);
+        if (done is null) return;
+        foreach (var car in done)
+        {
+            var job = _lookJobs[car];
+            _lookJobs.Remove(car);
+            // freed, or made here and now since (Rebuild)
+            if (!IsInstanceValid(car) || !_lookWant.TryGetValue(car, out int want)) continue;
+            if (want != job.Want) { StartLook(car); continue; }
+            _lookWant.Remove(car);
+            if (job.Prep.Exception is { } ex) GD.PrintErr($"damage look {car.Name}: {ex.InnerException?.Message ?? ex.Message}");
+            var look = job.Prep.IsCompletedSuccessfully ? job.Prep.Result : null;
+            // a look switch (F12) changes a wreck's shape: made again as it is now
+            if (look is null || look.Wrecked != car.Wrecked || (look.Wrecked && look.Modern != car.Modern)) Rebuild(car);
+            else ApplyLook(car, look);
+            if (CombatView.FxLog) GD.Print($"fx: frame {Engine.GetProcessFrames()} jitted 0 LookShown {car.Name}");
+            if (_burnWithLook.Remove(car)) Burn(car);
+        }
     }
 
     /// <summary>
@@ -412,7 +495,11 @@ public partial class DamageView : Node3D
             switch (e)
             {
                 case ZoneDamaged z when Cars.TryGetValue(z.Vehicle, out var car):
-                    if (ShowZone(car, z.Zone, z.Level)) Rebuild(car);
+                    if (ShowZone(car, z.Zone, z.Level))
+                    {
+                        if (CombatView.FxLog) GD.Print($"fx: frame {Engine.GetProcessFrames()} jitted 0 Damaged {car.Name}:{z.Zone}:{z.Level}");
+                        RebuildLater(car);
+                    }
                     break;
                 case VehicleKilled k when Cars.TryGetValue(k.Vehicle, out var car):
                     car.StopEngine();
@@ -425,9 +512,9 @@ public partial class DamageView : Node3D
                     }
                     // every zone goes to state 4: the zones' nodes take their state-3 geometry, the burnt hull
                     // alone; the lamps go out with the lights and the brake lamp's hide flag
+                    if (CombatView.FxLog) GD.Print($"fx: frame {Engine.GetProcessFrames()} jitted 0 Killed {car.Name}");
                     car.SetWrecked(true);
-                    Rebuild(car);
-                    Burn(car);
+                    RebuildLater(car, burn: true);
                     // a gun emplacement: the zones' state 3 is the burnt pole, and its gun is hidden
                     if (k.Vehicle.IsEmplacement) car.HideWeapon(0);
                     Sound("vexplode.wav", k.Vehicle.Pos.ToVector3(), Ds3d.LoudMinDistance);   // Sound event 7
@@ -505,6 +592,7 @@ public partial class DamageView : Node3D
                     break;
             }
         Damage.Events.Clear();
+        PumpLooks();
         // I76_CAR_DAMAGE=L: every car's zones shown at level L (0..3) as a hit would leave them, for captures of the damage looks
         if (HookLevel is { } hl)
             foreach (var car in Cars.Values)

@@ -88,7 +88,8 @@ Kinds: **capture** (put the game in a known state for a screenshot), **test** (d
 | `I76_CAR_CONDITION` | capture | `N`: every car shows damage level N. |
 | `I76_CAR_DAMAGE` | capture | `L` (0..3): every car's zones shown at damage level L, shape and textures, as a hit leaves them (DamageView). |
 | `I76_SMOKE` | capture | `h` (0..1) holds every living car's health at h; `0` leaves the damage smoke out. |
-| `I76_FX_LOG` | debug | `1`: a line for each shot, impact and explosion the combat view shows (`fx: frame N jitted J KIND FILE`: the frame, to line up with the `hitch:` lines of `I76_HITCH_MS`, and the methods the JIT has compiled so far). |
+| `I76_FX_LOG` | debug | `1`: a line for each shot, impact and explosion the combat view shows (`fx: frame N jitted J KIND FILE`: the frame, to line up with the `hitch:` lines of `I76_HITCH_MS`, and the methods the JIT has compiled so far), and for each car's damage look changed by a hit (`Damaged CAR:ZONE:LEVEL`), its death (`Killed`) and the new look shown (`LookShown`, a frame or two later: DamageView.RebuildLater). |
+| `I76_DAMAGE_LOOK` | debug | `now`: a hit's or a death's new look of a car is made in the frame of the hit, on the main thread, as before (otherwise its geometry is made on a worker thread and shown a frame or two later), for timing. |
 | `I76_SMOKE_LOG` | debug | `1`: a log line each time a car's damage smoke changes colour (its health and the band); off by default, as a print in play costs its frame. |
 | `I76_SMOKE_RATE` | capture | `k` scales the modern damage smoke's emission (3 for a thick plume to see through). |
 | `I76_SMOKE_LIGHT` | tuning | `k` scales how strongly the lamps light the modern smoke (0.2 by default; 0 for none). |

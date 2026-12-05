@@ -788,8 +788,8 @@ public partial class CombatView : Node3D
         _warmFx = null;
     }
 
-    /// <summary>I76_FX_LOG=1: a line for each shot, impact and explosion the view shows, with the frame (to line up with frame times).</summary>
-    private static readonly bool FxLog = System.Environment.GetEnvironmentVariable("I76_FX_LOG") == "1";
+    /// <summary>I76_FX_LOG=1: a line for each shot, impact and explosion the view shows, and each change of a car's damage look (DamageView), with the frame (to line up with frame times).</summary>
+    internal static readonly bool FxLog = System.Environment.GetEnvironmentVariable("I76_FX_LOG") == "1";
 
     public override void _Process(double delta)
     {

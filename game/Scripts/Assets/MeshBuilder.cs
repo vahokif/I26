@@ -136,10 +136,29 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
     /// <param name="retro">a road sign, whose face (the faces the art marks self-lit) the modern look's night shows retroreflective (RetroLamps)</param>
     /// <param name="unkeyed">the cut-out faces drawn opaque, their key colour shown (the Software renderer's ground list)</param>
     /// <param name="signPart">with <paramref name="retro"/>: which parts are a sign's (by node name); null takes every part as one</param>
+    /// <param name="pairings">the model's <see cref="Pair"/> for this <paramref name="include"/> and <paramref name="origin"/>, made ahead (on any thread)</param>
     public ArrayMesh? Build(AssembledModel model, bool wheels = true, Func<ModelPart, bool>? include = null, System.Numerics.Vector3 origin = default,
         Func<ModelPart, I76.Formats.Geo.GeoFace, bool>? skipFace = null, bool bothSides = false, bool oneSided1997 = false, Func<string, int>? frameOf = null,
-        bool selfLit = false, bool retro = false, bool unkeyed = false, Func<string, bool>? signPart = null) =>
-        Build(model, wheels, include, origin, skipFace, PaintOf(model), bothSides, oneSided1997, frameOf, selfLit, retro, unkeyed, signPart);
+        bool selfLit = false, bool retro = false, bool unkeyed = false, Func<string, bool>? signPart = null, Pairings? pairings = null) =>
+        Build(model, wheels, include, origin, skipFace, PaintOf(model), bothSides, oneSided1997, frameOf, selfLit, retro, unkeyed, signPart, pairings);
+
+    /// <summary>
+    /// The faces of a model that <see cref="Build"/> lifts off another face they lie on (an overlay) and draws from their own side only
+    /// (back to back with another): pure geometry, the costly half of a build (6 ms of a car body's 10), so that it can be made on a
+    /// worker thread ahead of the build (a damaged car's new look: DamageView), which then costs the main thread only the faces'
+    /// materials and the mesh. The same sets Build finds itself without them.
+    /// </summary>
+    public sealed record Pairings(HashSet<(int, I76.Formats.Geo.GeoFace)> Decals, HashSet<(int, I76.Formats.Geo.GeoFace)> Plates);
+
+    public static Pairings Pair(AssembledModel model, Func<ModelPart, bool>? include = null, System.Numerics.Vector3 origin = default)
+    {
+        include = DrawnOnly(model, include);
+        return new Pairings(CoplanarFaces.Overlays(model, include, origin), BackToBack(model, include, origin));
+    }
+
+    /// <summary>A marker's triangle is never drawn (AssembledModel.Drawn).</summary>
+    private static Func<ModelPart, bool>? DrawnOnly(AssembledModel model, Func<ModelPart, bool>? include) =>
+        model.Markers.Count > 0 ? part => model.Drawn(part) && (include?.Invoke(part) ?? true) : include;
 
     /// <summary>
     /// Whether a structure's face shines of its own at night in the modern look: one the art marks self-lit (FaceLight.SelfLit)
@@ -150,18 +169,17 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
 
     private ArrayMesh? Build(AssembledModel model, bool wheels, Func<ModelPart, bool>? include, System.Numerics.Vector3 origin,
         Func<ModelPart, I76.Formats.Geo.GeoFace, bool>? skipFace, I76.Formats.Imaging.CarMaterial.Paint? paint, bool bothSides = false, bool oneSided1997 = false,
-        Func<string, int>? frameOf = null, bool selfLit = false, bool retro = false, bool unkeyed = false, Func<string, bool>? signPart = null)
+        Func<string, int>? frameOf = null, bool selfLit = false, bool retro = false, bool unkeyed = false, Func<string, bool>? signPart = null, Pairings? pairings = null)
     {
         selfLit &= model.Kind == "sdf";
         retro &= model.Kind == "sdf";
-        // a marker's triangle is never drawn (AssembledModel.Drawn)
-        if (model.Markers.Count > 0) { var asked = include; include = part => model.Drawn(part) && (asked?.Invoke(part) ?? true); }
+        include = DrawnOnly(model, include);
         var surfaces = new Dictionary<Material, Surface>();
         var cabin = new CabinFit();
         var seams = model.Kind == "vcf" ? new List<(Surface S, int I, Vector3 At, Vector3 FaceN, float W)>() : null;
         bool estimate = false;
-        var decals = CoplanarFaces.Overlays(model, include, origin);
-        var plates = BackToBack(model, include, origin);
+        var decals = pairings?.Decals ?? CoplanarFaces.Overlays(model, include, origin);
+        var plates = pairings?.Plates ?? BackToBack(model, include, origin);
         // what a prop is, for its material maps (wrecks are metal, plants leafy); a car keeps its paint
         var family = I76.Formats.Imaging.PropMaterial.FamilyOf(model.Definition);
         int partIndex = -1;

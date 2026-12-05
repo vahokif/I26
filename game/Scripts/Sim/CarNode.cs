@@ -527,15 +527,10 @@ public partial class CarNode : Node3D
     public bool Modern { get; set; } = true;
 
     /// <summary>The body mesh's parts: all but the turrets, the lamps and the weapons' gizmos, which are nodes of their own.</summary>
-    public static Func<I76.Formats.Assembly.ModelPart, bool> BodyParts(I76.Formats.Assembly.AssembledModel m)
-    {
-        var turrets = m.Turrets.Select(t => t.Node).ToHashSet();
-        return p => !turrets.Contains(p.NodeName) && !IsLamp(p.NodeName) && !m.GizmoOf.ContainsKey(p) && !IsRotor(p);
-    }
+    public static Func<I76.Formats.Assembly.ModelPart, bool> BodyParts(I76.Formats.Assembly.AssembledModel m) => LookGeometry.BodyParts(m);
 
     /// <summary>A helicopter's rotor part: a flat disc textured with the animated blade flipbook (BLADE101..).</summary>
-    public static bool IsRotor(I76.Formats.Assembly.ModelPart p) =>
-        p.Mesh.Faces.Length > 0 && p.Mesh.Faces.All(f => f.Texture.StartsWith("BLADE", StringComparison.OrdinalIgnoreCase));
+    public static bool IsRotor(I76.Formats.Assembly.ModelPart p) => LookGeometry.IsRotor(p);
 
     /// <summary>A rotor's disc in the car's frame (engine axes): where, which axis it turns about, how wide.</summary>
     public readonly record struct RotorSpec(System.Numerics.Vector3 Centre, int Axis, float Radius);
@@ -625,8 +620,7 @@ public partial class CarNode : Node3D
     }
 
     /// <summary>A vehicle lamp part: TLGT (the tail lamp), BLGT (the same lamp lit, 8 mm proud of it), HLGT (the headlamps' lit faces).</summary>
-    public static bool IsLamp(string node, string? code = null) =>
-        node.Length >= 8 && (code is null ? node[4..8].ToUpperInvariant() is "TLGT" or "BLGT" or "HLGT" : node[4..8].Equals(code, StringComparison.OrdinalIgnoreCase));
+    public static bool IsLamp(string node, string? code = null) => LookGeometry.IsLamp(node, code);
 
     /// <summary>
     /// The lamps as their own nodes: the headlamps
@@ -682,9 +676,9 @@ public partial class CarNode : Node3D
 
     public void SetLamps(LampMeshes l) => SetLamps(l.Tail, l.Brake, l.Head, l.Held);
 
-    public static LampMeshes BuildLamps(Assets.MeshBuilder meshes, I76.Formats.Assembly.AssembledModel m, I76.Formats.Assembly.AssembledModel? intact)
+    public static LampMeshes BuildLamps(Assets.MeshBuilder meshes, I76.Formats.Assembly.AssembledModel m, I76.Formats.Assembly.AssembledModel? intact, LookGeometry.LampPairings? pre = null)
     {
-        var floating = intact is null ? [] : I76.Formats.Assembly.LampSupport.Floating(m, intact, p => IsLamp(p.NodeName), p => !IsLamp(p.NodeName));
+        var floating = pre?.Floating ?? (intact is null ? [] : I76.Formats.Assembly.LampSupport.Floating(m, intact, p => IsLamp(p.NodeName), p => !IsLamp(p.NodeName)));
         HeldLamps? held = null;
         if (floating.Count > 0)
         {
@@ -699,15 +693,15 @@ public partial class CarNode : Node3D
                 })];
             }
             bool hasBrake = m.Parts.Any(p => IsLamp(p.NodeName, "BLGT"));
-            held = new HeldLamps(meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "TLGT"), skipFace: (p, f) => floating.Contains((p, f)), oneSided1997: true),
+            held = new HeldLamps(meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "TLGT"), skipFace: (p, f) => floating.Contains((p, f)), oneSided1997: true, pairings: pre?.Tail),
                 Halves(hasBrake ? "BLGT" : "TLGT"), Halves("HLGT"),
-                meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "BLGT"), skipFace: (p, f) => floating.Contains((p, f)), oneSided1997: true));
+                meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "BLGT"), skipFace: (p, f) => floating.Contains((p, f)), oneSided1997: true, pairings: pre?.Brake));
         }
         // the lamp faces are keyed (and the headlamp cones translucent), which the material rule draws from both sides; the
         // engine culls them as any face of the car, so in the 1997 look a lamp does not show from behind
-        return new LampMeshes(meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "TLGT"), oneSided1997: true),
-                 meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "BLGT"), oneSided1997: true),
-                 meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "HLGT"), oneSided1997: true), held);
+        return new LampMeshes(meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "TLGT"), oneSided1997: true, pairings: pre?.Tail),
+                 meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "BLGT"), oneSided1997: true, pairings: pre?.Brake),
+                 meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "HLGT"), oneSided1997: true, pairings: pre?.Head), held);
     }
     private readonly List<(Node3D Gun, int Weapon)> _turrets = [];
 

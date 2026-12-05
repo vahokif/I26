@@ -117,6 +117,11 @@ public sealed class TerrainSurface : IMapSurface
     /// second: a wall reads as one band whatever its height, and a step across a slope as the step.
     /// </summary>
     public const double BandLo = 0.35, BandHi = 0.75;
+    /// <summary>
+    /// Samples about a cell steeper than a car climbs within which straightening moves gentle ground as it puts a wall's rim and foot
+    /// (filling the samples' steps there); further out gentle ground stays within <see cref="Gap"/> of the simulation's.
+    /// </summary>
+    public const int NearWall = 2;
 
     private readonly int _sx0, _sz0, _w, _h;
     private readonly float[] _ht;    // filtered heights, metres
@@ -132,6 +137,8 @@ public sealed class TerrainSurface : IMapSurface
     private readonly bool[] _gentle;
     private readonly float[] _grade;
     private readonly float[] _room;
+    // derived: per sample, 1 where a cell steeper than WallGradient lies within NearWall samples (its cells x - NearWall .. x + NearWall - 1), else 0
+    private readonly float[] _near;
     // derived: per cell, the ground's lie: the structure tensor's xx, xz and zz, blurred over FlowScale (Flow)
     private readonly float[] _jxx, _jxz, _jzz, _kxx, _kxz, _kzz;
     /// <summary>
@@ -159,7 +166,7 @@ public sealed class TerrainSurface : IMapSurface
     public string? Key { get; set; }
 
     /// <summary>Changes with anything that changes the surface's arrays: cached surfaces (<see cref="CacheKey"/>) are keyed by it.</summary>
-    public const int Version = 10;
+    public const int Version = 11;
 
     /// <summary>Samples of the outside ground the surface holds round the map's bounds (<see cref="OutsideGround"/>): the cubic and the filters reach this far.</summary>
     public const int OutsidePad = 8;
@@ -209,7 +216,7 @@ public sealed class TerrainSurface : IMapSurface
         (_sx0, _sz0, _w, _h, _openCount) = (head[0], head[1], head[2], head[3], head[4]);
         (_ht, _open, _pin, _rest, _holds, _keep) = (ht, open, pin, rest, holds, keep);
         int n = _w * _h;
-        (_gentle, _grade, _room, _pd) = (new bool[n], new float[n], new float[n], new float[n]);
+        (_gentle, _grade, _room, _pd, _near) = (new bool[n], new float[n], new float[n], new float[n], new float[n]);
         (_jxx, _jxz, _jzz, _kink) = (new float[n], new float[n], new float[n], new float[n]);
         (_kxx, _kxz, _kzz) = (new float[n], new float[n], new float[n]);
         (_bw, _bh) = ((_w + HoldBucket - 1) / HoldBucket, (_h + HoldBucket - 1) / HoldBucket);
@@ -446,7 +453,7 @@ public sealed class TerrainSurface : IMapSurface
         }
         _holds = holds.ToArray();
         for (int i = 0; i < n; i++) if (_open[i]) _openCount++;
-        (_gentle, _grade, _room, _pd) = (new bool[n], new float[n], new float[n], new float[n]);
+        (_gentle, _grade, _room, _pd, _near) = (new bool[n], new float[n], new float[n], new float[n], new float[n]);
         (_jxx, _jxz, _jzz, _kink) = (new float[n], new float[n], new float[n], new float[n]);
         (_kxx, _kxz, _kzz) = (new float[n], new float[n], new float[n]);
         (_bw, _bh) = ((_w + HoldBucket - 1) / HoldBucket, (_h + HoldBucket - 1) / HoldBucket);
@@ -601,6 +608,18 @@ public sealed class TerrainSurface : IMapSurface
                         if (cx >= 0 && cz >= 0 && cx < w - 1 && cz < hh - 1)
                             room = Math.Min(room, GradeRoom * Math.Max(0, WallGradient - _grade[cz * w + cx]));
                 _room[z * w + x] = (float)room;
+            }
+        });
+        // a sample's nearness to a wall: any cell within NearWall of it steeper than a car climbs
+        Parallel.For(Math.Max(0, z0 - NearWall), Math.Min(hh - 1, z1 + NearWall + 1) + 1, z =>
+        {
+            for (int x = Math.Max(0, x0 - NearWall); x <= Math.Min(w - 1, x1 + NearWall + 1); x++)
+            {
+                bool near = false;
+                for (int cz = Math.Max(0, z - NearWall); cz <= Math.Min(hh - 2, z + NearWall - 1) && !near; cz++)
+                    for (int cx = Math.Max(0, x - NearWall); cx <= Math.Min(w - 2, x + NearWall - 1); cx++)
+                        if (!_gentle[cz * w + cx]) { near = true; break; }
+                _near[z * w + x] = near ? 1 : 0;
             }
         });
     }
@@ -1128,9 +1147,9 @@ public sealed class TerrainSurface : IMapSurface
             double r = 0.5 * Noise.Fbm(px / 11, s / 11, pz / 11, 2);
             y += room * DetMath.Tanh((s + r - y) / room);
         }
-        // and ground that bends little, or is gentle all about (no steep cell at a corner: the room full), no further than Gap from the
+        // and ground that bends little, or lies further than NearWall from a cell steeper than a car climbs, no further than Gap from the
         // simulation's: only a wall's rim and foot move as straightening puts them
-        double free = q * (1 - SmoothStep(0, 0.05, room));
+        double free = q * Bilerp(_near, fx, fz);
         if (free < 1)
         {
             double g = Gap / (1 - free);

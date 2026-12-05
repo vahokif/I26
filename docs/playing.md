@@ -166,7 +166,7 @@ outline, no sawtooth, and a face as steep as the original's) and the cars drive 
 original's stepped heightfield. What a car can climb is what it can climb on the original's ground: a wall it cannot climb there it
 cannot climb here, and a ramp it climbs there it still climbs (where straightening a wall would change that, the ground about it is
 the original's). Roads drive as they did (they are drawn within 4 cm of the original), and the rest of the ground a car drives on
-within 35 cm, but at the foot of a straightened wall. Off, the modern look draws the
+within 35 cm (but within two samples of a wall, whose straightened rim and foot fill the samples' steps). Off, the modern look draws the
 classic terrain, which hugs the stepped heightfield the cars drive on. It takes effect from the next mission start, in either look: on,
 the 1997 look draws the same smoothed shape the cars drive on, with its own texture, light and roads (off, the original's height grid,
 as always), and a network game plays and draws the host's choice (GAME

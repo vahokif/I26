@@ -12,7 +12,8 @@ using I76.Server;
 //                                 Players then find it in the INTERNET roster and join through the server's hole punch.
 //       [--password WORD]         the game needs this password to join (blank or none: open). It is listed as locked, never sent.
 //       [--restrict a,b,c]        WEAPON RESTRICTIONS (docs/hidden-content.md): weapons no car may bring, by all, a group (slugs,
-//                                 mortars, missiles, flames, droppers), a .gdf (gchades, tdumb) or class:tier; a join whose car
+//                                 mortars, missiles, flames, droppers, handhelds), a hand-held (sawedoff, ingram, m79, molotov), a .gdf
+//                                 (gchades, tdumb) or class:tier; a join whose car
 //                                 carries one is refused, naming them. Hidden weapons are named the same way (gchades, gscherub...).
 //                                 Specials too (the port's): specials (every one), jammer, nitro, blower, exhaust, bumper, curb,
 //                                 mudflaps, seats, cupholders, mary, covers (or the garage's name without spaces: radarjammer, spc01).

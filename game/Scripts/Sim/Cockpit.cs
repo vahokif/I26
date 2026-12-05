@@ -34,7 +34,14 @@ public partial class Cockpit : Node
     public bool Faithful
     {
         get => _faithful;
-        set { _faithful = value; ApplyMirrorMode(); }
+        set
+        {
+            bool changed = _faithful != value;
+            _faithful = value;
+            ApplyMirrorMode();
+            // a hand-held's frames are drawn for the look (HandArt)
+            if (changed && Hand != I76.Sim.Weapons.HandKind.Pistol && _armR.Member is not null) HandHeldFrames();
+        }
     }
     private bool _faithful;
 
@@ -82,6 +89,8 @@ public partial class Cockpit : Node
         _armL = Frames("zhl45{0}{1:00}", 6);
         _shotR = Frames("zsr45{0}{1:00}", 3);
         _shotL = Frames("zsl45{0}{1:00}", 3);
+        _handDrawn = I76.Sim.Weapons.HandKind.Pistol;
+        HandHeldFrames();
         yield return null;
         // a pack's frames read as stored, then made RGBA8 on every core (62 frames of 2048x1024 at 8x, which one by one took seconds)
         var up = new Godot.Image?[62];
@@ -186,6 +195,9 @@ public partial class Cockpit : Node
             Gauges();
         }
         WeaponsPanel();
+        // the driver's handguns are fitted after the cockpit is made: a hand-held's frames are made once they are (in any view)
+        if (Hand is var hand && hand != _handDrawn && hand != I76.Sim.Weapons.HandKind.Pistol && _armR.Member is not null) HandHeldFrames();
+        TakeHandHeldFrames();
         if (pit)
         {
             Wheel(dt);
@@ -640,6 +652,76 @@ public partial class Cockpit : Node
         }
     }
 
+    // ---- the port's hand-held weapons' frames (docs/deviations.md) ----
+
+    /// <summary>The hand-held the arm frames show (the .45: the install's own).</summary>
+    private I76.Sim.Weapons.HandKind _handDrawn;
+
+    /// <summary>The car's hand slot, as its arms carry it (both the same): the .45 unless the variant names a hand-held.</summary>
+    private I76.Sim.Weapons.HandKind Hand =>
+        Car.Armory?.Handguns.OfType<I76.Sim.Weapons.Weapon>().Select(w => I76.Sim.Weapons.HandWeapons.OfDef(w.Def)?.Kind).FirstOrDefault(k => k is not null)
+        ?? I76.Sim.Weapons.HandKind.Pistol;
+
+    /// <summary>
+    /// A hand-held in the hand: both arms' strips made again with it in the .45's place (<see cref="HandArt"/>), from the frames as they
+    /// are drawn (the originals in the 1997 look, a pack's upscales in the modern one), the other drivers' strips telling the gun apart.
+    /// </summary>
+    private void HandHeldFrames()
+    {
+        var kind = Hand;
+        if (kind == I76.Sim.Weapons.HandKind.Pistol) return;
+        _handDrawn = kind;
+        // the frames as they are drawn read here (the texture cache is the main thread's), the drawing on a worker: about a second
+        // of work that would otherwise stall the first frames in the car; until it is done the arms show the .45
+        HandArt.Img? Load(string stem) =>
+            Resolver.FindByStem(stem) is { } m && Textures.GetDrawnRgba(m) is var (t, _) ? new HandArt.Img(t.Width, t.Height, t.Rgba) : null;
+        var strips = new List<(bool Left, HandArt.Img?[] Mine, List<HandArt.Img?[]> Others)>();
+        foreach (bool left in (bool[])[false, true])
+        {
+            char side = left ? 'l' : 'r';
+            HandArt.Img?[] Strip(int v) =>
+                [.. Enumerable.Range(1, 6).Select(i => Load($"zh{side}45{v}{i:00}")), .. Enumerable.Range(1, 3).Select(i => Load($"zs{side}45{v}{i:00}"))];
+            strips.Add((left, Strip(LightVariant), [.. Enumerable.Range(1, 5).Where(v => v != LightVariant).Select(Strip)]));
+        }
+        bool retro = Faithful;
+        int ticket = ++_handTicket;
+        _handWork = System.Threading.Tasks.Task.Run(() =>
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var made = strips.Select(s => (s.Left, HandArt.Strip(s.Mine, kind, s.Left, retro, s.Others))).ToList();
+                GD.Print($"cockpit: {kind} arm frames made in {clock.ElapsedMilliseconds} ms ({(retro ? "1997" : "modern")} look)");
+                return (ticket, made);
+            }
+            catch (Exception ex) { GD.PrintErr($"cockpit: the {kind} frames could not be made: {ex}"); return (ticket, null); }
+        });
+    }
+
+    private int _handTicket;
+    private System.Threading.Tasks.Task<(int Ticket, List<(bool Left, HandArt.Img?[] Frames)>? Made)>? _handWork;
+
+    /// <summary>The worker's frames, once done, into the strips (the latest asked for only: a look switched meanwhile asks again).</summary>
+    private void TakeHandHeldFrames()
+    {
+        if (_handWork is not { IsCompleted: true } w) return;
+        _handWork = null;
+        var (ticket, made) = w.Result;
+        if (ticket != _handTicket || made is null) return;
+        foreach (var (left, frames) in made)
+        {
+            var (raise, shot) = left ? (_armL, _shotL) : (_armR, _shotR);
+            for (int i = 0; i < frames.Length; i++)
+            {
+                if (frames[i] is not { } f) continue;
+                var tex = ImageTexture.CreateFromImage(Godot.Image.CreateFromData(f.W, f.H, false, Godot.Image.Format.Rgba8, f.Px));
+                if (i < 6) { if (i + 1 < raise.Tex.Length) raise.Tex[i + 1] = tex; }
+                else if (i - 5 < shot.Tex.Length) shot.Tex[i - 5] = tex;
+            }
+        }
+        _armShown[0] = _armShown[1] = (-1, -1);
+    }
+
     // ---- steering wheel and arms ----
 
     private (string? Member, ImageTexture?[] Tex) _wheelFrames, _armR, _armL;
@@ -672,11 +754,14 @@ public partial class Cockpit : Node
         {
             var a = Car.Arms[i + 1];
             var (raise, shot) = i == 0 ? (_armR, _shotR) : (_armL, _shotL);
-            int frame = System.Math.Clamp(a.Cur, 0, a.Axis == 0 ? 5 : 2) + 1;
-            if ((frame, a.Axis) == (_armShown[i].Frame, _armShown[i].Axis) || raise.Member is null) continue;
-            var tex = a.Axis == 1 ? shot.Tex[frame] : raise.Tex[frame];
+            int frame = System.Math.Clamp(a.Cur, 0, a.Axis == 0 ? 5 : 2) + 1, axis = a.Axis;
+            // the Ingram's shots leave the arm raised (HandWeapons.HoldsArm): while its trigger is held the shot frames shake it, 15 a second
+            if (axis == 0 && frame == 6 && Car.Armory?.Handguns[i] is { WasFiring: true } hg && !I76.Sim.Weapons.HandWeapons.HoldsArm(hg.Def))
+                (axis, frame) = (1, 1 + (int)(_t * 15) % 3);
+            if ((frame, axis) == (_armShown[i].Frame, _armShown[i].Axis) || raise.Member is null) continue;
+            var tex = axis == 1 ? shot.Tex[frame] : raise.Tex[frame];
             if (tex is null) continue;
-            _armShown[i] = (a.Axis, frame);
+            _armShown[i] = (axis, frame);
             Materials.OverrideTexture(raise.Member, tex);
         }
     }

@@ -192,6 +192,7 @@ public sealed class CoopMirrorCars(I76.Formats.Vfs.AssetVfs vfs) : IMirrorCars
         var fresh = VehicleFactory.Create(vfs, def, bodySound: human);
         if (fresh.ObjectClass == 9) HeliStep.Setup(fresh, human);
         else if (fresh.Build is { } b) fresh.Health = I76.Sim.Damage.VehicleDamage.Create(fresh, b, human, _rand);
+        if (human) VehicleFactory.AddDriverHandguns(vfs, def, fresh);   // a player's car has its driver's handguns, as the server's has
         return fresh;
     }
 

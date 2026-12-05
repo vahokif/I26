@@ -1189,7 +1189,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         var side = new Vector3(f.Z, 0, -f.X);
         for (int i = 0; i < HandWeapons.PatchDrops; i++)
         {
-            var p = at + (i switch { 1 => f, 2 => -f, 3 => side, 4 => -side, _ => Vector3.Zero }) * HandWeapons.PatchSpacing;
+            var p = at + (i switch { 1 => f, 2 => DetMath.Neg(f), 3 => side, 4 => DetMath.Neg(side), _ => Vector3.Zero }) * HandWeapons.PatchSpacing;
             var (h, n) = World.Ground.Query(p.X, p.Y + 2f, p.Z);
             p.Y = h + 0.0001f;
             var fwd = f - n * Vector3.Dot(f, n);

@@ -744,6 +744,8 @@ public partial class Main
             node.LivePose = () => m.Drawn;
             if (m.Info.Serial == accept.CarSerial)
             {
+                // the mirror's car came with its driver's handguns (the .45 or the variant's hand-held), built from its file as the
+                // server builds it (MeleeGame.Build, CoopMirrorCars.Build): fitting them again here would make other weapons than the server's
                 SetupPlayerCar(node, m.Vehicle, def, setup.Combat, handguns: false);
                 if (predictor is not null) node.LivePose = () => predictor.Ready && !mirror.OwnFromSnapshots ? predictor.Pose(view.TickAlpha) : m.Drawn;
             }

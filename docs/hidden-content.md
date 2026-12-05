@@ -164,7 +164,7 @@ It also folds every `.gdf`, the `.vdf`, `.vtf`, wheels and `compnent.cdf` it rea
   for one the server lacks, or a player's own variant after the garage check) is checked against the restrictions
   before the seat is given, by the GDF (class, tier) of the server's own files. A restricted weapon **refuses the join**
   with the weapons named ("Restricted weapons: HADES Cannon"), shown as "Could not join: …" on the joiner's form; nothing
-  is stripped. `i26-server --restrict all|slugs|mortars|missiles|flames|droppers|<gdf>|<class>:<tier>|specials|<special>,...` and
+  is stripped. `i26-server --restrict all|slugs|mortars|missiles|flames|droppers|handhelds|<hand-held>|<gdf>|<class>:<tier>|specials|<special>,...` and
   `--host-listen --restrict` do the same without the form.
 - **The base game's checklist** (the port's; the original base game has no WEAPON RESTRICTIONS): the same pop-up, drawn by the
   port after the Nitro art (as it is on the Nitro Pack outside its 1997 look), its rows made from the install's own weapons
@@ -202,3 +202,39 @@ It also folds every `.gdf`, the `.vdf`, `.vtf`, wheels and `compnent.cdf` it rea
 Not reproduced: the original's other strict-mode checks (armour budget, double turret, mounts, duplicate specials) are
 covered by the server's own garage check of a player's variant (`CarConfigCheck`). The `natk`/`knat`/`retpocileh`/`hotair`/`thetruthishere` bodies, which the original kept off line by their armour, are accepted when the host allows hidden content (a deviation: testers wanted tank and helicopter games), and refused saying so when not; the flag the original raises on an empty
 ("null") mount under All Weapons (a stale class) is not kept.
+
+## 6. The hand-held weapons
+
+The PARTS CATALOG lists four hand-held weapons as "Call !": the **Sawed-Off Shotgun**, the **Ingram 11**, the **M79 Grenade
+Launcher** and the **Molotov Slingshot**. The game's only hand weapon is the cockpit's .45: glancing out of a side window raises
+that arm, and the fire key then fires it at the car abeam (the hardpoints answer only while both arms are down). The engine has a
+hand-weapon part type and mount, the blueprint bank 0x3a holds a picture of each of the five (the .45 too, four damage states each,
+never drawn), and the manual's garage page has a "Hand" slot, which the CONFIGURE CHASSIS form prints as ".45 CAL" with no picker.
+None of the four has a definition, an arm strip or a sound.
+
+What I26 does, with **Hidden Weapons & Cars** on (Play Options; in a network game the host's):
+
+- **The Hand slot.** The 2D CONFIGURE CHASSIS form's Hand row takes the form's arrow and opens a picker (the .45 and the four);
+  the pick's picture from bank 0x3a goes on the blueprint by the driver's seat. The 3D garage has a HAND row and page. The trip's
+  garage keeps ".45 CAL" (no salvage gives a hand-held).
+- **In the variant.** The slot is saved in the variant's `.vcf` as a chunk of the port's own, `HAND` (13 bytes, the weapon's key:
+  `hsawoff`, `hingram`, `hm79`, `hmolotov`), before the closing `EXIT`s; a car with the .45 has none, so every stock car and every
+  variant saved without a hand-held is the original's file byte for byte. A network game's car carries it to the server and to
+  every client with the rest of its file.
+- **The weapons** (docs/deviations.md "Hand-held weapons"): built in code as the .45 is (class 1, the arm's channel as the tier),
+  on both arms, unlimited ammunition, aimed by the raised arm's side arc. The Sawed-Off fires a nine-pellet cone once a second,
+  the Ingram ten light rounds a second, the M79 lobs a 40 mm grenade (the HE Mortar's round) every two seconds, and the Molotov
+  lobs a bottle that bursts into a patch of fire (the Fire-Dropper's drops) where it lands. Sounds are the install's, pitched: the
+  30mm cannon's, the .30 cal's, the HE Mortar's, the Fire-Dropper's whoosh with a crunch for the glass.
+- **The arms.** The cockpit draws each hand-held in the .45's place in the install's own arm strips (made at load; docs/deviations.md
+  "Hand-held weapons' art").
+- **The server checks it.** A joiner's car with a hand-held is refused while the host's Hidden Weapons & Cars is off ("a hidden
+  weapon (Molotov Slingshot) and this game has Hidden Weapons & Cars off ..."), and a key no hand-held has is refused always.
+- **WEAPON RESTRICTIONS.** The hand-helds are class 1 with their kind as the tier (1 Sawed-Off, 2 Ingram, 3 M79, 4 Molotov; the
+  1997 plate table keeps class 1's tiers for hand weapons, and `gh45.gdf` is 1/0). The weapons page has no room left, so they are a
+  group on the SPECIALS page: HAND-HELDS (All Hand-helds) and a box for each, clicked as a group of the weapons page. All Weapons
+  covers them; the .45 is the driver's own and never restricted. A restricted one refuses the join ("Restricted weapons: Ingram 11").
+  On the command line: `handhelds`, `sawedoff`, `ingram`, `m79`, `molotov`, or `1:-1`, `1:2`, ...
+- **Network clients** get the driver's handguns as the server does (the car's file decides them on every machine), so the
+  glance and the fire key work online with the .45 or a hand-held, the server's shots authoritative.
+

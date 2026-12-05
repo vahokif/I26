@@ -983,6 +983,7 @@ public sealed class Garage3DScreen : ShellScreen, IChassisForm
                     : new("Wheels", WheelStyles.NameOf(WheelStyles.Family(_m.WheelStem(Axle.Front) ?? "")), Info: ["WHEELS", "A STYLE AND A SIZE FOR EACH AXLE", "ANY CAR'S STYLE"], Nav: true),
                 new("Weapons", $"{guns} / {_m.Mounts().Count}", Info: ["WEAPONS", "ONE HARDPOINT AT A TIME"], Nav: true),
                 new("Specials", $"{_m.SpecialSlots().Count(x => _m.Fitted(x.Slot) is not null)} / 3", Info: ["SPECIALS"], Nav: true),
+                .. HandRows(),
                 new("Armor", Tenths(c.Ninth) + " left", Info: ["ARMOR", "THE FOUR SIDES' ARMOR AND CHASSIS"], Nav: true),
                 new("Engine", Slot(2), Info: ["ENGINE"], Nav: true),
                 new("Suspension", Slot(3), Info: ["SUSPENSION"], Nav: true),
@@ -993,6 +994,9 @@ public sealed class Garage3DScreen : ShellScreen, IChassisForm
         Hover = i => { },
         Choose = i =>
         {
+            // the hand slot's row (Hidden Weapons & Cars) sits after SPECIALS: the rows after it as they are without it
+            if (Cur.Cache[i].Tag == HandTag) { Push(HandPage()); return; }
+            if (HandRows().Count > 0 && i > 6) i--;
             switch (i)
             {
                 case 0: Push(ModelsPage()); break;
@@ -1009,6 +1013,34 @@ public sealed class Garage3DScreen : ShellScreen, IChassisForm
             }
         },
     };
+
+    // ---- HAND: the manual's hand slot (the port's hand-held weapons, behind Hidden Weapons & Cars) ----
+
+    private const int HandTag = 0x4a;
+
+    private List<Row> HandRows() => Shell.Settings.HiddenContent
+        ? [new("Hand", I76.Sim.Weapons.HandWeapons.Of(_m.Hand).Name, Info: ["HAND", "THE DRIVER'S OWN GUN,", "FIRED OUT OF A SIDE WINDOW"], Tag: HandTag, Nav: true)]
+        : [];
+
+    /// <summary>The .45 or one of the PARTS CATALOG's four hand-helds, on both arms.</summary>
+    private Page HandPage()
+    {
+        var all = I76.Sim.Weapons.HandWeapons.All;
+        string[][] notes =
+        [
+            ["THE DRIVER'S .45", "THREE SHOTS A SECOND"],
+            ["NINE PELLETS A SHOT, ONCE A SECOND", "HARD UP CLOSE, NOTHING PAST 40 M"],
+            ["TEN LIGHT ROUNDS A SECOND"],
+            ["A LOBBED 40 MM GRENADE", "EVERY TWO SECONDS"],
+            ["A LOBBED BOTTLE OF FIRE", "IT BURNS WHERE IT BREAKS"],
+        ];
+        return new()
+        {
+            Title = "HAND",
+            Rows = () => [.. all.Select((h, k) => new Row(h.Name, Kind: RowKind.Entry, Marked: _m.Hand == h.Kind, Info: [h.Name.ToUpperInvariant(), .. notes[k], "UNLIMITED AMMUNITION"]))],
+            Choose = i => { _m.SetHand(all[i].Kind); Pop(); },
+        };
+    }
 
     // ---- MAKE / MODEL and VARIANT: the melee form's lists ----
 

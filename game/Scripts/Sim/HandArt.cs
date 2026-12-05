@@ -25,20 +25,29 @@ public static class HandArt
     }
 
     /// <summary>Where a frame's .45 lies: its pixels, the end at the hand, its axis on the picture (from the hand), length and thickness there.</summary>
-    public sealed record Pose(bool[] Mask, Vector2 Grip, Vector2 Dir, float Extent, float Width, List<(int R, int G, int B)> Colours);
+    public sealed record Pose(bool[] Mask, Vector2 Grip, Vector2 Dir, float Extent, float Width, List<(int R, int G, int B)> Colours)
+    {
+        /// <summary>The middle of its pixels.</summary>
+        public Vector2 Centre { get; init; }
+    }
 
     private static bool Skin(int r, int g, int b) => r >= 80 && g >= 35 && r - g > 35 && g >= b - 4;
     private static bool Dark(int r, int g, int b) => Math.Max(r, Math.Max(g, b)) < 100 && Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) < 45;
     private static bool Grey(int r, int g, int b) => Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) < 85;
+    /// <summary>The shot's glow on the sleeves' and hands' edges (bright cream, the same for every driver): never the gun's.</summary>
+    private static bool Glow(int r, int g, int b) => r > 190 && g > 170 && r - b > 40;
 
     /// <summary>
     /// The frame's .45: of the dark, unsaturated pieces (the gun is black; variant 5's cuff is too), the one reaching lowest, its rows
     /// filled across (the sights' and the edges' light grey and cream inside it) and grown by a pixel over grey; its axis the pieces'
     /// main direction, turned to run from the end nearer the hand. Null when the frame has none.
     /// </summary>
-    public static Pose? FindGun(Img f)
+    public static Pose? FindGun(Img f, IReadOnlyList<Img>? others = null)
     {
         int w = f.W, h = f.H;
+        // the strip is drawn once per driver (5 shirts, their hands): the gun is the same in each, so with the others' same frame the
+        // pixels that do not change are the gun's (the sleeves, the hands and the flash's light on them all do)
+        var same = others is { Count: > 0 } && others.All(o => o.W == w && o.H == h) ? Invariant(f, others) : null;
         var dark = new bool[w * h];
         float sx = 0, sy = 0; int sn = 0;
         for (int y = 0; y < h; y++)
@@ -77,7 +86,29 @@ public static class HandArt
             if (size < minSize) continue;
             if (bottom > bestBottom || bottom == bestBottom && size > bestSize) { best = n; bestBottom = bottom; bestSize = size; }
         }
-        if (best == 0) return null;
+        if (best == 0 && same is null) return null;
+        if (best == 0) best = -1;      // no dark piece: the unchanging pixels alone
+        // the gun's pieces split by its light bands (the slide's back from the barrel): grown from the lowest over dark and grey
+        // pixels that are not the hand's
+        {
+            var grow = new Stack<int>();
+            for (int i = 0; i < w * h; i++) if (label[i] == best) grow.Push(i);
+            while (grow.Count > 0)
+            {
+                int p = grow.Pop(), px = p % w, py = p / w;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int qx = px + dx, qy = py + dy;
+                        if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue;
+                        int q = qy * w + qx;
+                        if (label[q] == best || !f.Opaque(qx, qy)) continue;
+                        var (r, g, b) = f.At(qx, qy);
+                        if (Skin(r, g, b) || !(Dark(r, g, b) || Grey(r, g, b) && Math.Max(r, Math.Max(g, b)) < 235)) continue;
+                        label[q] = best; grow.Push(q);
+                    }
+            }
+        }
         var mask = new bool[w * h];
         for (int y = 0; y < h; y++)
         {
@@ -101,9 +132,85 @@ public static class HandArt
                 if (mask[y * w + x - 1] || mask[y * w + x + 1] || mask[(y - 1) * w + x] || mask[(y + 1) * w + x]) grown[y * w + x] = true;
             }
         mask = grown;
-        // the axis: the mask's principal direction
+        // with the other drivers' frames, what does not change between them too (the gun lit bright where it is near the eye), and
+        // two pixels more over the gun-coloured (dark or grey, not the hand's) round it all
+        if (same is not null)
+        {
+            for (int i = 0; i < w * h; i++) mask[i] |= same[i];
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var more = (bool[])mask.Clone();
+                for (int y = 1; y < h - 1; y++)
+                    for (int x = 1; x < w - 1; x++)
+                    {
+                        int i = y * w + x;
+                        if (mask[i] || !f.Opaque(x, y)) continue;
+                        var (r, g, b) = f.At(x, y);
+                        if (Skin(r, g, b) || Glow(r, g, b) || !(Dark(r, g, b) || Grey(r, g, b))) continue;
+                        if (mask[i - 1] || mask[i + 1] || mask[i - w] || mask[i + w]) more[i] = true;
+                    }
+                mask = more;
+            }
+        }
+        return Measure(f, mask, sn > 0 ? new Vector2(sx / sn, sy / sn) : new Vector2(w / 2f, 0));
+    }
+
+    private static bool[] Invariant(Img f, IReadOnlyList<Img> others)
+    {
+        int w = f.W, h = f.H;
+        var same = new bool[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                if (!f.Opaque(x, y)) continue;
+                var (r, g, b) = f.At(x, y);
+                if (Skin(r, g, b) || Glow(r, g, b)) continue;      // two drivers' hands can be alike
+                bool ok = true;
+                foreach (var o in others)
+                {
+                    if (!o.Opaque(x, y)) { ok = false; break; }
+                    var (r2, g2, b2) = o.At(x, y);
+                    if (Math.Abs(r - r2) + Math.Abs(g - g2) + Math.Abs(b - b2) > 24) { ok = false; break; }
+                }
+                same[y * w + x] = ok;
+            }
+        // its pieces big enough to be more than a stray pixel, a hole of a pixel closed
+        var mask = new bool[w * h];
+        var label = new bool[w * h];
+        var stack = new Stack<int>(); var piece = new List<int>();
+        int min = Math.Max(6, w * h / 4000);
+        for (int i = 0; i < w * h; i++)
+        {
+            if (!same[i] || label[i]) continue;
+            piece.Clear(); label[i] = true; stack.Push(i);
+            while (stack.Count > 0)
+            {
+                int p = stack.Pop(); piece.Add(p);
+                int px = p % w, py = p / w;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int qx = px + dx, qy = py + dy;
+                        if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue;
+                        int q = qy * w + qx;
+                        if (same[q] && !label[q]) { label[q] = true; stack.Push(q); }
+                    }
+            }
+            if (piece.Count >= min) foreach (int p in piece) mask[p] = true;
+        }
+        for (int y = 1; y < h - 1; y++)
+            for (int x = 1; x < w - 1; x++)
+                if (!mask[y * w + x] && f.Opaque(x, y) && (mask[y * w + x - 1] && mask[y * w + x + 1] || mask[(y - 1) * w + x] && mask[(y + 1) * w + x])) mask[y * w + x] = true;
+        return mask;
+    }
+
+    /// <summary>The gun's axis (its pixels' main direction, from the end nearer the arm), length and thickness on the picture.</summary>
+    private static Pose? Measure(Img f, bool[] mask, Vector2 arm)
+    {
+        int w = f.W, h = f.H;
         double mx = 0, my = 0; int cnt = 0;
         for (int i = 0; i < w * h; i++) if (mask[i]) { mx += i % w; my += i / w; cnt++; }
+        if (cnt == 0) return null;
         mx /= cnt; my /= cnt;
         double cxx = 0, cyy = 0, cxy = 0;
         for (int i = 0; i < w * h; i++)
@@ -122,10 +229,9 @@ public static class HandArt
             colours.Add(f.At(i % w, i / w));
         }
         var m = new Vector2((float)mx, (float)my);
-        var skin = sn > 0 ? new Vector2(sx / sn, sy / sn) : new Vector2(w / 2f, 0);
         var e0 = m + d * t0; var e1 = m + d * t1;
-        if (Vector2.Distance(e1, skin) < Vector2.Distance(e0, skin)) { (e0, e1) = (e1, e0); d = -d; }
-        return new Pose(mask, e0, d, t1 - t0 + 1, p1 - p0 + 1, [.. colours]);
+        if (Vector2.Distance(e1, arm) < Vector2.Distance(e0, arm)) { (e0, e1) = (e1, e0); d = -d; }
+        return new Pose(mask, e0, d, t1 - t0 + 1, p1 - p0 + 1, [.. colours]) { Centre = m };
     }
 
     // ---- the models: boxes and prisms in metres, x right, y up, z along the bore from the hand ----
@@ -166,6 +272,8 @@ public static class HandArt
 
     /// <summary>The .45 these frames show is about this long (metres): the scale the strip's longest .45 gives.</summary>
     public const float PistolLength = 0.21f;
+    /// <summary>And this thick (its slide and frame, as any frame shows it).</summary>
+    public const float PistolThickness = 0.034f;
 
     private static List<Tri> Model(HandKind kind)
     {
@@ -212,8 +320,8 @@ public static class HandArt
         return o;
     }
 
-    /// <summary>Toward the light, in the picture's frame (x right, y down, z away): from above, left and in front.</summary>
-    private static readonly Vector3 Light = Vector3.Normalize(new Vector3(-0.35f, -0.75f, -0.55f));
+    /// <summary>Toward the light, in the stored picture's frame (x right, y down, z away; shown upside down): from above, left and in front.</summary>
+    private static readonly Vector3 Light = Vector3.Normalize(new Vector3(-0.35f, 0.75f, -0.55f));
 
     /// <summary>
     /// The frame with <paramref name="kind"/> in its .45's place (the pose found in it, the strip's longest .45 <paramref name="length"/>
@@ -229,13 +337,16 @@ public static class HandArt
         // the pose in 3D: the axis foreshortened by the length it shows (less its thickness) against the strip's longest
         float c = Math.Clamp((pose.Extent - pose.Width) / MathF.Max(1, length - pose.Width), 0f, 1f);
         var axis = Vector3.Normalize(new Vector3(pose.Dir.X * c, pose.Dir.Y * c, MathF.Sqrt(MathF.Max(0, 1 - c * c))));
-        var u0 = Vector3.Normalize(new Vector3(0, -0.5f, -1f));
+        // the strips are stored upside down (the card shows them the other way up): the gun's top is down the picture
+        var u0 = Vector3.Normalize(new Vector3(0, 0.5f, -1f));
         var up = u0 - axis * Vector3.Dot(u0, axis);
         up = up.LengthSquared() < 1e-6f ? new Vector3(0, -1, 0) : Vector3.Normalize(up);
         var right = Vector3.Cross(up, axis);
         if (left) right = -right;
         float k = length / PistolLength;
-        var origin = new Vector3(pose.Grip.X, pose.Grip.Y, 0);
+        // the .45's middle where its pixels' middle is (seen end-on, the gun's back; from the side, half way along)
+        var half = axis * (k * PistolLength * 0.5f);
+        var origin = new Vector3(pose.Centre.X - half.X, pose.Centre.Y - half.Y, 0);
         Vector3 ToPic(Vector3 p) => origin + (right * p.X + up * p.Y + axis * p.Z) * k;
         // the metal in the .45's own colours (the 1997 look): its darkest to its lightest by brightness
         var metal = pose.Colours.OrderBy(Luma).ToList();
@@ -351,11 +462,15 @@ public static class HandArt
     /// One arm's strip (the raise's six frames, then the shot's three) with <paramref name="kind"/> in the hand: every frame's .45 found,
     /// the strip's longest giving the scale. Frames without a gun come back as they were.
     /// </summary>
-    public static Img?[] Strip(Img?[] frames, HandKind kind, bool left, bool retro)
+    public static Img?[] Strip(Img?[] frames, HandKind kind, bool left, bool retro, IReadOnlyList<Img?[]>? others = null)
     {
         if (kind == HandKind.Pistol) return frames;
-        var poses = frames.Select(f => f is null ? null : FindGun(f)).ToArray();
-        float length = poses.Where(p => p is not null).Select(p => p!.Extent).DefaultIfEmpty(0).Max();
+        var poses = frames.Select((f, i) => f is null ? null
+            : FindGun(f, others?.Select(o => i < o.Length ? o[i] : null).OfType<Img>().ToList())).ToArray();
+        // the scale from the gun's thickness, about the same seen from any side (its length depends on how it is turned): the
+        // median frame's, the .45's 34 mm
+        var widths = poses.Where(p => p is not null).Select(p => p!.Width).Order().ToList();
+        float length = widths.Count == 0 ? 0 : widths[widths.Count / 2] / PistolThickness * PistolLength;
         return [.. frames.Select((f, i) => f is null ? null : Compose(f, poses[i], kind, length, left, retro))];
     }
 }

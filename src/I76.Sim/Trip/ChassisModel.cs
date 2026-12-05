@@ -232,6 +232,17 @@ public sealed class ChassisModel
         Changed = true;
     }
 
+    /// <summary>The hand slot (the port's, behind Hidden Weapons &amp; Cars): the driver's hand-held, the .45 by default.</summary>
+    public I76.Sim.Weapons.HandKind Hand => I76.Sim.Weapons.HandWeapons.ByKey(Inv.Car.Hand);
+
+    /// <summary>Puts a hand-held in the hand slot (the .45 clears it: no HAND chunk). A change counts as an edit.</summary>
+    public void SetHand(I76.Sim.Weapons.HandKind k)
+    {
+        if (k == Hand) return;
+        Inv.Car.Hand = k == I76.Sim.Weapons.HandKind.Pistol ? "" : I76.Sim.Weapons.HandWeapons.Of(k).Key;
+        Changed = true;
+    }
+
     /// <summary>What the sidecar of the saved variant should hold (null: none, the sidecar goes).</summary>
     public I76.Formats.Imaging.CarPaint? ColoursToSave => ChassisRules.ColoursToSave(Colours);
 

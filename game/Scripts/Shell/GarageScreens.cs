@@ -420,7 +420,7 @@ public sealed class GarageScreen : GarageBase, IChassisForm
             Frame.BlitAt(arrow, 254, 166 + k * P);
         }
         Text(F47, 31, 255, "Hand");
-        Text(F45, 108, 251, ".45 CAL");
+        DrawHand();
         for (int k = 0; k < 3; k++) { Text(F47, 31, 278 + k * P, $"Special {k + 1}"); Frame.BlitAt(arrow, 254, 275 + k * P); }
         DrawLists();
         if (Melee is null) DrawRepairs();
@@ -429,6 +429,51 @@ public sealed class GarageScreen : GarageBase, IChassisForm
     }
 
     private PartNode? Node(int slot) => slot >= 0 ? Inv.InSlot(slot) : null;
+
+    // ---- the hand slot (the manual's "Hand"; the original form prints ".45 CAL" and has no picker): the port's hand-helds ----
+
+    /// <summary>The Hand row's hit box: its name and its arrow (as the specials' rows).</summary>
+    private static readonly (int, int, int, int) HandR = (106, 266, 249, 266);
+    /// <summary>Where the hand-held's picture (bank 0x3a, 52x20) goes on the blueprint: by the driver's seat, clear of the other parts' places.</summary>
+    private const int HandIconX = 342, HandIconY = 262;
+
+    /// <summary>Whether this form offers the hand slot: a melee car's, with Hidden Weapons &amp; Cars on.</summary>
+    private bool HandOffered => Melee is not null && Shell.Settings.HiddenContent;
+
+    private I76.Sim.Weapons.HandKind Hand => I76.Sim.Weapons.HandWeapons.ByKey(Inv.Car.Hand);
+
+    /// <summary>
+    /// The Hand row: ".45 CAL" as the original prints it for the .45, else the hand-held's name; with the slot offered, the form's arrow
+    /// and the weapon's picture on the blueprint (bank 0x3a: item × 4, the first damage state), which the original loads and never draws.
+    /// </summary>
+    private void DrawHand()
+    {
+        Frame.Restore(105, 250, 146, 16);
+        var hand = Hand;
+        Text(F45, 108, 251, hand == I76.Sim.Weapons.HandKind.Pistol ? ".45 CAL" : I76.Sim.Weapons.HandWeapons.Of(hand).Name.ToUpperInvariant());
+        if (!HandOffered) return;
+        Frame.BlitAt(Shell.Db.Bank(0x24)[14], 254, 252);
+        Frame.Restore(HandIconX, HandIconY, 52, 20);
+        if (hand != I76.Sim.Weapons.HandKind.Pistol && Shell.Db.Bank(0x3a) is { } bank && I76.Sim.Weapons.HandWeapons.Of(hand).Icon * 4 is var k && k < bank.Count)
+            Frame.BlitAt(bank[k], HandIconX, HandIconY);
+    }
+
+    /// <summary>HAND: the .45 or one of the four hand-helds (a change counts as an edit, so DONE saves it).</summary>
+    private void HandPicker()
+    {
+        var all = I76.Sim.Weapons.HandWeapons.All;
+        _swatches?.Set([], false);
+        Shell.Modal(new PaintListPicker
+        {
+            Title = "HAND", Rows = [.. all.Select(h => (h.Name, (Color?)null))], Owner = this,
+            Picked = i =>
+            {
+                var k = all[i].Kind;
+                if (k != Hand) { Inv.Car.Hand = k == I76.Sim.Weapons.HandKind.Pistol ? "" : all[i].Key; _changed = true; }
+                Repaint();
+            },
+        });
+    }
 
     /// <summary>The variant's name at (82, 17) over a restore of (77, 19, 224, 14), the cursor while RENAME edits it.</summary>
     private void DrawName()
@@ -580,6 +625,7 @@ public sealed class GarageScreen : GarageBase, IChassisForm
             else if (In(m, DoneR)) { Click(); MeleeDone(); }
             else if (In(m, PaintR)) { Click(); PaintPicker(); }
             else if (In(m, ColourR)) { Click(); ColourPicker(); }
+            else if (HandOffered && In(m, HandR)) { Click(); HandPicker(); }
             else if (In(m, FinishR)) { Click(); FinishPicker(); }
         }
         else if (In(m, RepairR)) { Click(); RepairClick(m); }
@@ -652,6 +698,7 @@ public sealed class GarageScreen : GarageBase, IChassisForm
             }
             l.Add(PadRegion.Of((185, 246, 422, 435)));
             if (Melee is not null) l.AddRange([PadRegion.Of(CancelR), PadRegion.Of(CatalogR), PadRegion.Of(RenameR), PadRegion.Of(DoneR), PadRegion.Of(PaintR), PadRegion.Of(ColourR), PadRegion.Of(FinishR)]);
+            if (HandOffered) l.Add(PadRegion.Of(HandR));
             else l.AddRange([PadRegion.Of(SalvageR), PadRegion.Of(DoneR), PadRegion.Of(BookmarkR)]);
             return l;
         }

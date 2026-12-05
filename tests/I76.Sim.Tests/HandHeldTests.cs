@@ -55,6 +55,25 @@ public class HandHeldTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.Null(new Bwd2File(car.ToVcf()).First("HAND"));
     }
 
+    /// <summary>The garage's Hand slot (the 3D garage's HAND page, the 2D form's row): a pick is an edit, and DONE's file carries it.</summary>
+    [Fact]
+    public void TheGaragesHandSlotIsSavedWithTheVariant()
+    {
+        if (InstallDir is null) return;
+        var vfs = new AssetVfs(new GameInstall(InstallDir));
+        var db = PartsDatabase.Build(vfs);
+        var m = new ChassisModel(TripCar.FromVcf(vfs.TryRead("vppirna1.vcf")!), db, vfs, nitro: false, hidden: true);
+        Assert.Equal(HandKind.Pistol, m.Hand);
+        m.SetHand(HandKind.M79);
+        Assert.True(m.Changed);
+        Assert.Equal(HandKind.M79, m.Hand);
+        var file = ChassisRules.VariantFile(m.Inv, m.MakeModel, false, out var car);
+        Assert.Equal("hm79", car.Hand);
+        Assert.Equal(HandKind.M79, VehicleFactory.HandOf(file));
+        m.SetHand(HandKind.Pistol);
+        Assert.Null(new Bwd2File(ChassisRules.VariantFile(m.Inv, m.MakeModel, false, out _)).First("HAND"));
+    }
+
     [Fact]
     public void ANetworkCarIsBuiltWithItsHandHeldOnBothArms()
     {

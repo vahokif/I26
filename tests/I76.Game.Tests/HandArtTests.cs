@@ -29,17 +29,19 @@ public class HandArtTests
         var vfs = new AssetVfs(new GameInstall(InstallDir));
         var res = new TextureResolver(vfs);
         var outDir = Environment.GetEnvironmentVariable("I76_HAND_ART_OUT");
+        HandArt.Img?[] Of(char side, int v) => [.. Enumerable.Range(1, 6).Select(i => Load(res, $"zh{side}45{v}{i:00}"))
+            .Concat(Enumerable.Range(1, 3).Select(i => Load(res, $"zs{side}45{v}{i:00}")))];
         for (int v = 1; v <= 5; v++)
             foreach (var side in new[] { 'r', 'l' })
             {
-                var frames = Enumerable.Range(1, 6).Select(i => Load(res, $"zh{side}45{v}{i:00}"))
-                    .Concat(Enumerable.Range(1, 3).Select(i => Load(res, $"zs{side}45{v}{i:00}"))).ToArray();
+                var frames = Of(side, v);
+                var others = Enumerable.Range(1, 5).Where(o => o != v).Select(o => Of(side, o)).ToList();
                 Assert.All(frames, f => Assert.NotNull(f));
-                Assert.All(frames, f => Assert.NotNull(HandArt.FindGun(f!)));
+                for (int i = 0; i < frames.Length; i++) Assert.NotNull(HandArt.FindGun(frames[i]!, [.. others.Select(o => o[i]!)]));
                 foreach (var kind in HandWeapons.All.Select(h => h.Kind).Where(k => k != HandKind.Pistol))
                     foreach (bool retro in new[] { true, false })
                     {
-                        var made = HandArt.Strip(frames, kind, side == 'l', retro);
+                        var made = HandArt.Strip(frames, kind, side == 'l', retro, others);
                         for (int i = 0; i < made.Length; i++)
                         {
                             Assert.Equal(frames[i]!.W, made[i]!.W);

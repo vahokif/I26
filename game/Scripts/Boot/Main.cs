@@ -1285,6 +1285,9 @@ public partial class Main : Node3D
         HoldGameSound(false);
         GetTree().Paused = false;
         MissionBuilder.Trace("mission going");
+        if (WarmCheck) PrintWarmCheck();
+        // I76_WARM_CHECK_SHOT=PATH: the first picture of the mission saved, to compare a start with the rehearsal and one without
+        if (System.Environment.GetEnvironmentVariable("I76_WARM_CHECK_SHOT") is { Length: > 0 } shot) GetViewport().GetTexture().GetImage().SavePng(shot);
     }
 
     private bool _holdFromTick0;
@@ -1331,19 +1334,135 @@ public partial class Main : Node3D
     /// </summary>
     private System.Threading.Tasks.Task WarmEffects() => RunSteps(WarmSteps(sliced: false), sliced: false);
 
+    /// <summary>The rehearsal in progress (<see cref="WarmSteps"/>): what it made and what it changed for its time, to put back.</summary>
+    private sealed class Rehearsal
+    {
+        public readonly WarmLedger Ledger = new();
+        /// <summary>1 while its steps make things (every node added then is the rehearsal's, the card's and the movie's aside), 2 while the views run (only nodes under one of its own).</summary>
+        public int Phase = 1;
+        public long T0;
+        public bool Paused;
+        public CarNode? Stage;
+        public readonly List<CarNode> Others = [];
+        public readonly List<(Node View, ProcessModeEnum Was)> Views = [];
+        public (Random Trail, Random Soot)? TrailRandom;
+        public Random? SmokeRandom;
+        public readonly List<Action?> DropMirrors = [];
+    }
+    private Rehearsal? _rehearsal;
+
+    /// <summary>The loading card or a briefing movie is up over the whole view: the rehearsal is drawn only under one.</summary>
+    private bool RehearsalCovered() => GetChildren().Any(c => c is LoadingScreen { Visible: true } || c is MoviePlayer { Visible: true });
+
+    private static bool UnderCover(Node n)
+    {
+        for (var p = n; p is not null; p = p.GetParent()) if (p is LoadingScreen or MoviePlayer) return true;
+        return false;
+    }
+
+    private void OnRehearsalNodeAdded(Node n)
+    {
+        if (_rehearsal is not { } r) return;
+        if (r.Phase == 1 ? !UnderCover(n) : MadeUnder(n, r)) r.Ledger.Made(n.GetInstanceId(), n.GetPath());
+        // while the views run: what is made under the rehearsal's own nodes or under a smoke layer run for it
+        static bool MadeUnder(Node n, Rehearsal r)
+        {
+            for (var p = n.GetParent(); p is not null; p = p.GetParent())
+                if (r.Ledger.Contains(p.GetInstanceId()) || r.Views.Any(v => v.View == p)) return true;
+            return false;
+        }
+    }
+
     /// <summary>
     /// <see cref="WarmEffects"/> as steps: behind the card at once and four frames; <paramref name="sliced"/> (under the briefing), a
     /// slice for each kind of effect, and the views' first run one view a frame before the four frames of all of them.
+    /// It runs only under the loading card or a briefing movie, and stops (taking all of it away) the step either is no longer up.
+    /// Nothing of it reaches play: every node it adds is noted (<see cref="WarmLedger"/>) and checked gone before the card drops; the
+    /// random streams it draws from are put back (Godot's own reseeded from a draw made here whether or not it runs, the smoke's own
+    /// swapped for throwaways); the game's state is read, never written (the stand-in cars read their vehicles; no sound is played).
     /// </summary>
     private IEnumerable<object?> WarmSteps(bool sliced)
     {
-        if (System.Environment.GetEnvironmentVariable("I76_NO_WARMUP") == "1" || GetViewport().GetCamera3D() is not { } cam) yield break;
+        // Godot's random stream (the effects' jitter, a particle system's seed) goes on after this as it would without the rehearsal:
+        // one draw here either way, and the stream seeded from it at the end
+        ulong reseed = GD.Randi();
+        try
+        {
+            foreach (var step in Rehearse(sliced))
+            {
+                if (!RehearsalCovered()) { GD.Print("effects warm-up: the card went before it was done: stopped"); break; }
+                yield return step;
+            }
+        }
+        finally
+        {
+            EndRehearsal(sliced);
+            GD.Seed(reseed);
+        }
+        if (_rehearsal is not { } done) yield break;
+        // what was queued to go is gone at the end of this frame (the tree still held: nothing else runs in it)
+        yield return NextFrame;
+        _rehearsal = null;
+        GetTree().Paused = done.Paused;
+        GD.Seed(reseed);   // (a held frame's own draws, the card's, as many as without the rehearsal from here on)
+        var leaks = done.Ledger.Leaks(id => GodotObject.InstanceFromId(id) is Node n && IsInstanceValid(n) && n.IsInsideTree());
+        if (leaks.Count == 0) GD.Print($"effects warm-up: {done.Ledger.Count} nodes made, all gone");
+        else GD.PushError($"effects warm-up: {leaks.Count} of {done.Ledger.Count} nodes made are still there: {string.Join(", ", leaks.Take(8))}");
+        WarmLeaks = leaks.Count;
+    }
+
+    /// <summary>How many of the last rehearsal's nodes were still there after it (0; I76_WARM_CHECK prints it).</summary>
+    public static int WarmLeaks { get; private set; }
+
+    /// <summary>
+    /// I76_WARM_CHECK=1: at the mission's first picture, a line to compare a start with the effects' rehearsal and one without
+    /// (I76_NO_WARMUP=1): the rehearsal's nodes left over, the next draw of Godot's random stream and of the smoke's own, and how many
+    /// nodes, lights, particle systems and sound players are in the tree. Both starts draw the same, so the lines are equal when the
+    /// rehearsal left nothing behind.
+    /// </summary>
+    private static readonly bool WarmCheck = System.Environment.GetEnvironmentVariable("I76_WARM_CHECK") == "1";
+
+    private void PrintWarmCheck() => PrintWarmCheck("first picture", true);
+
+    private void PrintWarmCheck(string when, bool first)
+    {
+        int nodes = 0, lights = 0, particles = 0, players = 0, meshes = 0;
+        void Count(Node n)
+        {
+            nodes++;
+            if (n is Light3D { Visible: true }) lights++;
+            if (n is GpuParticles3D or CpuParticles3D) particles++;
+            if (n is AudioStreamPlayer or AudioStreamPlayer3D) players++;
+            if (n is GeometryInstance3D { Visible: true }) meshes++;
+            foreach (var c in n.GetChildren()) Count(c);
+        }
+        Count(GetTree().Root);
+        long trail = -1, soot = -1, smoke = -1;
+        if (_combatView?.SwapRandom(new Random(0), new Random(0)) is { } t) { _combatView.SwapRandom(t.Trail, t.Soot); trail = t.Trail.Next(); soot = t.Soot.Next(); }
+        if (DamageSmoke.Current is { } ds) { var r = ds.SwapRandom(new Random(0)); ds.SwapRandom(r); smoke = r.Next(); }
+        if (System.Environment.GetEnvironmentVariable("I76_WARM_CHECK_LIST") is "1" or "all" && first)
+        {
+            bool all = System.Environment.GetEnvironmentVariable("I76_WARM_CHECK_LIST") == "all";
+            void List(Node n) { if (all || n is AudioStreamPlayer or AudioStreamPlayer3D or GpuParticles3D or CpuParticles3D or Light3D) GD.Print($"warm check node: {n.GetPath()} {n.GetType().Name} {((n as GeometryInstance3D)?.Visible == true ? "shown" : "")} {(n as AudioStreamPlayer3D)?.Stream?.ResourceName}{(n as AudioStreamPlayer3D)?.Stream?.ResourcePath} {(n as AudioStreamPlayer3D)?.Playing}"); foreach (var c in n.GetChildren()) List(c); }
+            List(GetTree().Root);
+        }
+        GD.Print($"warm check ({when}): leaks {WarmLeaks}, godot rand {GD.Randi()}, trail rand {trail}, soot rand {soot}, smoke rand {smoke}, nodes {nodes}, visible lights {lights}, particle systems {particles}, sound players {players}, visible geometry {meshes}; up {Time.GetTicksMsec()} ms, jit {System.Runtime.JitInfo.GetCompilationTime().TotalMilliseconds:0} ms ({System.Runtime.JitInfo.GetCompilationTime(true).TotalMilliseconds:0} on the main thread), {System.Runtime.JitInfo.GetCompiledMethodCount()} methods");
+        // and a second, once the views have run in play as they ran in the rehearsal's frames
+        if (first) GetTree().CreateTimer(1.0).Timeout += () => { if (IsInsideTree()) PrintWarmCheck("a second in", false); };
+    }
+
+    private IEnumerable<object?> Rehearse(bool sliced)
+    {
+        if (System.Environment.GetEnvironmentVariable("I76_NO_WARMUP") == "1" || GetViewport().GetCamera3D() is not { } cam || !RehearsalCovered()) yield break;
         // a second playtest in a run: the renderer has made these pipelines and the views' code has run, in this look, once already
         if (I76.Game.Editor.EditorSession.Playtest && (_warmedLooks & (_mode1997 ? 2 : 1)) != 0 && System.Environment.GetEnvironmentVariable("I76_WARM_AGAIN") != "1") { GD.Print("effects warm-up: done already in this look"); yield break; }
         _warmedLooks |= _mode1997 ? 2 : 1;
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        bool paused = GetTree().Paused;   // (under a briefing the tree is held still already, and stays so)
+        var r = _rehearsal = new Rehearsal { T0 = System.Diagnostics.Stopwatch.GetTimestamp(), Paused = GetTree().Paused };   // (under a briefing the tree is held still already, and stays so)
+        GetTree().NodeAdded += OnRehearsalNodeAdded;
         GetTree().Paused = true;
+        // the smoke's own random streams (seeded: a rocket's trail, a car's smoke) are left as they were
+        r.TrailRandom = _combatView?.SwapRandom(new Random(0), new Random(0));
+        r.SmokeRandom = DamageSmoke.Current?.SwapRandom(new Random(0));
         // all of it 10 m in front of the camera, drawn under the card: the renderer makes some of a material's pipelines when its instance
         // is made, but the rest (the passes and the lights it is drawn with) only when it is drawn; far below the world, out of sight, the
         // first missile's hit still compiled 5 of them in its frame and a car's first death 4. On stand-ins of its own: nothing of the game's
@@ -1366,75 +1485,85 @@ public partial class Main : Node3D
         yield return null;
         // the death is rehearsed on a stand-in for the player's car (never in the sim's list, freed after)
         // so the real car is never burnt and restored
-        CarNode? stage = null;
         if (_car is { Definition: { } def, Sim: { IsHeli: false } sv } && _builder is { } sb && sb.CarParts.Get(def, false) is { } sp)
         {
-            stage = new CarNode { Name = "WarmStage", Definition = def, Modern = !_mode1997 };
+            var stage = r.Stage = new CarNode { Name = "WarmStage", Definition = def, Modern = !_mode1997 };
             AddChild(stage);
             stage.Init(sv, sp.Body);
             stage.GlobalPosition = away;
             MissionBuilder.Trace("warm-up: a stand-in car");
             yield return null;
+            // its drop shadow, as another car's is drawn: the parts' vertex formats with the shadow's materials
+            _drops?.Warm(stage.DropCasters.Select(m => m.Mesh).OfType<Mesh>().ToList(), away + Vector3.Right * 4f);
             if (_damageView is { } dv) foreach (var step in dv.WarmLooksSteps(stage, wreck: false)) yield return step;
             _damageView?.Warm(stage);
             MissionBuilder.Trace("warm-up: its death");
             yield return null;
         }
         // the other kinds of car on the field: a stand-in of each, damaged and burnt out (no fire) as its first hits and death would be
-        var others = new List<CarNode>();
         if (_damageView is { } odv && _builder is { } ob)
             foreach (var (osv, on) in _carNodes)
             {
                 if (osv.IsHeli || on == _car || on.Definition is not { } odef || odef.Equals(_car?.Definition, StringComparison.OrdinalIgnoreCase)
-                    || others.Any(o => o.Definition.Equals(odef, StringComparison.OrdinalIgnoreCase)) || ob.CarParts.Get(odef, false) is not { } op) continue;
-                var kind = new CarNode { Name = "WarmStage" + others.Count, Definition = odef, Modern = !_mode1997 };
+                    || r.Others.Any(o => o.Definition.Equals(odef, StringComparison.OrdinalIgnoreCase)) || ob.CarParts.Get(odef, false) is not { } op) continue;
+                var kind = new CarNode { Name = "WarmStage" + r.Others.Count, Definition = odef, Modern = !_mode1997 };
                 AddChild(kind);
                 kind.Init(osv, op.Body);
-                kind.GlobalPosition = away + Vector3.Right * 8f * (others.Count + 1);
-                others.Add(kind);
+                kind.GlobalPosition = away + Vector3.Right * 8f * (r.Others.Count + 1);
+                r.Others.Add(kind);
                 yield return null;
                 foreach (var step in odv.WarmLooksSteps(kind, wreck: true)) yield return step;
                 MissionBuilder.Trace($"warm-up: a stand-in {odef}");
             }
         // each kind of structure's destroyed look, and a piece of debris
         if (_damageView is { } sdv) { foreach (var step in sdv.WarmStructuresSteps(away)) yield return step; MissionBuilder.Trace("warm-up: structures"); }
-        // the views' own per-frame code (the cockpit's panels, the HUD, the shadows, the weeds, the combat and damage views) runs for these
-        // frames too: its first run is the first frame of play, a 150 ms stall (the code compiled, the panels' textures made)
+        // the rehearsal's own nodes run for these frames (held still with the tree otherwise), and the smoke layers that draw its puffs:
+        // the rockets' trails (theirs alone: no round is in the air under the card) and the cars' smoke, which leaves the field's cars alone
+        // (DamageSmoke.Rehearsing). The game's own views do not run here: in its first frames, as without the rehearsal (they used to,
+        // and so played the cockpit's first gear-change sound under the held sound and started the tyre dust before play)
         var views = new List<Node>();
         void Collect(Node n)
         {
             foreach (var c in n.GetChildren())
             {
-                if (c.GetType().Name is "Cockpit" or "Hud" or "TumbleweedNode" or "DropShadows" or "Vegetation" or "SkidMarks" or "GroundClutterView" or "CombatView" or "DamageView" or "DamageSmoke" or "SmokeLayer" or "WreckFire" or "RocketSmoke")
-                    views.Add(c);
+                if (c is RocketSmoke or DamageSmoke or SmokeLayer) views.Add(c);
                 if (c is not CarNode) Collect(c);
             }
         }
         Collect(this);
-        var was = views.Select(v => v.ProcessMode).ToList();
-        if (sliced && _drops is { } drops) drops.GrowPerFrame = 24;   // the first view's drop shadows over a few frames
+        if (DamageSmoke.Current is { } ds) { ds.Rehearsing = true; r.DropMirrors.Add(ds.HasMirror ? null : ds.DropMirror); }
+        foreach (var v in views) if (v is RocketSmoke { HasMirror: false } rs) r.DropMirrors.Add(rs.DropMirror);
+        r.Phase = 2;
         foreach (var v in views)
         {
-            v.ProcessMode = Node.ProcessModeEnum.Always;
-            // under the briefing each view's first run (its code compiled, its textures made) has a frame of its own
-            if (sliced) { MissionBuilder.Trace($"warm-up: {v.Name}'s first frame"); yield return NextFrame; }
-        }
-        if (sliced && _drops is { } grow)
-        {
-            for (int i = 0; i < 60 && grow.Growing; i++) yield return NextFrame;
-            grow.GrowPerFrame = int.MaxValue;
+            r.Views.Add((v, v.ProcessMode));
+            v.ProcessMode = ProcessModeEnum.Always;
         }
         for (int i = 0; i < 4; i++) yield return NextFrame;
-        for (int i = 0; i < views.Count; i++) if (IsInstanceValid(views[i])) views[i].ProcessMode = was[i];
+    }
+
+    /// <summary>The rehearsal taken away, whether it ran to its end or stopped: everything it made queued to go, what it changed put back.</summary>
+    private void EndRehearsal(bool sliced)
+    {
+        if (_rehearsal is not { } r) return;
+        GetTree().NodeAdded -= OnRehearsalNodeAdded;
+        r.Phase = 0;
+        foreach (var (v, was) in r.Views) if (IsInstanceValid(v)) v.ProcessMode = was;
+        if (DamageSmoke.Current is { } ds) ds.Rehearsing = false;
+        // the smoke's copies for the mirror, made when its layer first drew the rehearsal's puffs: made again at the first in play
+        foreach (var drop in r.DropMirrors) drop?.Invoke();
         // their materials stay (WarmHold): the last of a generated shader's materials freed takes the shader with it
-        WarmHold.Keep([_combatView, _damageView, stage, I76.Game.World.BrushImpacts.Current, .. others]);
-        if (stage is not null) { _damageView?.EndWarm(stage); stage.QueueFree(); }
-        foreach (var kind in others) kind.QueueFree();
+        WarmHold.Keep([_combatView, _damageView, r.Stage, I76.Game.World.BrushImpacts.Current, _drops, .. r.Others]);
+        if (r.Stage is { } stage) { _damageView?.EndWarm(stage); stage.QueueFree(); }
+        foreach (var kind in r.Others) kind.QueueFree();
         _damageView?.EndWarmStructures();
         _combatView?.EndWarm();
+        _drops?.EndWarm();
         I76.Game.World.BrushImpacts.EndWarm();
-        GetTree().Paused = paused;
-        GD.Print($"effects warmed up in {(System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0} ms");
+        if (r.TrailRandom is { } tr) _combatView?.SwapRandom(tr.Trail, tr.Soot);
+        if (r.SmokeRandom is { } sr) DamageSmoke.Current?.SwapRandom(sr);
+        _damageView?.GetNodeOrNull<SmokeLayer>("SmokeLayer")?.Settle();   // its puffs all cleared: the layer hidden as it was
+        GD.Print($"effects warmed up in {(System.Diagnostics.Stopwatch.GetTimestamp() - r.T0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0} ms");
     }
 
     /// <summary>The VLOC kind that places a car's headlight pool and night light.</summary>

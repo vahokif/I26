@@ -152,6 +152,38 @@ public partial class DropShadows : Node3D
         SetStrength(Strength);
     }
 
+    private readonly List<MeshInstance3D> _warm = [];
+
+    /// <summary>
+    /// The effects' rehearsal behind the loading card (Boot/Main.WarmSteps): these meshes (a car's parts) cast at <paramref name="at"/>,
+    /// as a car's would, with the near shadow's layers and the far one's in the modern look, the flat one in 1997's. A car's shadow
+    /// draws its parts' own vertex formats with these materials: the first other car to come within reach compiled 10 pipelines in that
+    /// frame (about 1.5 s into a melee, a 30 ms frame). Nodes of their own, not the pool's; <see cref="EndWarm"/> frees them.
+    /// </summary>
+    public void Warm(IEnumerable<Mesh> meshes, Vector3 at)
+    {
+        if (_mat is null) return;
+        var plane = new Vector4(0, 1, 0, at.Y - 1f);
+        foreach (var mesh in meshes)
+            foreach (var mat in _soft ? new Material[] { _soft0!, _far } : [_mat])
+            {
+                var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                AddChild(mi);
+                mi.GlobalPosition = at;
+                mi.SetInstanceShaderParameter(UseGround, 0f);
+                mi.SetInstanceShaderParameter(AllFaces, 1f);
+                mi.SetInstanceShaderParameter(PlaneName, plane);
+                if (!_soft) mi.SetInstanceShaderParameter(CasterLight, new Vector4(0, 1, 0, 1));
+                _warm.Add(mi);
+            }
+    }
+
+    public void EndWarm()
+    {
+        foreach (var mi in _warm) if (IsInstanceValid(mi)) mi.QueueFree();
+        _warm.Clear();
+    }
+
     private float GroundY(Vector3 godot)
     {
         var o = Origin();

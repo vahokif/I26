@@ -759,6 +759,9 @@ public partial class CombatView : Node3D
 
     private readonly object _warmTrail = new();
 
+    /// <summary>The rocket trails' and the Ball O'Flame's soot's random streams swapped for <paramref name="r"/>s (RocketSmoke.SwapRandom); the ones replaced.</summary>
+    public (Random Trail, Random Soot) SwapRandom(Random trail, Random soot) => (_smoke.SwapRandom(trail), _sootSmoke.SwapRandom(soot));
+
     private readonly List<MeshInstance3D> _warmRounds = [];
     private QuadMesh? _quad;
 

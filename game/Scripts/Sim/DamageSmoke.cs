@@ -20,6 +20,13 @@ namespace I76.Game.Sim;
 public partial class DamageSmoke : Node3D
 {
     public required Dictionary<I76.Sim.Vehicles.Vehicle, CarNode> Cars { get; init; }
+
+    /// <summary>
+    /// The effects' rehearsal is on (Boot/Main.WarmSteps): the layer runs for its puffs (a stand-in's fire's), and the field's cars are
+    /// left alone, their smoke's state as it was.
+    /// </summary>
+    public bool Rehearsing { get; set; }
+    private static readonly Dictionary<I76.Sim.Vehicles.Vehicle, CarNode> NoCars = [];
     public required World.MissionBuilder Builder { get; init; }
     public required Func<System.Numerics.Vector3> Origin { get; init; }
     public float SceneLight { get; set; } = 1f;
@@ -39,7 +46,16 @@ public partial class DamageSmoke : Node3D
     private struct Puff { public bool Live; public double X, Y, Z; public float Vx, Vy, Vz, Dx, Dy, Dz, S, Target, Age; public int Kind; }
     private readonly Puff[] _pool = new Puff[CapModern];
     private int _next;
-    private readonly Random _rng = new(7676);   // not the sim's CrtRand
+    private Random _rng = new(7676);
+
+    /// <summary>Puts another random stream in place of the puffs' own and returns the one it replaced (the effects' rehearsal draws from a throwaway one: Boot/Main.WarmSteps).</summary>
+    public Random SwapRandom(Random r) { var was = _rng; _rng = r; return was; }   // not the sim's CrtRand
+
+    /// <summary>Whether the mirror's copy of the puffs has been made (at the first frame the smoke layer draws them).</summary>
+    public bool HasMirror => _mirror is not null;
+
+    /// <summary>The mirror's copy taken away, made again the next frame the layer draws puffs (the rehearsal leaves no node of its own).</summary>
+    public void DropMirror() { _mirror?.Free(); _mirror = null; }
     private readonly float[] _noise = new float[256];
     private int _noiseAt;
     private readonly Dictionary<string, float> _minZ = new(StringComparer.OrdinalIgnoreCase);
@@ -256,7 +272,7 @@ public partial class DamageSmoke : Node3D
         float life = modern ? (float)ModernLife : Life1997;
         for (int step = 0; step < steps; step++)
         {
-            foreach (var (v, car) in Cars)
+            foreach (var (v, car) in Rehearsing ? NoCars : Cars)
             {
                 if (!IsInstanceValid(car) || !car.IsInsideTree() || !car.IsVisibleInTree()) continue;
                 if (Combat_IsDead(v) || (Held ?? v.Health?.GaugeFraction() ?? 1f) is var h && h >= 0.75f) { _kindOf.Remove(car); continue; }
@@ -291,7 +307,7 @@ public partial class DamageSmoke : Node3D
     {
         double dt = Math.Min(delta, 0.25);
         _matM.SetShaderParameter("scene_light", SceneLight);
-        foreach (var (v, car) in Cars)
+        foreach (var (v, car) in Rehearsing ? NoCars : Cars)
         {
             if (!IsInstanceValid(car) || !car.IsInsideTree() || !car.IsVisibleInTree()) continue;
             if (Combat_IsDead(v) || (Held ?? v.Health?.GaugeFraction() ?? 1f) is var h && h >= 0.75f) { _kindOf.Remove(car); _lvl.Remove(car); _lastAt.Remove(car); continue; }

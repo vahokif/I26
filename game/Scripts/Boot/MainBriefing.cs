@@ -355,11 +355,26 @@ public partial class Main
             await EndSlice();
             view.Disable3D = no3D;
             await RunSteps(WarmSteps(sliced: true), sliced: true);
+            await RunSteps(GrowDropShadows(), sliced: true);
             await EndSlice();
             GD.Print($"briefing load: {_slices} slices on the main thread under the movie, the longest {_sliceWorst:0.0} ms ({_sliceWorstAt})");
             return true;
         }
         finally { _slice = null; view.Disable3D = no3D; }
+    }
+
+    /// <summary>
+    /// Under the briefing: the first view's drop shadows made over a few frames (24 a frame) rather than all in the first frame of play.
+    /// Only the shadows' own node runs meanwhile, the world held still.
+    /// </summary>
+    private IEnumerable<object?> GrowDropShadows()
+    {
+        if (_drops is not { } drops) yield break;
+        var was = drops.ProcessMode;
+        drops.ProcessMode = ProcessModeEnum.Always;
+        drops.GrowPerFrame = 24;
+        try { for (int i = 0; i < 60 && (i == 0 || drops.Growing); i++) yield return NextFrame; }
+        finally { drops.GrowPerFrame = int.MaxValue; drops.ProcessMode = was; }
     }
 
     /// <summary>Under the briefing, a frame's share of the load: steps go on in the same frame until it is spent.</summary>

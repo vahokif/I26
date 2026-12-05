@@ -101,6 +101,17 @@ public partial class SmokeLayer : Node3D
         _enabled = true;
     }
 
+    /// <summary>The layer shown, and its cap given to the scene's shaders, as the puffs submitted now ask (none: hidden; the effects' rehearsal ends so).</summary>
+    public void Settle()
+    {
+        if (_quad is null) return;
+        int total;
+        lock (Lock) { total = 0; foreach (var s in Slots.Values) total += s.Count; }
+        _hasPuffs = total > 0;
+        RenderingServer.GlobalShaderParameterSet(SmokeCapName, _ready && total > 0 ? Cap : 0f);
+        _quad.Visible = _ready && total > 0;
+    }
+
     public override void _Process(double delta)
     {
         using var _view = Hitch.Time(Hitch.Phase.Views);
@@ -122,11 +133,7 @@ public partial class SmokeLayer : Node3D
             _ready = true;
             GD.Print($"smoke layer: on, {_size.X}x{_size.Y}, cap {Cap}");
         }
-        int total;
-        lock (Lock) { total = 0; foreach (var s in Slots.Values) total += s.Count; }
-        _hasPuffs = total > 0;
-        RenderingServer.GlobalShaderParameterSet(SmokeCapName, _ready && total > 0 ? Cap : 0f);
-        _quad.Visible = _ready && total > 0;
+        Settle();
         _sun ??= SceneSun.Of(this);
         var toSun = _sun is null ? new Vector3(0.3f, 0.8f, 0.5f) : _sun.GlobalTransform.Basis.Z;
         var cabHalf = World.CabClip.Half;
@@ -678,6 +685,9 @@ public sealed class MirrorDraw
         _node = new MultiMeshInstance3D { Multimesh = _mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 1000, Name = "MirrorBillows", Layers = SmokeLayer.MirrorLayer };
         parent.AddChild(_node);
     }
+
+    /// <summary>Its node gone (the owner makes another when it wants one).</summary>
+    public void Free() => _node.QueueFree();
 
     /// <summary>The puffs this frame (the MultiMesh buffer layout, far to near), as the mirror's camera sees them.</summary>
     public void Update(float[] src, int count, float sceneLight)

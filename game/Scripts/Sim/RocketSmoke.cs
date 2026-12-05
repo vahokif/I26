@@ -26,7 +26,16 @@ public partial class RocketSmoke : Node3D
     private struct Emitter { public System.Numerics.Vector3 Last; public float Carry; public bool Has; }
     private readonly Puff[] _pool = new Puff[Cap];
     private readonly Dictionary<object, Emitter> _emitters = [];
-    private readonly Random _rng = new(1976);   // not the sim's CrtRand
+    private Random _rng = new(1976);
+
+    /// <summary>Puts another random stream in place of the puffs' own and returns the one it replaced (the effects' rehearsal draws from a throwaway one: Boot/Main.WarmSteps).</summary>
+    public Random SwapRandom(Random r) { var was = _rng; _rng = r; return was; }   // not the sim's CrtRand
+
+    /// <summary>Whether the mirror's copy of the puffs has been made (at the first frame the smoke layer draws them).</summary>
+    public bool HasMirror => _mirror is not null;
+
+    /// <summary>The mirror's copy taken away, made again the next frame the layer draws puffs (the rehearsal leaves no node of its own).</summary>
+    public void DropMirror() { _mirror?.Free(); _mirror = null; }
     private int _next, _live;
     private MirrorDraw? _mirror;
     private MultiMesh _mm = null!;

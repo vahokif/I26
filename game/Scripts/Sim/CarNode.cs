@@ -498,15 +498,30 @@ public partial class CarNode : Node3D
     private static Mesh? MakeGlowMesh(Mesh? tail)
     {
         if (tail is not ArrayMesh src) return null;
-        var m = (ArrayMesh)src.Duplicate();
         _glowShader ??= new Shader { Code = GlowSource };
-        bool any = false;
-        for (int i = 0; i < m.GetSurfaceCount(); i++)
+        ShaderMaterial? Glow(Material? mat)
         {
-            if (m.SurfaceGetMaterial(i) is not ShaderMaterial sm || sm.GetShaderParameter("albedo_tex").As<Texture2D>() is not { } tex) continue;
+            if (mat is not ShaderMaterial sm || sm.GetShaderParameter("albedo_tex").As<Texture2D>() is not { } tex) return null;
             if (!GlowMats.TryGetValue(tex, out var gm)) { gm = new ShaderMaterial { Shader = _glowShader, RenderPriority = 1 }; gm.SetShaderParameter("albedo_tex", tex); GlowMats.Add(tex, gm); }
-            m.SurfaceSetMaterial(i, gm); any = true;
+            return gm;
         }
+        bool any = false;
+        // the lamps' surfaces as built (MeshBuilder.SurfacesOf), not read back from the renderer: Duplicate waits for the render thread
+        if (Assets.MeshBuilder.SurfacesOf(src) is { } kept)
+        {
+            var twin = new ArrayMesh();
+            foreach (var (arrays, flags, mat) in kept)
+            {
+                twin.AddSurfaceArrays(Mesh.PrimitiveType.Triangles, arrays, flags);
+                var gm = Glow(mat);
+                twin.SurfaceSetMaterial(twin.GetSurfaceCount() - 1, gm ?? mat);
+                any |= gm is not null;
+            }
+            return any ? twin : null;
+        }
+        var m = (ArrayMesh)src.Duplicate();
+        for (int i = 0; i < m.GetSurfaceCount(); i++)
+            if (Glow(m.SurfaceGetMaterial(i)) is { } gm) { m.SurfaceSetMaterial(i, gm); any = true; }
         return any ? m : null;
     }
     private MeshInstance3D? _tailGlow, _brakeGlow, _brakeHeld;
@@ -693,15 +708,15 @@ public partial class CarNode : Node3D
                 })];
             }
             bool hasBrake = m.Parts.Any(p => IsLamp(p.NodeName, "BLGT"));
-            held = new HeldLamps(meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "TLGT"), skipFace: (p, f) => floating.Contains((p, f)), oneSided1997: true, pairings: pre?.Tail),
+            held = new HeldLamps(meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "TLGT"), skipFace: (p, f) => floating.Contains((p, f)), oneSided1997: true, pairings: pre?.Tail, keepArrays: true),
                 Halves(hasBrake ? "BLGT" : "TLGT"), Halves("HLGT"),
-                meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "BLGT"), skipFace: (p, f) => floating.Contains((p, f)), oneSided1997: true, pairings: pre?.Brake));
+                meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "BLGT"), skipFace: (p, f) => floating.Contains((p, f)), oneSided1997: true, pairings: pre?.Brake, keepArrays: true));
         }
         // the lamp faces are keyed (and the headlamp cones translucent), which the material rule draws from both sides; the
         // engine culls them as any face of the car, so in the 1997 look a lamp does not show from behind
-        return new LampMeshes(meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "TLGT"), oneSided1997: true, pairings: pre?.Tail),
-                 meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "BLGT"), oneSided1997: true, pairings: pre?.Brake),
-                 meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "HLGT"), oneSided1997: true, pairings: pre?.Head), held);
+        return new LampMeshes(meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "TLGT"), oneSided1997: true, pairings: pre?.Tail, keepArrays: true),
+                 meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "BLGT"), oneSided1997: true, pairings: pre?.Brake, keepArrays: true),
+                 meshes.Build(m, wheels: false, include: p => IsLamp(p.NodeName, "HLGT"), oneSided1997: true, pairings: pre?.Head, keepArrays: true), held);
     }
     private readonly List<(Node3D Gun, int Weapon)> _turrets = [];
 

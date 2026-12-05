@@ -139,8 +139,16 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
     /// <param name="pairings">the model's <see cref="Pair"/> for this <paramref name="include"/> and <paramref name="origin"/>, made ahead (on any thread)</param>
     public ArrayMesh? Build(AssembledModel model, bool wheels = true, Func<ModelPart, bool>? include = null, System.Numerics.Vector3 origin = default,
         Func<ModelPart, I76.Formats.Geo.GeoFace, bool>? skipFace = null, bool bothSides = false, bool oneSided1997 = false, Func<string, int>? frameOf = null,
-        bool selfLit = false, bool retro = false, bool unkeyed = false, Func<string, bool>? signPart = null, Pairings? pairings = null) =>
-        Build(model, wheels, include, origin, skipFace, PaintOf(model), bothSides, oneSided1997, frameOf, selfLit, retro, unkeyed, signPart, pairings);
+        bool selfLit = false, bool retro = false, bool unkeyed = false, Func<string, bool>? signPart = null, Pairings? pairings = null, bool keepArrays = false) =>
+        Build(model, wheels, include, origin, skipFace, PaintOf(model), bothSides, oneSided1997, frameOf, selfLit, retro, unkeyed, signPart, pairings, keepArrays);
+
+    /// <summary>
+    /// A mesh's surfaces as they were handed to the renderer (with Build's keepArrays: a car's lamps), so that a copy of it with other
+    /// materials (the lamps' glow, CarNode.GlowMesh) is made without reading them back from the renderer: Mesh.Duplicate does, and
+    /// waits for the render thread (7-23 ms in the frame a damaged car's lamps were made again).
+    /// </summary>
+    public static (Godot.Collections.Array Arrays, Mesh.ArrayFormat Flags, Material Material)[]? SurfacesOf(Mesh mesh) => Kept.TryGetValue(mesh, out var k) ? k : null;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh, (Godot.Collections.Array, Mesh.ArrayFormat, Material)[]> Kept = new();
 
     /// <summary>
     /// The faces of a model that <see cref="Build"/> lifts off another face they lie on (an overlay) and draws from their own side only
@@ -169,7 +177,8 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
 
     private ArrayMesh? Build(AssembledModel model, bool wheels, Func<ModelPart, bool>? include, System.Numerics.Vector3 origin,
         Func<ModelPart, I76.Formats.Geo.GeoFace, bool>? skipFace, I76.Formats.Imaging.CarMaterial.Paint? paint, bool bothSides = false, bool oneSided1997 = false,
-        Func<string, int>? frameOf = null, bool selfLit = false, bool retro = false, bool unkeyed = false, Func<string, bool>? signPart = null, Pairings? pairings = null)
+        Func<string, int>? frameOf = null, bool selfLit = false, bool retro = false, bool unkeyed = false, Func<string, bool>? signPart = null, Pairings? pairings = null,
+        bool keepArrays = false)
     {
         selfLit &= model.Kind == "sdf";
         retro &= model.Kind == "sdf";
@@ -307,7 +316,7 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
         }
         cabin.Apply(surfaces.Values, cabin.Rows, eye);
         if (seams is not null && estimate && !KeepsNormals) SmoothFromFaces(seams);
-        return ToMesh(surfaces);
+        return ToMesh(surfaces, keepArrays);
     }
 
     /// <summary>
@@ -611,10 +620,11 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
 
     private readonly record struct WheelVertex(System.Numerics.Vector3 P, System.Numerics.Vector3 N, Vector2 Uv);
 
-    private static ArrayMesh? ToMesh(Dictionary<Material, Surface> surfaces)
+    private static ArrayMesh? ToMesh(Dictionary<Material, Surface> surfaces, bool keep = false)
     {
         if (surfaces.Count == 0) return null;
         var mesh = new ArrayMesh();
+        var kept = keep ? new List<(Godot.Collections.Array, Mesh.ArrayFormat, Material)>() : null;
         foreach (var (mat, s) in surfaces)
         {
             if (s.V.Count == 0) continue;
@@ -642,7 +652,9 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
             }
             mesh.AddSurfaceArrays(Mesh.PrimitiveType.Triangles, arrays, (Mesh.ArrayFormat)flags);
             mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, mat);
+            kept?.Add((arrays, (Mesh.ArrayFormat)flags, mat));
         }
+        if (kept is not null) Kept.AddOrUpdate(mesh, [.. kept]);
         return mesh;
     }
 }

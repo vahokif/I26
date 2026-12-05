@@ -11,8 +11,8 @@
 # THIRD-PARTY-NOTICES.txt. No game data.
 #
 # Every export's assemblies, and the dedicated server's, are compiled ahead (ReadyToRun: I26ReadyToRun=true, game/I76.Game.csproj
-# and tools/I76.Server/I76.Server.Tool.csproj), so a mission's first shot, hit and death run no JIT and a load starts a second
-# sooner (about +11 MB a zip). crossgen2 compiles them for each target (win-x64, linux-x64, linux-arm64, osx-x64, osx-arm64,
+# and tools/I76.Server/I76.Server.Tool.csproj), so a mission's first shot, hit and death leave little to the JIT (measured on m01,
+# Linux: the first shot's frame 50 ms of JIT, not 290) and a load runs a tenth of its JIT (about +10 MB a zip, +20 MB macOS's two). crossgen2 compiles them for each target (win-x64, linux-x64, linux-arm64, osx-x64, osx-arm64,
 # linux-arm) from this Linux x64 host. It is the flake's (nixpkgs' build of Microsoft.NETCore.App.Crossgen2.linux-x64, the
 # SDK's version, from the binary cache): the release shell names its folder in I26Crossgen2Dir and Directory.Build.targets
 # runs it in place of the NuGet package's, a generic Linux binary that NixOS cannot run. The same one runs on NixOS and on the

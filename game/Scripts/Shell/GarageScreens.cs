@@ -450,13 +450,22 @@ public sealed class GarageScreen : GarageBase, IChassisForm
     {
         Frame.Restore(105, 250, 146, 16);
         var hand = Hand;
-        Text(F45, 108, 251, hand == I76.Sim.Weapons.HandKind.Pistol ? ".45 CAL" : I76.Sim.Weapons.HandWeapons.Of(hand).Name.ToUpperInvariant());
+        Text(F45, 108, 251, HandLabels[(int)hand]);
         if (!HandOffered) return;
         Frame.BlitAt(Shell.Db.Bank(0x24)[14], 254, 252);
         Frame.Restore(HandIconX, HandIconY, 52, 20);
-        if (hand != I76.Sim.Weapons.HandKind.Pistol && Shell.Db.Bank(0x3a) is { } bank && I76.Sim.Weapons.HandWeapons.Of(hand).Icon * 4 is var k && k < bank.Count)
-            Frame.BlitAt(bank[k], HandIconX, HandIconY);
+        // the picture's box is painted black round it (it was never drawn): its corner's colour is left out, the blueprint showing through
+        if (hand != I76.Sim.Weapons.HandKind.Pistol && Shell.Db.Bank(0x3a) is { } bank && bank[I76.Sim.Weapons.HandWeapons.Of(hand).Icon * 4] is { } icon)
+            for (int y = 0; y < icon.Height; y++)
+                for (int x = 0; x < icon.Width; x++)
+                {
+                    int k = y * icon.Width + x;
+                    if (icon.Opaque[k] && icon.Pixels[k] != icon.Pixels[0]) Frame.Fill(HandIconX + icon.X0 + x, HandIconY + icon.Y0 + y, 1, 1, icon.Pixels[k]);
+                }
     }
+
+    /// <summary>The Hand row's words: the original's ".45 CAL", and short names that fit before the arrow.</summary>
+    private static readonly string[] HandLabels = [".45 CAL", "SAWED-OFF", "INGRAM 11", "M79", "MOLOTOV"];
 
     /// <summary>HAND: the .45 or one of the four hand-helds (a change counts as an edit, so DONE saves it).</summary>
     private void HandPicker()

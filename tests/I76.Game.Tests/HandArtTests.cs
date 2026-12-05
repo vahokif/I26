@@ -37,7 +37,12 @@ public class HandArtTests
                 var frames = Of(side, v);
                 var others = Enumerable.Range(1, 5).Where(o => o != v).Select(o => Of(side, o)).ToList();
                 Assert.All(frames, f => Assert.NotNull(f));
-                for (int i = 0; i < frames.Length; i++) Assert.NotNull(HandArt.FindGun(frames[i]!, [.. others.Select(o => o[i]!)]));
+                for (int i = 0; i < frames.Length; i++)
+                {
+                    var pose = HandArt.FindGun(frames[i]!, [.. others.Select(o => o[i]!)]);
+                    Assert.NotNull(pose);
+                    if (outDir is not null && v == 1) File.AppendAllText(Path.Combine(outDir, "poses.txt"), $"{side}{i}: grip {pose!.Grip} dir {pose.Dir} extent {pose.Extent:0.0} width {pose.Width:0.0} centre {pose.Centre}\n");
+                }
                 foreach (var kind in HandWeapons.All.Select(h => h.Kind).Where(k => k != HandKind.Pistol))
                     foreach (bool retro in new[] { true, false })
                     {

@@ -152,7 +152,52 @@ public static class HandArt
                 mask = more;
             }
         }
-        return Measure(f, mask, sn > 0 ? new Vector2(sx / sn, sy / sn) : new Vector2(w / 2f, 0));
+        return Measure(f, Gun(mask, w, h), sn > 0 ? new Vector2(sx / sn, sy / sn) : new Vector2(w / 2f, 0));
+    }
+
+    /// <summary>
+    /// The gun among the pieces found: the biggest, and any other within a few pixels of its box (a sight or band cut off from it);
+    /// a stray patch elsewhere (a fold of a sleeve the same for every driver) would pull the axis askew.
+    /// </summary>
+    private static bool[] Gun(bool[] mask, int w, int h)
+    {
+        var label = new int[w * h];
+        var pieces = new List<(int Size, int X0, int Y0, int X1, int Y1)> { default };
+        var stack = new Stack<int>();
+        for (int i = 0; i < w * h; i++)
+        {
+            if (!mask[i] || label[i] != 0) continue;
+            int id = pieces.Count, size = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+            label[i] = id; stack.Push(i);
+            while (stack.Count > 0)
+            {
+                int p = stack.Pop(), px = p % w, py = p / w;
+                size++; x0 = Math.Min(x0, px); x1 = Math.Max(x1, px); y0 = Math.Min(y0, py); y1 = Math.Max(y1, py);
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int qx = px + dx, qy = py + dy;
+                        if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue;
+                        int q = qy * w + qx;
+                        if (mask[q] && label[q] == 0) { label[q] = id; stack.Push(q); }
+                    }
+            }
+            pieces.Add((size, x0, y0, x1, y1));
+        }
+        if (pieces.Count <= 2) return mask;
+        int big = 1;
+        for (int k = 2; k < pieces.Count; k++) if (pieces[k].Size > pieces[big].Size) big = k;
+        int m = Math.Max(4, w / 64);
+        var b = pieces[big];
+        var keep = new bool[pieces.Count];
+        for (int k = 1; k < pieces.Count; k++)
+        {
+            var q = pieces[k];
+            keep[k] = k == big || q.X1 >= b.X0 - m && q.X0 <= b.X1 + m && q.Y1 >= b.Y0 - m && q.Y0 <= b.Y1 + m;
+        }
+        var o = new bool[w * h];
+        for (int i = 0; i < w * h; i++) o[i] = label[i] != 0 && keep[label[i]];
+        return o;
     }
 
     private static bool[] Invariant(Img f, IReadOnlyList<Img> others)

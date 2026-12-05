@@ -714,7 +714,10 @@ public partial class Cockpit : Node
             for (int i = 0; i < frames.Length; i++)
             {
                 if (frames[i] is not { } f) continue;
-                var tex = ImageTexture.CreateFromImage(Godot.Image.CreateFromData(f.W, f.H, false, Godot.Image.Format.Rgba8, f.Px));
+                var img = Godot.Image.CreateFromData(f.W, f.H, false, Godot.Image.Format.Rgba8, f.Px);
+                // capture hook: I76_HAND_ART_DUMP=DIR writes the frames as drawn (r/l, raise 0..5, shot 6..8)
+                if (System.Environment.GetEnvironmentVariable("I76_HAND_ART_DUMP") is { Length: > 0 } dump) img.SavePng(System.IO.Path.Combine(dump, $"{(left ? 'l' : 'r')}{i}.png"));
+                var tex = ImageTexture.CreateFromImage(img);
                 if (i < 6) { if (i + 1 < raise.Tex.Length) raise.Tex[i + 1] = tex; }
                 else if (i - 5 < shot.Tex.Length) shot.Tex[i - 5] = tex;
             }

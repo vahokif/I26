@@ -76,9 +76,12 @@ public partial class TerrainNode : Node3D
     /// The modern look's chunks cast their sun shadows from the next coarser level (a separate shadows-only
     /// instance), not the level drawn: the finest level had most of the shadow pass's vertices (0.7 of its 0.8 ms
     /// in t01's chase view) for no shadow anyone can tell apart. That level is the shape the drawn one morphs
-    /// toward, so the two stay within the morph's reach. I76_TERRAIN_CASTERS=drawn casts from the drawn level.
+    /// toward, so the two stay within the morph's reach (but Smooth Terrain's surface, whose steep faces a coarser level stands proud of,
+    /// casts from the level drawn). I76_TERRAIN_CASTERS=drawn casts from the drawn level.
     /// </summary>
     private static readonly bool ShadowCasters = OS.GetEnvironment("I76_TERRAIN_CASTERS") != "drawn";
+    /// <summary>I76_TERRAIN_CASTERS=coarse: Smooth Terrain's surface casts from the next coarser level too (for A/B).</summary>
+    private static readonly bool CoarseCasters = OS.GetEnvironment("I76_TERRAIN_CASTERS") == "coarse";
     private static readonly int EnvFinest = Math.Clamp(int.TryParse(OS.GetEnvironment("I76_TERRAIN_LOD"), out int fl) ? fl : 0, 0, TerrainLodMesh.Levels - 1);
     /// <summary>The coarsest level a chunk casts its sun shadow from: the 5 m grid, as the shadows always were.</summary>
     private const int CasterCoarsest = 2;
@@ -936,7 +939,9 @@ public partial class TerrainNode : Node3D
             {
                 // the shadow map takes the next coarser level, built or not yet (the coarsest always is)
                 // (past the 5 m grid the drawn level itself: the sun's shadows end well inside the 800 m level)
-                var m = c.Lod[Math.Min(c.Level + 1, Math.Max(c.Level, CasterCoarsest))] ?? c.Lod[c.Level];
+                // (Smooth Terrain's surface casts from the level drawn: its walls are as steep as the original's, and a coarser level's
+                // triangles cut across a face stand metres proud of it, so the face was shadowed in blobs)
+                var m = Surface is TerrainSurface && !CoarseCasters ? c.Lod[c.Level] : c.Lod[Math.Min(c.Level + 1, Math.Max(c.Level, CasterCoarsest))] ?? c.Lod[c.Level];
                 if (c.CasterMesh != m) c.Caster.Mesh = c.CasterMesh = m;   // (reading Mesh back is an engine call)
                 // none past the shadow map's reach (1.5 km) and the longest shadow that can fall into it: half the Far draw's calls were these
                 bool cast = _modern && c.Distance < CasterReach;   // (the 1997 look has no shadow map)

@@ -45,6 +45,36 @@ public class DrawnGroundTests(ITestOutputHelper log)
     }
 
     /// <summary>
+    /// The ground the cars drive on is the same from the mission's first tick on, whichever way the surface came: built, or back from
+    /// the bake cache (its blobs) with the repairs it made; and a page let go and made again is the same page (a car never meets other
+    /// ground later than it met at first).
+    /// </summary>
+    [InstallTheory]
+    [InlineData("a01")]
+    [InlineData("m13")]
+    public void TheCarsGroundIsTheSameBuiltCachedAndMadeAgain(string mission)
+    {
+        var (w, g, spawn) = Load(mission);
+        var made = ModernTerrain.Of(w, smooth: true);
+        var built = (TerrainSurface)made.Make();
+        var back = made.FromBlobs(built.ToBlobs())!;
+        ulong h = g.Hash(About(spawn));
+        Assert.Equal(h, new DrawnGround(built, w.Terrain).Hash(About(spawn)));
+        Assert.Equal(h, new DrawnGround(back, w.Terrain).Hash(About(spawn)));
+        // one page kept: every query past the first makes its pages again
+        var small = new DrawnGround(back, w.Terrain) { MaxPages = 1 };
+        var rng = new Random(7);
+        var pts = Enumerable.Range(0, 300).Select(_ => (X: spawn.X + (rng.NextDouble() - 0.5) * 600, Z: spawn.Y + (rng.NextDouble() - 0.5) * 600)).ToList();
+        var first = pts.Select(p => g.TryQuery(p.X, p.Z, out float y, out _) ? y : float.NaN).ToList();
+        for (int k = pts.Count - 1; k >= 0; k--)
+        {
+            bool ok = small.TryQuery(pts[k].X, pts[k].Z, out float y, out _);
+            Assert.Equal(float.IsNaN(first[k]), !ok);
+            if (ok) Assert.Equal(first[k], y);
+        }
+    }
+
+    /// <summary>
     /// A query is the highest drawn triangle over the point: against every triangle of the pages about it, at random points about
     /// M13's spawn (its canyon walls) and A01's.
     /// </summary>

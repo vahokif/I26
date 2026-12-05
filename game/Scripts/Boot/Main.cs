@@ -565,6 +565,14 @@ public partial class Main : Node3D
         _loaded = true;
         MissionBuilder.Trace("first tick done");
         yield return null;
+        // and the modern terrain's levels about it: the levels made before were about the camera before the car was placed, so the
+        // first frames drew the chunks about the car at a coarser level and swapped them a few frames in (with Smooth Terrain's
+        // steep walls, metres apart)
+        if (_builder?.Terrain is { } firstView && (!_mode1997 || firstView.Smooth1997))
+        {
+            foreach (var step in firstView.PrewarmSteps()) yield return step;
+            MissionBuilder.Trace("terrain levels about the first view");
+        }
         if (_veg is { } veg) foreach (var step in veg.PrewarmSteps(sliced)) yield return step;
         MissionBuilder.Trace("vegetation prewarmed");
         _builder?.Scenery?.Trees.Prewarm();

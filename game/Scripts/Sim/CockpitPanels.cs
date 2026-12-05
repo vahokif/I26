@@ -173,7 +173,9 @@ public sealed class CockpitPanels(EltLayout layout, I76.Formats.Assembly.Texture
                 return System.BitConverter.ToUInt32(b, (ty * sw + tx) * 4);
             };
         }
-        if (RestoredPlates.Make(sprite, Read, out int pw, out int ph) is not { } px) return _made[sprite] = null;
+        var px = RestoredPlates.Make(sprite, Read, out int pw, out int ph);
+        if (RestoredPlates.Of(sprite) is not null) GD.Print($"cockpit: plate {sprite} {(px is null ? "could not be lettered" : $"lettered, {pw}x{ph}")}");
+        if (px is null) return _made[sprite] = null;
         var bytes = new byte[pw * ph * 4];
         for (int y = 0; y < ph; y++)
             for (int x = 0; x < pw; x++)

@@ -30,7 +30,7 @@ public partial class FlameStreams : Node3D
     private static readonly (int A, int B)[] Sides = [(0, 1), (1, 2), (2, 0)];
     private readonly Dictionary<string, StandardMaterial3D?> _materials = [];
     /// <summary>The Unhappiness Delivery System's napalm: the heavy stream's colours pulled toward crimson (both looks).</summary>
-    public static readonly Color UdsTint = new(1f, 0.5f, 0.42f);
+    public static readonly Color UdsTint = new(1f, 0.4f, 0.34f);
     private ImmediateMesh _im = null!;
     private double _t;
 

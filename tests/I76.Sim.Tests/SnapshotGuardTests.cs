@@ -279,6 +279,9 @@ public class SnapshotGuardTests(ITestOutputHelper output)
                 bl.At[1] = new Vector3(3, 0, 4); bl.Due[2] = 1.5f;
                 setup.Combat.Clusters.Add(bl);
             }
+            // a car burning with napalm (the Unhappiness Delivery System's)
+            if (s.World.Vehicles.FirstOrDefault(v => v != car && !v.Wreck) is { } burning)
+                setup.Combat.Burns.Add(new Weapons.Burn { Car = burning, Attacker = car, Left = 2.5f, Rate = 100, Owed = 0.25f, At = Vector3.UnitY });
             setup.Damage.Events.AddRange([new Damage.VehicleKilled(car, true), new Damage.VehicleWrecked(car), new Damage.TyreBlown(car, 2), new Damage.PartFlung(car, 3, Vector3.One),
                 new Damage.Debris(Vector3.One, Vector3.UnitY), new Damage.StructureDestroyed(so, [-1, 2]), new Damage.ZoneDamaged(car, 1, 2), new Damage.EngineStarted(car),
                 new Damage.EngineStopped(car), new Damage.IgnitionStarted(car, "ign.wav"), new Damage.SignKnocked(so, Vector3.UnitY), new Damage.VehicleRenewed(car, true)]);

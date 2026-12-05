@@ -1017,10 +1017,21 @@ public partial class Main : Node3D
         // capture hook I76_VCF_SWAP=car.vcf:old=new,old=new (weapon files without the .gdf): that car with other weapons
         if (System.Environment.GetEnvironmentVariable("I76_VCF_SWAP")?.Split(':', 2) is { Length: 2 } swap && builder.Vfs.TryRead(swap[0]) is { } swapped)
         {
-            var text = System.Text.Encoding.Latin1.GetString(swapped);
+            var bytes = (byte[])swapped.Clone();
+            var text = System.Text.Encoding.Latin1.GetString(bytes);
             foreach (var pair in swap[1].Split(',', System.StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('=')).Where(x => x.Length == 2))
-                text = text.Replace(pair[0] + ".gdf", pair[1] + ".gdf", System.StringComparison.OrdinalIgnoreCase);
-            AssetVfs.Addon[swap[0]] = System.Text.Encoding.Latin1.GetBytes(text);
+            {
+                // each mention rewritten in its 13-byte name field (WEPN), the rest of the field NULs: the chunks keep their sizes
+                var name = System.Text.Encoding.Latin1.GetBytes(pair[1] + ".gdf");
+                if (name.Length > 12) continue;
+                for (int at = text.IndexOf(pair[0] + ".gdf", System.StringComparison.OrdinalIgnoreCase); at >= 0 && at + 13 <= bytes.Length;
+                     at = text.IndexOf(pair[0] + ".gdf", at + 1, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    System.Array.Clear(bytes, at, 13);
+                    name.CopyTo(bytes, at);
+                }
+            }
+            AssetVfs.Addon[swap[0]] = bytes;
         }
     }
 

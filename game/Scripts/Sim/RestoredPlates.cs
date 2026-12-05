@@ -54,19 +54,29 @@ public static class RestoredPlates
             for (int x = 0; x < pw; x++) { uint c = empty(x, y); counts[c] = counts.GetValueOrDefault(c) + 1; }
             rowTape[y] = counts.MaxBy(kv => kv.Value).Key;
             bool band = y >= ph / 4 && y < ph - ph / 4;   // the word's band, between the tape's lit and shaded edges
-            for (int x = 0; x < pw; x++) { uint c = empty(x, y); tape[y * pw + x] = band && Ink(c, rowTape[y]) ? rowTape[y] : c; }
+            // a letter's pixel takes the tape's colour from its left (the lit tape's spots kept as they run)
+            for (int x = 0; x < pw; x++) { uint c = empty(x, y); tape[y * pw + x] = band && Mark(c, rowTape[y]) ? (x > 0 ? tape[y * pw + x - 1] : rowTape[y]) : c; }
         }
-        // the letters from the shipped plates
-        var glyphs = new Dictionary<char, (uint[] Px, int W, int Y0, int H)>();
+        // the letters from the shipped plates: where they are from the lit plate's runs of lettered columns (the unlit ones' embossing
+        // shadows run letters together), their pixels from the plate asked for (an unlit letter a column wider each way, for its shadow)
+        var glyphs = new Dictionary<char, ((uint[] Px, int W, int Y0, int H) G, int Dx, int Adv)>();
         foreach (var (label, text) in Sources)
         {
+            if (read(label + "_on", out int lw, out int lh) is not { } lit || lw != pw || lh != ph) continue;
             if (read(label + suffix, out int sw, out int sh) is not { } src || sw != pw || sh != ph) continue;
-            var cut = Cut(src, pw, ph, rowTape);
+            var runs = Runs(lit, pw, ph, RowTape(lit, pw, ph));
             var chars = text.Where(ch => ch != ' ').ToList();
-            if (cut.Count != chars.Count) continue;
-            for (int i = 0; i < chars.Count; i++) glyphs.TryAdd(chars[i], cut[i]);
+            if (runs.Count != chars.Count) continue;
+            var srcTape = RowTape(src, pw, ph);
+            for (int i = 0; i < chars.Count; i++)
+            {
+                var (a, b) = runs[i];
+                if (!plate.On) { a = System.Math.Max(a - 1, i > 0 ? runs[i - 1].B : 0); b = System.Math.Min(b + 1, i + 1 < runs.Count ? runs[i + 1].A - 1 : pw); }
+                // set by the lit letter's place and width; an unlit one's shadow hangs over the gap
+                glyphs.TryAdd(chars[i], (Glyph(src, srcTape, a, b, ph), a - runs[i].A, runs[i].B - runs[i].A));
+            }
         }
-        if (!glyphs.ContainsKey('V') && glyphs.TryGetValue('U', out var u)) glyphs['V'] = Vee(u);
+        if (!glyphs.ContainsKey('V') && glyphs.TryGetValue('U', out var u)) glyphs['V'] = (Vee(u.G), u.Dx, u.Adv % 2 == 0 ? u.Adv + 1 : u.Adv);
         var words = plate.Words;
         if (words.Any(ch => ch != ' ' && !glyphs.ContainsKey(ch))) return null;
         const int Gap = 2, Space = 5;
@@ -74,49 +84,73 @@ public static class RestoredPlates
         for (int i = 0; i < words.Length; i++)
         {
             if (words[i] == ' ') width += Space;
-            else width += glyphs[words[i]].W + (i + 1 < words.Length && words[i + 1] != ' ' ? Gap : 0);
+            else width += glyphs[words[i]].Adv + (i + 1 < words.Length && words[i + 1] != ' ' ? Gap : 0);
         }
         int pen = (pw - width) / 2;
         var o = (uint[])tape.Clone();
         for (int i = 0; i < words.Length; i++)
         {
             if (words[i] == ' ') { pen += Space; continue; }
-            var g = glyphs[words[i]];
+            var (g, dx, adv) = glyphs[words[i]];
             for (int y = 0; y < g.H; y++)
                 for (int x = 0; x < g.W; x++)
-                    if (g.Px[y * g.W + x] is var c && c != 0 && pen + x >= 0 && pen + x < pw) o[(g.Y0 + y) * pw + pen + x] = c;
-            pen += g.W + (i + 1 < words.Length && words[i + 1] != ' ' ? Gap : 0);
+                    if (g.Px[y * g.W + x] is var c && c != 0 && pen + dx + x >= 0 && pen + dx + x < pw) o[(g.Y0 + y) * pw + pen + dx + x] = c;
+            pen += adv + (i + 1 < words.Length && words[i + 1] != ' ' ? Gap : 0);
         }
         return o;
     }
 
-    /// <summary>Lighter than the tape by a clear step: a lettered pixel.</summary>
-    private static bool Ink(uint c, uint tape) => Lum(c) > Lum(tape) + 24;
-
-    private static int Lum(uint c) => (int)((c & 0xff) + ((c >> 8) & 0xff) + ((c >> 16) & 0xff)) / 3;
-
-    /// <summary>A plate's letters left to right: runs of columns with lettered pixels, each its pixels (0 where bare) and rows.</summary>
-    private static List<(uint[] Px, int W, int Y0, int H)> Cut(Func<int, int, uint> src, int w, int h, uint[] rowTape)
+    /// <summary>
+    /// A letter's pixel: the plates' letters are pale grey on a red tape (bright red with glowing spots lit, dark red unlit), so a
+    /// letter is a light pixel with little colour; the tape and its spots are strongly coloured.
+    /// </summary>
+    private static bool Mark(uint c, uint tape)
     {
-        // the letters lie in the tape's middle band; the tape's light edges above and below are not letters
+        int r = (int)(c & 0xff), g = (int)((c >> 8) & 0xff), b = (int)((c >> 16) & 0xff);
+        int hi = System.Math.Max(r, System.Math.Max(g, b)), lo = System.Math.Min(r, System.Math.Min(g, b));
+        return (c >> 24) >= 128 && hi > 110 && hi - lo < hi * 0.35f;
+    }
+
+
+    /// <summary>Each row's commonest colour: the tape's.</summary>
+    private static uint[] RowTape(Func<int, int, uint> src, int w, int h)
+    {
+        var o = new uint[h];
+        for (int y = 0; y < h; y++)
+        {
+            var counts = new Dictionary<uint, int>();
+            for (int x = 0; x < w; x++) { uint c = src(x, y); counts[c] = counts.GetValueOrDefault(c) + 1; }
+            o[y] = counts.MaxBy(kv => kv.Value).Key;
+        }
+        return o;
+    }
+
+    /// <summary>A plate's letters left to right: the runs [A, B) of columns with lettered pixels in the tape's middle band (its lit and shaded edges above and below are not letters).</summary>
+    private static List<(int A, int B)> Runs(Func<int, int, uint> src, int w, int h, uint[] rowTape)
+    {
         int y0 = h / 4, y1 = h - h / 4;
-        bool Lettered(int x, int y) => Ink(src(x, y), rowTape[y]);
         var cols = new bool[w];
-        for (int x = 0; x < w; x++) for (int y = y0; y < y1 && !cols[x]; y++) cols[x] = Lettered(x, y);
-        var o = new List<(uint[], int, int, int)>();
+        for (int x = 0; x < w; x++) for (int y = y0; y < y1 && !cols[x]; y++) cols[x] = Mark(src(x, y), rowTape[y]);
+        var o = new List<(int, int)>();
         for (int x = 0; x < w; x++)
         {
             if (!cols[x]) continue;
             int a = x;
             while (x < w && cols[x]) x++;
-            int gw = x - a, gh = y1 - y0;
-            var px = new uint[gw * gh];
-            for (int y = 0; y < gh; y++)
-                for (int i = 0; i < gw; i++)
-                    if (Lettered(a + i, y0 + y)) px[y * gw + i] = src(a + i, y0 + y);
-            o.Add((px, gw, y0, gh));
+            o.Add((a, x));
         }
         return o;
+    }
+
+    /// <summary>The lettered pixels of columns [a, b) in the middle band (0 where bare), with the band's top row and height.</summary>
+    private static (uint[] Px, int W, int Y0, int H) Glyph(Func<int, int, uint> src, uint[] rowTape, int a, int b, int h)
+    {
+        int y0 = h / 4, gh = h - h / 4 - y0, gw = b - a;
+        var px = new uint[gw * gh];
+        for (int y = 0; y < gh; y++)
+            for (int i = 0; i < gw; i++)
+                if (src(a + i, y0 + y) is var c && Mark(c, rowTape[y0 + y])) px[y * gw + i] = c;
+        return (px, gw, y0, gh);
     }
 
     /// <summary>A V in the U's box and colour: its two strokes straight down two thirds of the way, then in to meet at the foot.</summary>

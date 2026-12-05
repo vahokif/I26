@@ -193,6 +193,9 @@ public partial class CombatView : Node3D
         _chem = new ChemClouds { Name = "ChemClouds", SceneLight = SceneLight, Texture = ImageByStem };
         AddChild(_chem);
         yield return null;
+        _smokeScreens = new SmokeScreens { Name = "SmokeScreens", SceneLight = SceneLight, Texture = ImageByStem };
+        AddChild(_smokeScreens);
+        yield return null;
         // the flame throwers' streams: the original's frames in the 1997 look, NapalmModern in the modern
         AddChild(new FlameStreams { Name = "Flames", Combat = Combat, Origin = Origin, CarOf = CarOf, Texture = TextureByStem, Modern = () => IsModern, SceneLight = SceneLight });
         yield return null;
@@ -214,6 +217,7 @@ public partial class CombatView : Node3D
     private FireDrops _fire = null!;
     private CaltropPatches _caltrops = null!;
     private ChemClouds _chem = null!;
+    private SmokeScreens _smokeScreens = null!;
 
     private Image? ImageByStem(string n) =>
         Builder?.Resolver?.FindByStem(n) is { } m && Builder.Textures?.GetRgba(m) is { } t ? Image.CreateFromData(t.Width, t.Height, false, Image.Format.Rgba8, t.Rgba) : null;
@@ -578,7 +582,7 @@ public partial class CombatView : Node3D
     /// </summary>
     private void MuzzleLight(ShotFired s)
     {
-        if (MuzzleReach.Off) return;
+        if (MuzzleReach.Off || s.Weapon.Def.Kind == Combat.SmokeKind) return;   // a smoke screen's drop has no flash
         _muzzleLights.TryGetValue(s.Weapon, out var ml);
         var f = MuzzleReach.Current(MuzzleReach.Of(s.Weapon.Def.Kind));
         if (ml.Light is null || !IsInstanceValid(ml.Light))
@@ -959,6 +963,7 @@ public partial class CombatView : Node3D
         _caltrops.Frame(rounds, modern, G, r => OrdnanceMesh(r.Def)?.GetAabb());
         _fire.Frame(rounds, modern, G, CameraPos());
         _chem.Frame(rounds, modern, G, delta);
+        _smokeScreens.Frame(rounds, modern, G, delta);
         while (_pool.Count < rounds.Count)
         {
             var m = new MeshInstance3D { Mesh = _box, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
@@ -986,6 +991,14 @@ public partial class CombatView : Node3D
             }
             var r = rounds[i];
             live.Add(r);
+            if (r.Kind == Combat.SmokeKind)
+            {
+                // a smoke screen's cloud is SmokeScreens' alone: no body, streak or model
+                if (body is not null) body.Visible = false;
+                if (streak is not null) streak.Visible = false;
+                _models[i].Visible = false;
+                continue;
+            }
             alpha = i < predictedFrom ? serverAlpha : predictedAlpha;
             bool rocket = IsRocket(r.Kind);
             // where it is this frame, between the last two ticks; which way it flies

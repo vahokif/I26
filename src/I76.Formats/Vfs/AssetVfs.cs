@@ -111,10 +111,22 @@ public sealed class AssetVfs
     public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> Addon = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyDictionary<string, List<string>> PakDuplicates => _pakDup;
-    public IEnumerable<string> Names => _map.Keys.Union(Addon.Keys, StringComparer.OrdinalIgnoreCase);
-    public bool Exists(string name) => Addon.ContainsKey(name) || _map.ContainsKey(name);
+    public IEnumerable<string> Names => _map.Keys.Union(Addon.Keys, StringComparer.OrdinalIgnoreCase)
+        .Union(Bwd2.CutWeapons.Builders.Keys.Where(n => Cut(n) is not null), StringComparer.OrdinalIgnoreCase);
+    public bool Exists(string name) => Addon.ContainsKey(name) || _map.ContainsKey(name) || Cut(name) is not null;
     public AssetSource? Locate(string name) => Addon.TryGetValue(name, out var a) ? new AssetSource.Memory(name, a)
-        : _map.GetValueOrDefault(name) ?? (name.Equals("vuchuey.vdf", StringComparison.OrdinalIgnoreCase) ? _map.GetValueOrDefault("vuhuey.vdf") : null);
+        : _map.GetValueOrDefault(name) ?? (name.Equals("vuchuey.vdf", StringComparison.OrdinalIgnoreCase) ? _map.GetValueOrDefault("vuhuey.vdf") : null)
+        ?? (Cut(name) is { } c ? new AssetSource.Memory(name, c) : null);
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]?> _cut = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A restored cut weapon's definition (<see cref="Bwd2.CutWeapons"/>), made once from this install's own files; null for any
+    /// other name or when the install lacks what it is made from. A file of the name on disk or in the archive comes first.
+    /// </summary>
+    private byte[]? Cut(string name) => Bwd2.CutWeapons.Builders.TryGetValue(name, out var build)
+        ? _cut.GetOrAdd(name, _ => build(n => Addon.TryGetValue(n, out var a) ? a : _map.GetValueOrDefault(n) is { } s ? Read(s) : null))
+        : null;
     // vuchuey.vdf: the base game's shell names it for the Phaedra Rattler's "retpocileh" secret, but no such file ships (Nitro's
     // shell says vuhuey.vdf); variants saved by older builds of ours carry the base spelling, so it reads as the Huey.
     public IReadOnlyList<PakMember> PakMembers(string stem) => _pakMembers[stem];

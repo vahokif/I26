@@ -213,8 +213,9 @@ public sealed class RestrictionChecklist
     /// the five classes the pickers offer, the complete hidden ones too, one line per weapon (its gun's box in the STD column, its
     /// turret's in the TRT column, the gun's name), grouped by class under a header as the Nitro table groups them and set out the way
     /// it is: missiles, flamethrowers and droppers down the left half (headers from rows 0, 6 and 12), slug throwers and arc-fire
-    /// launchers down the right (rows 0 and 7), a group lower where the one above runs long; All Weapons on the right's last row.
-    /// Lines past a half's foot are left out (their header still covers them).
+    /// launchers down the right (rows 0 and 7), a group lower where the one above runs long, or a line higher (no blank line above
+    /// its header) where it would run past the foot; All Weapons on the right's last row. Lines past a half's foot are left out
+    /// (their header still covers them).
     /// </summary>
     public static List<RestrictionRow> FromInstall(AssetVfs vfs, bool nitro)
     {
@@ -229,7 +230,7 @@ public sealed class RestrictionChecklist
         var rows = new List<RestrictionRow> { new(0, -1, -1, 3, GridY.Length - 1, GroupNames[0]) };
         void Half(int[] classes, int[] at, int col, int last)
         {
-            int next = 0;
+            int next = 0, end = 0;
             for (int g = 0; g < classes.Length; g++)
             {
                 int cls = classes[g], group = GroupOf(cls);
@@ -243,6 +244,9 @@ public sealed class RestrictionChecklist
                     lines.Add((t.Key.Tier % 100 * 2 + 1, null, (t.Key.Tier, t.Value)));
                 if (lines.Count == 0) continue;
                 int head = System.Math.Max(at[g], next);
+                // a group that would run past the half's foot takes the blank line above its header (the base game's droppers
+                // with the restored Smoke Screen)
+                if (g > 0 && head + lines.Count > last) head = System.Math.Max(System.Math.Min(head, last - lines.Count), end);
                 if (head > last - 1) break;
                 rows.Add(new RestrictionRow(group, cls, -1, col, head, GroupNames[group]));
                 int r = head + 1;
@@ -255,6 +259,7 @@ public sealed class RestrictionChecklist
                 }
                 // the next header a row below the last line, unless the grid's own gap lies there
                 next = r < GridY.Length && GridY[r] - GridY[r - 1] > 20 ? r : r + 1;
+                end = r;
             }
         }
         Half([4, 5, 6], [0, 6, 12], 0, GridY.Length - 1);

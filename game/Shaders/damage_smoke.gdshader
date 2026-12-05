@@ -1,5 +1,6 @@
 // The damage smoke (DamageSmoke): one camera-facing quad per puff from a MultiMesh. INSTANCE_CUSTOM: x frame
-// (0..11, the column of the atlas), y kind (0 white, 1 grey, 2 black: the row), z life 0..1, w unused.
+// (0..11, the column of the atlas), y kind (0 white, 1 grey, 2 black: the row), z life 0..1, w the opacity with fade_w
+// (the Smoke Screen's clouds, faded by the camera; SmokeScreens), else unused.
 // 1997: point-sampled, constant 0.6 alpha, no lighting, no fog (the original's flags 0x8c: Render prim 7,
 // white vertices with alpha 0x99). Modern: filtered, softened where it meets geometry, tinted by the mission's
 // light, easing out at the end of its life.
@@ -17,11 +18,12 @@ uniform float scene_light = 1.0;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform float soft_distance = 0.8;
 uniform float stretch_x = 1.0;   // the chemical cloud's puffs (kind 3) are 1.7 times wider
+uniform bool fade_w = false;
 
-varying vec3 v_c;
+varying vec4 v_c;
 
 void vertex() {
-	v_c = INSTANCE_CUSTOM.xyz;
+	v_c = INSTANCE_CUSTOM;
 	float sc = length(MODEL_MATRIX[0].xyz);
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * sc * stretch_x, INV_VIEW_MATRIX[1] * sc, INV_VIEW_MATRIX[2] * sc, MODEL_MATRIX[3]);
 }
@@ -38,6 +40,7 @@ void fragment() {
 		t = texture(atlas_near, (vec2(v_c.x, v_c.y) + uv) / grid);
 	}
 	float a = t.a * 0.6;
+	if (fade_w) a *= v_c.w;
 	vec3 col = t.rgb;
 	if (modern) {
 		a *= 1.0 - smoothstep(0.8, 1.0, v_c.z);

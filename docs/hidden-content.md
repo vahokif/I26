@@ -203,7 +203,16 @@ Not reproduced: the original's other strict-mode checks (armour budget, double t
 covered by the server's own garage check of a player's variant (`CarConfigCheck`). The `natk`/`knat`/`retpocileh`/`hotair`/`thetruthishere` bodies, which the original kept off line by their armour, are accepted when the host allows hidden content (a deviation: testers wanted tank and helicopter games), and refused saying so when not; the flag the original raises on an empty
 ("null") mount under All Weapons (a stale class) is not kept.
 
-## 6. The hand-held weapons
+## 6. The PARTS CATALOG's cut items
+
+The shell's PARTS CATALOG (background 4) lists items marked "Call !" that no build ships. The port restores some of them behind
+Hidden Weapons & Cars: inventions or completions on what survives, not the original (docs/deviations.md). Their definitions are
+made in memory from stock files (`CutWeapons`, src/I76.Formats/Bwd2, served by the asset system under their own names, so the
+parts database, the pickers, the restrictions, the server's check and the armoury read them as they read the shipped ones; nothing
+is written to an install). Both front ends' pickers leave them out (`HiddenContent.RestoredWeapons`) and offer them with the
+setting; a server refuses them with the setting off, as it refuses the complete hidden weapons; the A.I. drivers never pick them.
+
+### The hand-held weapons
 
 The PARTS CATALOG lists four hand-held weapons as "Call !": the **Sawed-Off Shotgun**, the **Ingram 11**, the **M79 Grenade
 Launcher** and the **Molotov Slingshot**. The game's only hand weapon is the cockpit's .45: glancing out of a side window raises
@@ -238,3 +247,18 @@ What I26 does, with **Hidden Weapons & Cars** on (Play Options; in a network gam
 - **Network clients** get the driver's handguns as the server does (the car's file decides them on every machine), so the
   glance and the fire key work online with the .45 or a hand-held, the server's shots authoritative.
 
+### Smoke Screen (`gsmoke.gdf`)
+
+What survives: the SMOKE SCREEN dash plate (`smokescrn_on` / `smokescrn_off` beside the other droppers' plates, every build),
+the blueprint's cloud (shell bank 0x39, `drp02`), the shells' dropper ban `gsmo*`, and the 1997 engine's plate table, which keeps
+dropper tier 1 for SMOKE SCREEN. No definition, round, effect or sound.
+
+| | the port's |
+|---|---|
+| definition | dropper, class 6 tier 1, made from the Oil Slick's `goilslck.gdf`: weight 55, 200 HP, blueprint `drp02`, plates `3smokescrn_on` / `3smokescrn_off`, 10 charges, one cloud a second while held (bursts of one), no damage, no impacts |
+| the cloud | a round of the port's ordnance kind 0x20 (`Combat.SmokeKind`), laid under the dropper (the car's back) on the ground cars drive on; a sphere centred 1.5 m over that ground, its radius 2.45 m growing to 7 m in 2 s and thinning to nothing over the last 3 s of its 10 s life; it drifts 1.2 m/s along the one wind the port has (the modern look's breeze; the sim has no wind of its own), up and down the ground under it (`Combat.Smoke.cs`) |
+| what it hides | a line from a shooter to a target that passes through a cloud, or starts or ends in one (`Combat.Obscured`). Then a heat-seeker (kind 3) neither picks nor keeps that car; a radar missile (kind 8) lets it go, as it lets a jammer go; the 4Get-U-Not's lock-on does not build (in flight it keeps its target, as through a jam); the radar's target list (T, E, Q, prev) skips the car and a selected target is dropped (the scope still shows the dot); an A.I. radar (cars, helicopters, emplacements) holds no target through it, so its turrets fall off; the A.I.'s fire decision fires no guided missile through it and decides the rest at a quarter of its skill and half its accuracy. Mission scripts' sight tests are not touched. All of it is the sim's, the same on every machine; what is drawn never counts |
+| online, savestates | the cloud is a round: the snapshot carries it (its age rides in the distance it travelled, which grows at the drift's speed), the savestate stores it; neither format changed (protocol and snapshot versions as they were). A client's own drop is drawn at once and handed to the server's, as a slick is |
+| sound | `doil.wav` (the oil dropper's hiss) once a cloud |
+| look | modern: the damage smoke's billows (its modern shader, pale grey) through the smoke layer, which caps a column's opacity and thins puffs by the cockpit camera; 1997: the damage smoke's sprites (`xwp1`, some `xsg1`), point-sampled at its 0.6 alpha, a few metres wide, puffed per tick across the cloud, faded out 2 to 6 m from the camera so a car in it still sees out (`SmokeScreens`) |
+| restrictions | base game: its own line under the droppers (whose header then sits a line higher, so the Car-E-Racer still fits); Nitro Pack: no line of its own (the art's left half is full): All Droppers and All Weapons cover it; `i26-server --restrict gsmoke` (or `6:1`, `droppers`) |

@@ -373,18 +373,19 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
     /// <summary>Whether the radar lists <paramref name="v"/> for <paramref name="me"/>.</summary>
     public bool IsContact(Vehicle me, Vehicle v) => v != me && IsLive(v) && Planar(me, v) <= ContactRange;
 
-    /// <summary>The radar's contact list: nearest (planar) first.</summary>
+    /// <summary>The radar's contact list: nearest (planar) first. The port's: none behind or in a smoke cloud (<see cref="Obscured(Vehicle, Vehicle)"/>).</summary>
     public List<Vehicle> Contacts(Vehicle me) =>
-        RadarBlank(me) ? [] : World.Vehicles.Where(v => IsContact(me, v)).OrderBy(v => Planar(me, v)).ToList();
+        RadarBlank(me) ? [] : World.Vehicles.Where(v => IsContact(me, v) && !Obscured(me, v)).OrderBy(v => Planar(me, v)).ToList();
 
     /// <summary>
     /// The radar drops its target the frame it stops being a contact (it
-    /// died, switched its engine off, or went past 600 m); nothing replaces it.
+    /// died, switched its engine off, or went past 600 m; the port's: or smoke came between, <see cref="Obscured(Vehicle, Vehicle)"/>);
+    /// nothing replaces it.
     /// </summary>
     private void DropLostTargets()
     {
         foreach (var me in World.Vehicles)
-            if (World.IsHuman(me) && RadarTarget.GetValueOrDefault(me) is { } t && (!IsContact(me, t) || RadarBlank(me))) { RadarTarget[me] = null; RadarCamera.Remove(me); }
+            if (World.IsHuman(me) && RadarTarget.GetValueOrDefault(me) is { } t && (!IsContact(me, t) || RadarBlank(me) || Obscured(me, t))) { RadarTarget[me] = null; RadarCamera.Remove(me); }
     }
 
     /// <summary>E / prev_target with the last press more than 5 s ago (the original runs first): the radar camera goes off.</summary>
@@ -406,11 +407,11 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         Vehicle? best = null; float bd = float.MaxValue;
         foreach (var v in World.Vehicles)
         {
-            if (v == me || IsDead(v) || !NearestCandidate(me, v)) continue;
+            if (v == me || IsDead(v) || !NearestCandidate(me, v) || Obscured(me, v)) continue;
             float d = Planar(me, v);
             if (d < bd) { bd = d; best = v; }
         }
-        if (World.IsPlayerSide(me) && NearestGun(me) is { } gun && (best is null || Dist2(me, best) >= Dist2(me, gun))) best = gun;
+        if (World.IsPlayerSide(me) && NearestGun(me) is { } gun && !Obscured(me, gun) && (best is null || Dist2(me, best) >= Dist2(me, gun))) best = gun;
         return best is not null && IsContact(me, best) ? best : null;
     }
 
@@ -440,6 +441,8 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         {
             var cur = RadarTarget.GetValueOrDefault(me);
             if (AiRadarBlind(me, cur)) return null;
+            // the port's: an A.I. radar (a human's drops its target, DropLostTargets) holds none through smoke
+            if (cur is not null && !World.IsHuman(me) && Obscured(me, cur)) return null;
             return cur is not null && IsDead(cur) ? null : cur;
         }
         int slot = mountKind switch { 1 => 0, 2 => 1, 8 => 2, 0x10 => 3, _ => -1 };
@@ -563,7 +566,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
 
     /// <summary>Q: the radar's front arc (15 degrees, 650 m, any side), if it is a radar contact; otherwise the target is cleared.</summary>
     public Vehicle? FrontalTarget(Vehicle me) =>
-        !RadarBlank(me) && ArcPick(me, me.Rot.Forward) is { } v && IsContact(me, v) ? v : null;
+        !RadarBlank(me) && ArcPick(me, me.Rot.Forward) is { } v && IsContact(me, v) && !Obscured(me, v) ? v : null;
 
     // ---- the AI's trigger ----
 
@@ -598,6 +601,10 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         var tvel = tv?.Vel ?? default;
         uint tier = def.Tier;
         bool guided = def.Class == 4 && tier is 1 or 2 or 3 or 4 or 0x65 or 0x66 or 0x67;
+        // the port's smoke (Combat.Smoke.cs): no guided missile through a cloud; the rest at a quarter of the skill, half the accuracy
+        bool smoke = Obscured(shooter, target);
+        if (smoke && guided) return false;
+        if (smoke) { p3 *= 0.25f; p4 *= 0.5f; }
         if (def.Class is 1 or 2 || (def.Class == 4 && !guided))
         {
             if (Rand.Next() % 1000 + Rand.Next() % 1000 + Rand.Next() % 1000 > p3 * 6000) return false;
@@ -932,7 +939,8 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             if (w.Style != 3)
             {
                 bool held = false;
-                if (AimTargetFor(v, w.MountKind) is { } t)
+                // the port's: no lock builds on a target behind or in smoke
+                if (AimTargetFor(v, w.MountKind) is { } t && !Obscured(v, t))
                 {
                     w.LockTime += dt;
                     if (human && (i == a.Selected || a.Group.Contains(i)))
@@ -1125,6 +1133,9 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             case 0xc or 0xe or 0x11:
                 (pos, rot) = DropPlace(shooter, def, pos, rot, s);
                 break;
+            case SmokeKind:
+                (pos, rot) = SmokePlace(pos);
+                break;
             default:
                 Unmodelled.Add(k);
                 return;
@@ -1230,6 +1241,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             if (MathF.Abs(Vector3.Dot(v.Rot.Forward, rot.Forward)) <= 0.94f) continue;
             float along = Vector3.Dot(d, rot.Forward);
             if (along < 0 || along * along <= 0.8830222f * d2 || d2 >= bd) continue;
+            if (Obscured(muzzle, muzzle + d)) continue;   // the port's: never through smoke
             bd = d2; best = v;
         }
         return best;
@@ -1249,7 +1261,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
     /// </summary>
     private void HeatSteer(Round r)
     {
-        if (r.Target is Vehicle t && (!Hot(t) || MathF.Abs(Vector3.Dot(r.Rot.Forward, t.Rot.Forward)) <= 0.94f)) r.Target = null;
+        if (r.Target is Vehicle t && (!Hot(t) || MathF.Abs(Vector3.Dot(r.Rot.Forward, t.Rot.Forward)) <= 0.94f || Obscured(r.Pos, AimPoint(t)))) r.Target = null;
         r.Target ??= HeatTarget(r.Pos, r.Rot, r.Shooter);
         // the local velocity is kept, so the flight turns with the pose
         if (r.Target is Vehicle tt) r.Rot = LookAlong(AimPoint(tt) - r.Pos, r.Rot);
@@ -1356,6 +1368,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         if (r.Kind is 0xf or 0x10) return StepMine(r, dt);
         if (r.Kind is 0xc or 0xe or 0x11) return StepSlick(r, dt);
         if (r.Kind == 0x16) return StepChem(r, dt);
+        if (r.Kind == SmokeKind) return StepSmoke(r, dt);
         r.PrevPos = r.Pos;
         r.Age += dt;
         var acc = new Vector3(0, -9.8f * r.Ord.Gravity, 0);
@@ -1374,7 +1387,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         {
             // A target that jams, or is no longer a live vehicle, is let go for good; the 4Get-U-Not
             // (0x14) turns the same way but never lets go: it follows its target through a jam and death
-            if (r.Kind == 8 && r.Target is Vehicle lost && (IsJamming(lost) || !IsLive(lost))) r.Target = null;
+            if (r.Kind == 8 && r.Target is Vehicle lost && (IsJamming(lost) || !IsLive(lost) || Obscured(r.Pos, AimPoint(lost)))) r.Target = null;
             if (r.Kind is 8 or 0x14 && r.Target is { } t) Guide(r, AimPointOf(t));
             if (!HandWeapons.Lobbed(r.Def)) Approach(r, kf);   // (the port's lobbed hand-helds: no easing to a speed)
             var vw = r.Rot.ToWorld(r.LocalVel);

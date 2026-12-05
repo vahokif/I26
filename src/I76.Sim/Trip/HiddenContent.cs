@@ -30,6 +30,12 @@ public static class HiddenContent
     public static readonly string[] CompleteWeapons = ["gchades", "tchades", "gscherub", "tscherub", "gfpyro", "tfpyro", "gceracer", "gtktank", "gtptank", "tm125mg", "tm125lmg", "tthowitz"];
 
     /// <summary>
+    /// The PARTS CATALOG's cut "Call !" weapons the port restores (<see cref="I76.Formats.Bwd2.CutWeapons"/>, made in memory): hidden
+    /// in both front ends' stock pickers, offered with the setting as the complete hidden ones are.
+    /// </summary>
+    public static readonly string[] RestoredWeapons = ["gsmoke"];
+
+    /// <summary>
     /// The hidden vehicles that are complete: a model the melee list does not offer, that builds, drives or flies. Those an
     /// install's list does offer (Nitro's tanker and Skeeter's van) or does not have (the balloon, UFO and Phantom on the base
     /// game) drop out by themselves (<see cref="HiddenModels"/>).
@@ -64,12 +70,14 @@ public static class HiddenContent
     public static bool ShellHides(string gdf, bool nitro, bool natk = false)
     {
         var s = Stem(gdf);
+        if (RestoredWeapons.Contains(s, StringComparer.OrdinalIgnoreCase)) return true;
         if (Prefixed(s, nitro ? NitroDroppers : BaseDroppers)) return true;
         return Prefixed(s, BaseAlways) || (!natk && Prefixed(s, nitro ? NitroNatk : BaseNatk));
     }
 
     /// <summary>A hidden weapon that comes back with the setting.</summary>
-    public static bool IsComplete(string gdf) => CompleteWeapons.Contains(Stem(gdf), StringComparer.OrdinalIgnoreCase);
+    public static bool IsComplete(string gdf) => CompleteWeapons.Contains(Stem(gdf), StringComparer.OrdinalIgnoreCase)
+        || RestoredWeapons.Contains(Stem(gdf), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Whether the pickers list a weapon: the stock rule, and with <paramref name="hidden"/> the complete hidden ones too.</summary>
     public static bool Offered(string gdf, bool nitro, bool natk, bool hidden) => !ShellHides(gdf, nitro, natk) || (hidden && IsComplete(gdf));
@@ -164,7 +172,8 @@ public static class HiddenContent
     /// The checklist rows the port adds for the complete hidden weapons, in the art's empty lines (docs/hidden-content.md §5):
     /// Cherub and Pyro-Tomic under missiles and flamethrowers (STD, TRT), HADES, the Tank Cannon, the Car-E-Racer and the
     /// Howitzer (TRT) at the foot of the right half, which then is full: the gunner MGs have no line of their own (All Slug
-    /// Throwers and All Weapons cover them). Named from the install's .gdf files; those it lacks are left out.
+    /// Throwers and All Weapons cover them), nor has the restored Smoke Screen (All Droppers and All Weapons cover it; the left
+    /// half is full too). Named from the install's .gdf files; those it lacks are left out.
     /// </summary>
     public static List<RestrictionRow> ChecklistRows(AssetVfs vfs)
     {

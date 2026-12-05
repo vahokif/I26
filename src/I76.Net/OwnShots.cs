@@ -52,7 +52,8 @@ public sealed class OwnShots(ClientWorld world)
         _pending.Add(new Pending(Tick, w, r));
     }
 
-    private static bool Lasting(uint kind) => kind is 0xc or 0xe or 0xf or 0x10 or 0x11 or 0x13 or 0x16;
+    /// <summary>The rounds that lie where they fell (drops, mines, the chemical cloud, the Smoke Screen's cloud): the predicted copy is handed to the server's.</summary>
+    private static bool Lasting(uint kind) => kind is 0xc or 0xe or 0xf or 0x10 or 0x11 or 0x13 or 0x16 or Combat.SmokeKind;
 
     /// <summary>
     /// The newest snapshot, before the car is put back and replayed: compares the server's shot counts after the acked

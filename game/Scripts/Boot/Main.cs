@@ -3492,6 +3492,33 @@ public partial class Main : Node3D
     private (System.Numerics.Vector3 At, System.Numerics.Vector3 Right, System.Numerics.Vector3 Forward)? _spawnAiFrame;
     private System.Collections.Generic.List<I76.Sim.Vehicles.Vehicle>? _spawnAiCars;
 
+    /// <summary>I76_SMOKE_AT=right,ahead@tick: the tick and the place, in the player's frame, of a Smoke Screen cloud laid for a capture.</summary>
+    private static readonly (int Tick, float Right, float Ahead)? SmokeAt =
+        System.Environment.GetEnvironmentVariable("I76_SMOKE_AT")?.Split('@') is [var place, var tick] && int.TryParse(tick, out int st)
+        && place.Split(',') is [var r, var a] && float.TryParse(r, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float sr)
+        && float.TryParse(a, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float sa) ? (st, sr, sa) : null;
+    private bool _smokeDone;
+
+    /// <summary>
+    /// I76_SMOKE_AT=right,ahead@tick: a Smoke Screen cloud laid on the ground that far right and ahead of the player's car at
+    /// that tick, as if the car's own Smoke Screen had dropped it there (the car must carry one), for captures of smoke between
+    /// a shooter and its target.
+    /// </summary>
+    private void ApplySmokeAt(I76.Sim.Session.SimSession session)
+    {
+        if (!session.Options.DebugHooks || session.Combat is not { } combat || session.World.Player is not { } p || SmokeAt is not var (_, right, ahead)) return;
+        if (p.Armory?.LoadOrder.FirstOrDefault(w => w.Def.Kind == I76.Sim.Weapons.Combat.SmokeKind) is not { Def.Ordnance: { } ord } w) { GD.Print("I76_SMOKE_AT: the player's car has no Smoke Screen"); return; }
+        var at = p.Pos.ToVector3() + p.Rot.Right * right + p.Rot.Forward * ahead;
+        at.Y = session.World.Ground.Query(at.X, at.Y + 5, at.Z).Height;
+        var f = new System.Numerics.Vector3(I76.Formats.Vegetation.Wind.Direction.X, 0, I76.Formats.Vegetation.Wind.Direction.Y);
+        combat.Rounds.Add(new I76.Sim.Weapons.Round
+        {
+            Kind = I76.Sim.Weapons.Combat.SmokeKind, Shooter = p, Def = w.Def, Ord = ord, Pos = at, PrevPos = at, Life = w.Def.Life, Settled = true,
+            Rot = new I76.Sim.Math.Rows(System.Numerics.Vector3.Cross(System.Numerics.Vector3.UnitY, f), System.Numerics.Vector3.UnitY, f),
+        });
+        GD.Print($"I76_SMOKE_AT: a cloud at {at}");
+    }
+
     private static readonly int SpawnAiTick = System.Environment.GetEnvironmentVariable("I76_SPAWN_AI_AT")?.Split('@') is { Length: 2 } sp && int.TryParse(sp[1].Split('-')[0], out int sf) ? sf : 3;
     /// <summary>I76_SPAWN_AI_AT=...@from-to: the car held there, placed again every frame up to that tick (a target that stays put).</summary>
     private static readonly int SpawnAiUntil = System.Environment.GetEnvironmentVariable("I76_SPAWN_AI_AT")?.Split('@') is { Length: 2 } sp2 && sp2[1].Split('-') is [_, var until] && int.TryParse(until, out int su) ? su : -1;
@@ -3774,6 +3801,7 @@ public partial class Main : Node3D
             GD.Print($"spawn stop at {stopAt} s: {stop[0]}, {stop[1]}");
         }
         if (_sim?.Session is { } sess && sess.Ticks >= SpawnAiTick && (!_spawnAiDone || sess.Ticks <= SpawnAiUntil)) { _spawnAiDone = true; ApplySpawnAi(); }
+        if (_sim?.Session is { } smokeSess && SmokeAt is var (smokeTick, _, _) && smokeSess.Ticks >= smokeTick && !_smokeDone) { _smokeDone = true; ApplySmokeAt(smokeSess); }
         if (_frames >= 4) ApplyCapCam();
         _frames++;
         if (_net is not null && _launch is null or { Kind: I76.Game.Shell.GameKind.Multiplayer } && !_ended) { NetWatch(); NetReconfigureAnswers(); }

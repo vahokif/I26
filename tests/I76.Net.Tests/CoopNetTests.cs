@@ -99,6 +99,8 @@ public partial class CoopNetTests(ITestOutputHelper output)
         public bool SawCamera;
         /// <summary>The skip key held on the next inputs.</summary>
         public bool Skip;
+        /// <summary>The poetry key pressed on the next input (once).</summary>
+        public bool Poem;
         public MigrationStandby? Standby;
         private JoinAccept? _built;
 
@@ -164,7 +166,10 @@ public partial class CoopNetTests(ITestOutputHelper output)
                     _input = now;
                     foreach (var p in Players)
                         if (p.Client.State is ClientState.Joined or ClientState.Migrating && p.Client.MovieName is null)
-                            p.Client.SendInput(new CarInput { Buttons = CarButtons.ThrottleUp, Commands = p.Skip ? CarCommands.Skip : 0 });
+                        {
+                            p.Client.SendInput(new CarInput { Buttons = CarButtons.ThrottleUp, Commands = (p.Skip ? CarCommands.Skip : 0) | (p.Poem ? CarCommands.Poem : 0) });
+                            p.Poem = false;
+                        }
                 }
                 Thread.Sleep(5);
             }

@@ -258,13 +258,14 @@ public sealed partial class SimSession
         if (c == 0) return;
         // the weapon cycle and link keys are read after the triggers, in Select
         if ((c & CarCommands.Lights) != 0) p.Flags ^= VehicleFlags.Lights;
-        // poetry is disabled outright in a network game
-        // (Nitro has no such gate in its key handler, here a network melee still ignores it, and in Nitro the
-        // speaker is whichever human pressed: co-op's every seat)
+        // poetry is disabled outright in a network game: a network melee ignores the key (Nitro has no such gate in its key
+        // handler). A single-player melee asks as a mission does. Co-op (the port's) takes it from every seat: the speaker is
+        // whichever human pressed, in Nitro as in I76
         if ((c & CarCommands.Poem) != 0 && Melee?.Rules.Network != true && Script is { } script)
         {
             if (script.Poetry.Nitro) { if (script.Host.Of(p) is { } speaker && (p == World.Player || World.IsHuman(p))) script.RequestPoem(speaker); }
             else if (p == World.Player) script.RequestPoem();
+            else if (script.Host.Coop is not null && World.IsHuman(p) && script.Host.Of(p) is { } asker) script.RequestPoem(asker);
         }
         // the order: the shifts (cars only), e8 from the drive selector,
         // then reverse_direction flips e8 and sets the selector from it

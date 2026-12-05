@@ -203,14 +203,15 @@ public sealed partial class CbRadio
             .Saved(nameof(_q), nameof(NowMs), nameof(Stopped))
             .Structural("the sound lengths and the speakers' deaths, linked by the mission build", "lengthSeconds", "speakerDead")
             .Transient("the host's hooks", nameof(Started), nameof(Cut));
-        a.For<Line>().Saved(nameof(Line.Name), nameof(Line.Speaker), nameof(Line.Priority), nameof(Line.QueuedMs), nameof(Line.StartedMs), nameof(Line.Length));
+        a.For<Line>().Saved(nameof(Line.Name), nameof(Line.Speaker), nameof(Line.Priority), nameof(Line.QueuedMs), nameof(Line.StartedMs), nameof(Line.Length), nameof(Line.Poem))
+            .Transient("a network client's presentation of the host's line, which only a client's mirror plays (never saved there)", nameof(Line.OverRadio));
     }
 
     internal void Save(SaveWriter w)
     {
         w.F64(NowMs); w.Bool(Stopped);
         w.VarU((ulong)_q.Count);
-        foreach (var l in _q) { w.Str(l.Name); w.Obj(l.Speaker); w.Int(l.Priority); w.F64(l.QueuedMs); w.F64(l.StartedMs); w.F32(l.Length); }
+        foreach (var l in _q) { w.Str(l.Name); w.Obj(l.Speaker); w.Int(l.Priority); w.F64(l.QueuedMs); w.F64(l.StartedMs); w.F32(l.Length); w.Bool(l.Poem); }
     }
 
     internal void Load(SaveReader r)
@@ -218,7 +219,7 @@ public sealed partial class CbRadio
         NowMs = r.F64(); Stopped = r.Bool();
         _q.Clear();
         for (int k = r.Count(); k > 0; k--)
-            _q.Add(new Line(r.Str() ?? "", r.Obj(), r.Int(), r.F64()) { StartedMs = r.F64(), Length = r.F32() });
+            _q.Add(new Line(r.Str() ?? "", r.Obj(), r.Int(), r.F64()) { StartedMs = r.F64(), Length = r.F32(), Poem = r.Bool() });
     }
 }
 

@@ -26,6 +26,30 @@ public sealed class AudioBank(AssetVfs vfs)
         return _cache[key] = s;
     }
 
+    /// <summary>
+    /// The original's sound as another player's talk over the CB (<see cref="I76.Net.RadioVoice.Broadcast"/>: the radio's band, grit and
+    /// squelch), cached by name; null when the install lacks it. Made from the original's samples, whatever HiFi Audio says.
+    /// </summary>
+    public AudioStream? GetOverRadio(string name)
+    {
+        var key = name + "#radio";
+        if (_cache.TryGetValue(key, out var s)) return s;
+        s = null;
+        if (SoundFiles.ReadRiff(vfs, name) is { } riff)
+        {
+            try
+            {
+                var (mono, rate) = I76.Net.WavIo.Read(riff);
+                var radio = I76.Net.RadioVoice.Broadcast(mono, rate);
+                var data = new byte[radio.Length * 2];
+                for (int i = 0; i < radio.Length; i++) System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(data.AsSpan(i * 2), (short)(System.Math.Clamp(radio[i], -1f, 1f) * 32767));
+                s = new AudioStreamWav { Data = data, Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = I76.Net.VoiceWire.SampleRate };
+            }
+            catch (System.FormatException) { }
+        }
+        return _cache[key] = s;
+    }
+
     /// <summary>Whether the stream repeats by itself (a sound fetched with loop: true).</summary>
     public static bool Loops(AudioStream? s) => s switch
     {

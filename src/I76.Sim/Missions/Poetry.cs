@@ -102,13 +102,13 @@ public sealed partial class Poetry
             if (_lines.Length == 0) return;
             string line = _lines[_line];
             Next();
-            cb.Say(line, player, 5);
+            cb.Say(line, player, 5, poem: true);
             return;
         }
-        cb.Say(RequestLine, player, 5);
+        cb.Say(RequestLine, player, 5, poem: true);
         if (cb.Empty) return;
-        cb.Say(_poems[_poem], Poet, 6);
-        cb.Say(_signOffs[_signOff], player, 6);
+        cb.Say(_poems[_poem], Poet, 6, poem: true);
+        cb.Say(_signOffs[_signOff], player, 6, poem: true);
         Next();
     }
 }

@@ -79,6 +79,20 @@ public sealed class RadioVoice
     }
 
     /// <summary>
+    /// A recorded line as another player's talk sounds here (a co-op player's poetry request, heard by the others): brought down to the
+    /// voice's rate, through the radio, with the squelch's burst before it and its click after. Mono at <see cref="VoiceWire.SampleRate"/>.
+    /// </summary>
+    public static float[] Broadcast(ReadOnlySpan<float> mono, int rate)
+    {
+        var down = new List<float>(mono.Length * VoiceWire.SampleRate / Math.Max(1, rate) + 16);
+        new VoiceResampler(rate, VoiceWire.SampleRate).Process(mono, down);
+        var radio = new RadioVoice();
+        var body = down.ToArray();
+        radio.Process(body);
+        return [.. radio.Squelch(true), .. body, .. radio.Squelch(false)];
+    }
+
+    /// <summary>
     /// The squelch: the receiver opening (<paramref name="open"/>: a short burst of static as the carrier arrives) or closing (a click, then
     /// a tail of static that dies away). About 90 ms, at this sample rate, in the band.
     /// </summary>

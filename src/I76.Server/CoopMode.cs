@@ -88,7 +88,7 @@ public sealed class CoopMode : IHostMode
         Script.Cb.Started += l =>
         {
             if (_radio.Count > 0 && _radio[^1] is RadioCutEvent) _radio.RemoveAt(_radio.Count - 1);
-            _radio.Add(new RadioEvent(l.Name, Speaker(l.Speaker), (byte)l.Priority));
+            _radio.Add(new RadioEvent(l.Name, Speaker(l), (byte)l.Priority));
         };
         Script.Cb.Cut += _ => _radio.Add(new RadioCutEvent());
         Script.Movie += BeginMovie;
@@ -102,10 +102,14 @@ public sealed class CoopMode : IHostMode
         for (int k = 1; k < Group.Seats.Count; k++) Script.CoopVacate(k);
     }
 
-    /// <summary>A speaker on the wire: the mission's entity by its index, a human as the player (each client's own), or nobody.</summary>
-    private int Speaker(object? o)
+    /// <summary>
+    /// A line's speaker on the wire: the mission's entity by its index, a human as the player (each client's own), or nobody; a human's
+    /// poetry line as its seat (only that player says it: the others hear it over the radio).
+    /// </summary>
+    private int Speaker(CbRadio.Line line)
     {
-        if (o is not Entity e) return RadioEvent.Nobody;
+        if (line.Speaker is not Entity e) return RadioEvent.Nobody;
+        if (line.Poem && Group.Seats.FirstOrDefault(s => s.Entity == e) is { } seat) return RadioEvent.Seat(seat.Index);
         if (Script.IsHumanEntity(e)) return RadioEvent.Player;
         int i = Script.Entities is List<Entity> l ? l.IndexOf(e) : Script.Entities.ToList().IndexOf(e);
         return i >= 0 ? i : RadioEvent.Nobody;
@@ -240,11 +244,14 @@ public sealed class CoopMode : IHostMode
         return new CoopStartWait(slots, (int)Math.Ceiling(Math.Max(0, _o.LoadSeconds - (LoadClock() - _loadAt))));
     }
 
-    /// <summary>The cut-scenes are the host's to skip: the listen host's seat (or the one that took over), else the lowest.</summary>
+    /// <summary>
+    /// The cut-scenes are the host's to skip: the listen host's seat (or the one that took over), else the lowest. Every seat may ask
+    /// for a poem (the session's rule: the CB quiet, the mission's deck).
+    /// </summary>
     private void Skipper()
     {
         var seats = _host.Seats;
-        foreach (var s in seats) s.Inputs.AllowSkip = s.Slot == SkipSlot(seats);
+        foreach (var s in seats) { s.Inputs.AllowSkip = s.Slot == SkipSlot(seats); s.Inputs.AllowPoem = true; }
     }
 
     private int? SkipSlot(IReadOnlyList<Seat> seats) => _host.HostSlot is { } h && seats.Any(s => s.Slot == h) ? h : seats.Count > 0 ? seats.Min(s => s.Slot) : null;
@@ -379,7 +386,7 @@ public sealed class CoopMode : IHostMode
         var sirens = Script.Entities.Where(e => e.Siren && e.Vehicle is { NetId: not 0 }).Select(e => Id(e.Vehicle!)).ToList();
         return new CoopInfo(Build.Coop!.Cars, Build.Coop.RespawnDelay, (byte)((CoopActor)s.Actor).Seat.Index,
             [.. Script.Objectives.Flags.Select(f => (byte)f)], sirens,
-            line is null ? null : new RadioEvent(line.Name, Speaker(line.Speaker), (byte)line.Priority), line is null ? 0 : (float)((Script.Cb.NowMs - line.StartedMs) / 1000),
+            line is null ? null : new RadioEvent(line.Name, Speaker(line), (byte)line.Priority), line is null ? 0 : (float)((Script.Cb.NowMs - line.StartedMs) / 1000),
             _endTold is { } won ? new MissionEndEvent(won, won ? -1 : Script.End?.FailMessage ?? -1, "") : null, _movie);
     }
 

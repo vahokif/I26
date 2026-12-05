@@ -17,6 +17,13 @@ public sealed partial class CbRadio(Func<string, float?> lengthSeconds, Func<obj
         public double QueuedMs { get; } = queuedMs;
         public double StartedMs { get; set; } = -1;
         public float Length { get; set; }
+        /// <summary>A line of the poetry key's (<see cref="Poetry"/>): a network co-op game names its asker to the clients.</summary>
+        public bool Poem { get; init; }
+        /// <summary>
+        /// A network client's: another player's own line, heard here through the radio (the CB voice's effect), where the
+        /// speaker hears it dry. Presentation only.
+        /// </summary>
+        public bool OverRadio { get; init; }
     }
 
     public const string StopName = "STOPCBXX";
@@ -35,7 +42,8 @@ public sealed partial class CbRadio(Func<string, float?> lengthSeconds, Func<obj
     /// <summary>A playing line was cut off (flush or interrupt).</summary>
     public event Action<Line>? Cut;
 
-    public void Say(string name, object? speaker, int prio)
+    /// <param name="poem">The line is the poetry key's (<see cref="Line.Poem"/>).</param>
+    public void Say(string name, object? speaker, int prio, bool poem = false)
     {
         if (Stopped) return;
         if (name == StopName) { Stopped = true; return; }
@@ -47,7 +55,7 @@ public sealed partial class CbRadio(Func<string, float?> lengthSeconds, Func<obj
             if (prio == 6 && head.Priority < 5) return;
             if (prio == 1 || (prio < 5 && head.Priority > 4)) Kill();
         }
-        var node = new Line(name.Length > 15 ? name[..15] : name, speaker, prio, NowMs);
+        var node = new Line(name.Length > 15 ? name[..15] : name, speaker, prio, NowMs) { Poem = poem };
         if (_q.Count > 0)
         {
             if (prio != 2) { _q.Add(node); return; }
@@ -62,10 +70,11 @@ public sealed partial class CbRadio(Func<string, float?> lengthSeconds, Func<obj
     /// A network client's radio: the line the host's radio has just started (the host's queue and priorities decided it),
     /// on the air here at once in place of whatever was, with no test of its speaker.
     /// </summary>
-    public void Play(string name, object? speaker, int prio)
+    /// <param name="overRadio">Another player's own line, played through the radio here (<see cref="Line.OverRadio"/>).</param>
+    public void Play(string name, object? speaker, int prio, bool overRadio = false)
     {
         Kill();
-        _q.Add(new Line(name.Length > 15 ? name[..15] : name, speaker, prio, NowMs));
+        _q.Add(new Line(name.Length > 15 ? name[..15] : name, speaker, prio, NowMs) { OverRadio = overRadio });
         StartHead();
     }
 

@@ -49,6 +49,8 @@ public sealed class InputQueue
 
     /// <summary>The skip key goes through (a co-op mission's host: the cut-scenes are its to skip); else it is taken off as any command the network does not carry.</summary>
     public bool AllowSkip { get; set; }
+    /// <summary>The poetry key goes through (a co-op mission: any seat may ask for a poem); a melee takes it off, poetry being off online.</summary>
+    public bool AllowPoem { get; set; }
 
     public void Add(InputMessage m)
     {
@@ -121,7 +123,7 @@ public sealed class InputQueue
     {
         var o = i;
         o.Buttons &= Buttons;
-        o.Commands &= Commands | (AllowSkip ? CarCommands.Skip : 0);
+        o.Commands &= Commands | (AllowSkip ? CarCommands.Skip : 0) | (AllowPoem ? CarCommands.Poem : 0);
         if (o.Steer == short.MinValue) o.Steer = -short.MaxValue;
         if (o.Throttle == short.MinValue) o.Throttle = -short.MaxValue;
         if (!o.Has(CarButtons.Analog)) { o.Steer = 0; o.Throttle = 0; }

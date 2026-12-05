@@ -88,6 +88,8 @@ public partial class NetHud : CanvasLayer
     }
     /// <summary>The CB radio (voice chat): the key, the microphone and the radio's sound.</summary>
     private CbVoice? _cb;
+    /// <summary>A co-op game's poetry tap of the CB key (<see cref="CbVoice.AskPoem"/>); null in a melee.</summary>
+    public Action? AskPoem { get; init; }
     /// <summary>This player is on the air (the push-to-talk key is held): the HUD raises the CB handset.</summary>
     public bool CbTransmitting => _cb?.Transmitting == true;
     private NetHudClassic _classic = null!;
@@ -105,6 +107,7 @@ public partial class NetHud : CanvasLayer
             NameOf = SlotName, TeamOf = SlotTeam,
             IsHost = () => Server is not null, HostMute = (who, mute) => Server?.CbMute(who, mute), HostMutedList = () => Server?.CbMuted ?? [],
             Players = () => Client.Scores?.Players.Where(p => p.Slot != Client.Accept?.Slot).Select(p => ((int)p.Slot, p.Name)) ?? [],
+            AskPoem = AskPoem,
         });
         World.News += OnNews;
         World.Renewed += (m, respawn) => { if (m == World.Own && respawn) { _deadAt = null; _reconfigured = null; _killer = null; } };

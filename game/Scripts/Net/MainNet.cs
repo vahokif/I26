@@ -811,6 +811,8 @@ public partial class Main
             Nitro = _builder.Vfs.Install.IsNitro, LeeFont = _builder.Vfs.Install.FindFile("Lee_____.ttf"),
             Won = () => _netWinOrbit = true, Modern = () => !_mode1997, Cutscene = () => accept.Coop is not null && _scriptCam?.Current == true,
             CanChat = () => !_inMenu && _menu is null && _picture is null && !_loading && _reconfig is null, HostStatus = () => _net?.Server?.AnetStatus,
+            // co-op: a tap of the CB key asks the server for a poem (the port's; poetry is off in the original's network games)
+            AskPoem = accept.Coop is not null ? () => _sim?.Command(I76.Sim.Session.CarCommands.Poem) : null,
         });
         _status += accept.Coop is { } cs ? $"\nnetwork co-op {accept.Arena}: seat {cs.Seat}, slot {accept.Slot}, {accept.Car}, {mirror.Cars.Count} cars; Ctrl+F10 leaves"
             : $"\nnetwork melee: slot {accept.Slot}, {accept.Car}, {mirror.Cars.Count} cars; Ctrl+F10 leaves";

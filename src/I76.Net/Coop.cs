@@ -14,11 +14,16 @@ namespace I76.Net;
 /// <summary>
 /// A line the host's CB radio put on the air (protocol 15): the sound, who says it (an entity of the mission by its index
 /// in the script host's list, <see cref="Player"/> for a human: each client's own player, <see cref="Nobody"/> for the
-/// radio itself) and its priority. A leave-map warning goes to its human's client alone (<see cref="To"/>, the server's).
+/// radio itself, <see cref="Seat"/> for the human of that seat asking for a poem: that seat's line, protocol 30) and its
+/// priority. A leave-map warning goes to its human's client alone (<see cref="To"/>, the server's).
 /// </summary>
 public sealed record RadioEvent(string Sound, int Speaker, byte Priority) : NetEvent
 {
     public const int Nobody = -1, Player = -2;
+    /// <summary>The speaker code of a co-op seat's own line (the poetry key's request, sign-off or Nitro driver's line).</summary>
+    public static int Seat(int seat) => -3 - seat;
+    /// <summary>The seat a speaker code names (<see cref="Seat"/>), or null.</summary>
+    public static int? SeatOf(int speaker) => speaker <= -3 ? -3 - speaker : null;
     /// <summary>The slot whose client alone hears it (a leave-map warning); −1 for everyone. Not on the wire: the server's filter.</summary>
     public int To { get; init; } = -1;
     public override EventKind Kind => EventKind.Radio;

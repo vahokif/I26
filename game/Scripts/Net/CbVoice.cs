@@ -30,6 +30,13 @@ public partial class CbVoice : Node
     public Func<IReadOnlyList<string>>? HostMutedList { get; init; }
     /// <summary>Whether the key may start a talk now (not over a menu or a picture).</summary>
     public Func<bool>? CanTalk { get; init; }
+    /// <summary>
+    /// A co-op game's poetry (the port's): a tap of the key (let go within <see cref="CbKey.TapSeconds"/>) asks for a poem, a hold talks; with
+    /// nothing to talk with (CB Voice off, the CB off or muted, no microphone) every press asks. Null in a melee: the key only talks.
+    /// </summary>
+    public Action? AskPoem { get; init; }
+    /// <summary>The co-op key's tap or hold (<see cref="CbKey"/>): the microphone opens at the press, what it heard goes out when a hold starts the talk.</summary>
+    private readonly CbKey _key = new();
 
     public const double IdleCloseSeconds = 30, ReleaseTail = 0.12, MaxTalkSeconds = 28;
     /// <summary>The CB of the running network game (null outside one): Audio Control's CB Microphone reaches it here.</summary>
@@ -163,16 +170,25 @@ public partial class CbVoice : Node
         if (!pressed) _capped = false;
         // the host's switches: CB off for the game, or this player muted for everyone: the key does nothing, and says why once a press
         bool allowed = !Off && !Client.CbMuted;
-        if (!pressed && !fileTalking) _deniedSaid = false;
-        else if (!allowed && Enabled && joined && !_deniedSaid) { _deniedSaid = true; Say(Off ? "CB is off in this game" : "CB: you are muted by the host"); }
         bool micChosen = _micDevice.Length > 0 || fileOn;
-        if (pressed && !micChosen && Enabled && allowed && joined && !_noMicChosenSaid) { _noMicChosenSaid = true; Say("CB: choose a CB Microphone in Audio Control to talk"); GD.Print("[cb] key pressed with CB Microphone on None: notice shown, nothing opened"); }
-        bool want = Enabled && allowed && joined && !_capped && micChosen && (pressed || fileTalking);
+        // co-op: a tap asks for a poem, a hold talks (the talk, and the notices about talking, wait until the press is a hold)
+        bool talk = pressed, early = false, notice = pressed;
+        if (AskPoem is not null)
+        {
+            var k = _key.Frame(pressed, _t, Enabled && allowed && joined && micChosen);
+            if (k.Pressed) { OpenMic(); _capture?.ClearBuffer(); }
+            if (k.Poem) { Poem(); if (!pressed) _capture?.ClearBuffer(); }
+            (talk, early, notice) = (k.Talk, k.Early, _key.Held(pressed, _t));
+        }
+        if (!notice && !fileTalking) _deniedSaid = false;
+        else if (!allowed && Enabled && joined && !_deniedSaid) { _deniedSaid = true; Say(Off ? "CB is off in this game" : "CB: you are muted by the host"); }
+        if (notice && !micChosen && Enabled && allowed && joined && !_noMicChosenSaid) { _noMicChosenSaid = true; Say("CB: choose a CB Microphone in Audio Control to talk"); GD.Print("[cb] key pressed with CB Microphone on None: notice shown, nothing opened"); }
+        bool want = Enabled && allowed && joined && !_capped && micChosen && (talk || fileTalking);
         if (want) _releaseAt = _t + ReleaseTail;
         else if (Transmitting && _t < _releaseAt && Enabled && allowed && joined && micChosen) want = true;      // the key's tail, so the last word is not clipped
         if (pressed && allowed && micChosen) Used = true;
-        if (pressed && micChosen && Enabled && allowed && joined && !fileOn && !_noMicSaid && !HasMic()) { _noMicSaid = true; Say("CB: no microphone found (check the system's input device, or CB Microphone in Audio Control)"); }
-        if (want && !Transmitting) StartTalk(fileTalking);
+        if (talk && micChosen && Enabled && allowed && joined && !fileOn && !_noMicSaid && !HasMic()) { _noMicSaid = true; Say("CB: no microphone found (check the system's input device, or CB Microphone in Audio Control)"); }
+        if (want && !Transmitting) StartTalk(fileTalking, keep: AskPoem is not null);
         else if (!want && Transmitting) StopTalk();
         if (Transmitting)
         {
@@ -180,7 +196,7 @@ public partial class CbVoice : Node
             else PumpMic();
             if (_t - _txStart > MaxTalkSeconds) { _capped = true; Say("CB: you have been on the air a long time; let go of the key and press it again to go on"); StopTalk(); }
         }
-        else if (_capture is not null)
+        else if (_capture is not null && !early)
         {
             _capture.ClearBuffer();
             if (_t - _lastTx > IdleCloseSeconds) StopMic();
@@ -198,6 +214,13 @@ public partial class CbVoice : Node
         }
     }
     private double _shotAt = -1;
+
+    /// <summary>The key asked for a poem (a co-op tap): the server decides whether one comes (the CB quiet).</summary>
+    private void Poem()
+    {
+        AskPoem?.Invoke();
+        GD.Print("[cb] poem asked for");
+    }
 
     /// <summary>
     /// Tells the server whom this player does not want to hear (everyone with CB Voice off, else the players /mute named), whenever that
@@ -222,13 +245,14 @@ public partial class CbVoice : Node
 
     // ---- sending ----
 
-    private void StartTalk(bool fromFile)
+    /// <param name="keep">What the microphone heard since the press goes out (a co-op press held back until it was a hold).</param>
+    private void StartTalk(bool fromFile, bool keep = false)
     {
         Transmitting = true;
         _txStart = _t;
         _pcm.Clear();
         if (!fromFile) OpenMic();
-        _capture?.ClearBuffer();
+        if (!keep) _capture?.ClearBuffer();
         _down = new VoiceResampler((int)_mixRate, VoiceWire.SampleRate);
         Local(true);
         GD.Print("[cb] transmitting");

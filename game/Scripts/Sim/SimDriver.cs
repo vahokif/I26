@@ -85,6 +85,8 @@ public partial class SimDriver : Node
     private readonly CommandQueue _commands = new();
     /// <summary>The skip key (Esc): the script sees it on the next tick (isKeypress).</summary>
     public bool SkipLatch { set { if (value) _commands.Push(CarCommands.Skip); } }
+    /// <summary>A command for the next tick from outside the key handler (a co-op game's poetry tap, which the CB key decides).</summary>
+    public void Command(CarCommands c) => _commands.Push(c);
     private AudioStreamPlayer? _cb;
     private readonly bool _debugPlayer = System.Environment.GetEnvironmentVariable("I76_DEBUG_PLAYER") is not null;
     private int _ticks;
@@ -178,7 +180,8 @@ public partial class SimDriver : Node
         h.Logged += m => GD.Print($"[script {h.Now:0.00}] {m}");
         _cb = new AudioStreamPlayer { Name = "CbRadio", Bus = "Voice" };
         AddChild(_cb);
-        h.Cb.Started += l => { if (Audio?.Get(l.Name) is { } s) { _cb.Stream = s; _cb.Play(); } };
+        // another co-op player's own line (their poetry request) comes over the radio, as their CB talk does
+        h.Cb.Started += l => { if ((l.OverRadio ? Audio?.GetOverRadio(l.Name) : Audio?.Get(l.Name)) is { } s) { _cb.Stream = s; _cb.Play(); } };
         h.Cb.Cut += _ => _cb.Stop();
         h.Objectives.Sound += n => Player?.OneShot(Audio?.Get(n));
     }
@@ -442,7 +445,7 @@ public partial class SimDriver : Node
         _acc = 0;
         if (!_hooked) HookScript();
         foreach (var c in Cars) c.SetPoses(c.Sim.Rot, c.Sim.Pos, c.Sim.Rot, c.Sim.Pos);
-        if (Script?.Host.Cb is { Current: { } line } cb && _cb is not null && Audio?.Get(line.Name) is { } stream)
+        if (Script?.Host.Cb is { Current: { } line } cb && _cb is not null && (line.OverRadio ? Audio?.GetOverRadio(line.Name) : Audio?.Get(line.Name)) is { } stream)
         {
             _cb.Stream = stream;
             _cb.Play((float)System.Math.Max(0, (cb.NowMs - line.StartedMs) / 1000.0));

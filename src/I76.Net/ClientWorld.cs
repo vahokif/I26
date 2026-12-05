@@ -570,10 +570,20 @@ public sealed class ClientWorld
     /// <summary>The script camera moving this far between two snapshots is a cut.</summary>
     public const float CameraCutMetres = 40;
 
-    /// <summary>The host's radio line here: on the air at once, the speaker this mission's entity (a human's line is this player's own).</summary>
+    /// <summary>
+    /// The host's radio line here: on the air at once, the speaker this mission's entity (a human's line is this player's own). A seat's
+    /// poetry line is this player's own when the seat is this one (the handset rises); another seat's has no speaker here, and its
+    /// request comes over the radio (<see cref="CbRadio.Line.OverRadio"/>: the poem and the sign-off are radio already).
+    /// </summary>
     private void Radio(RadioEvent r)
     {
         if (Setup.Script?.Host is not { } h) return;
+        if (RadioEvent.SeatOf(r.Speaker) is { } seat)
+        {
+            bool mine = seat == _seat;
+            h.Cb.Play(r.Sound, mine ? h.Player : null, r.Priority, overRadio: !mine && r.Sound.Equals(Poetry.RequestLine, StringComparison.OrdinalIgnoreCase));
+            return;
+        }
         object? speaker = r.Speaker == RadioEvent.Player ? h.Player : r.Speaker >= 0 && r.Speaker < h.Entities.Count ? h.Entities[r.Speaker] : null;
         h.Cb.Play(r.Sound, speaker, r.Priority);
     }

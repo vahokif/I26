@@ -14,8 +14,8 @@
 # and tools/I76.Server/I76.Server.Tool.csproj): a load runs a tenth of the JIT, and the first picture of m01 comes 0.6 s sooner
 # (Linux, against the same build without it; both with Boot/JitWarm). The first hit and death need no JIT either way; the first
 # shot's frame still compiles ~20 ms of generic collections over value types from other assemblies (List<(..., Transform3D, bool)>,
-# ...), which crossgen2 leaves out without the framework in its version bubble. About +10 MB a zip, +20 MB macOS's two. crossgen2 compiles them for each target (win-x64, linux-x64, linux-arm64, osx-x64, osx-arm64,
-# linux-arm) from this Linux x64 host. It is the flake's (nixpkgs' build of Microsoft.NETCore.App.Crossgen2.linux-x64, the
+# ...), which crossgen2 leaves out without the framework in its version bubble. About +10 MB a zip, +20 MB macOS's two.
+# crossgen2 compiles them for each target (win-x64, linux-x64, linux-arm64, osx-x64, osx-arm64, linux-arm) from this Linux x64 host. It is the flake's (nixpkgs' build of Microsoft.NETCore.App.Crossgen2.linux-x64, the
 # SDK's version, from the binary cache): the release shell names its folder in I26Crossgen2Dir and Directory.Build.targets
 # runs it in place of the NuGet package's, a generic Linux binary that NixOS cannot run. The same one runs on NixOS and on the
 # GitHub runners (Ubuntu with Nix): no FHS shell, nothing built. Each data folder is checked to hold ReadyToRun code for its

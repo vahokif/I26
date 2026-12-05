@@ -13,6 +13,9 @@ public static class JitWarm
 {
     private static int _done;
 
+    /// <summary>I76_JIT_WARM=0: nothing compiled ahead (to measure what it saves, or what ReadyToRun code leaves to it).</summary>
+    private static readonly bool Off = System.Environment.GetEnvironmentVariable("I76_JIT_WARM") == "0";
+
     /// <summary>
     /// <see cref="Prepare"/> of the game's, the simulation's and the formats' assemblies on a worker thread, once a run (a load behind the
     /// card as under a briefing: the first shot, hit and death of a mission were each 10-17 ms of the JIT on the main thread). <paramref name="what"/>
@@ -20,10 +23,27 @@ public static class JitWarm
     /// </summary>
     public static void Start(string what) => System.Threading.Tasks.Task.Run(() =>
     {
+        if (Off) return;
+        // an export compiled ahead (I26ReadyToRun) has its code already: warming it only adds work under the load (measured, a
+        // ReadyToRun export with and without this: the same frames, 0.3-0.5 s longer from the card to play with it)
+        if (ReadyToRun(typeof(Main).Assembly)) { Godot.GD.Print($"{what}: the game's code is compiled ahead (ReadyToRun), nothing to warm"); return; }
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         int n = Prepare(typeof(Main).Assembly, typeof(I76.Sim.Session.SimSession).Assembly, typeof(I76.Formats.Assembly.MissionWorld).Assembly);
         if (n > 0) Godot.GD.Print($"{what}: {n} methods compiled ahead in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms");
     });
+
+    /// <summary>Whether the assembly carries code compiled ahead (a ReadyToRun image); false where that cannot be told (loaded from memory).</summary>
+    public static bool ReadyToRun(Assembly a)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(a.Location)) return false;
+            using var s = System.IO.File.OpenRead(a.Location);
+            using var pe = new System.Reflection.PortableExecutable.PEReader(s);
+            return pe.PEHeaders.CorHeader is { ManagedNativeHeaderDirectory.Size: > 0 };
+        }
+        catch (System.Exception) { return false; }
+    }
 
     /// <summary>Every method of these assemblies' types compiled, once a run (the second call does nothing); the count compiled.</summary>
     public static int Prepare(params Assembly[] assemblies)

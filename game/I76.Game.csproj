@@ -4,6 +4,11 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>I76.Game</RootNamespace>
   </PropertyGroup>
+  <!-- I26ReadyToRun=true (an environment variable is a property): an export's assemblies compiled ahead (ReadyToRun), so a mission's
+       first shot, hit and death run no JIT (crossgen2 is a generic Linux binary: on NixOS run the export in an FHS shell, steam-run) -->
+  <PropertyGroup Condition="'$(I26ReadyToRun)' == 'true'">
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../src/I76.Formats/I76.Formats.csproj" />
     <ProjectReference Include="../src/I76.Sim/I76.Sim.csproj" />

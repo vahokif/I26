@@ -38,6 +38,18 @@ public sealed record WeaponRestrictions(bool All, IReadOnlyList<(int Class, int 
 
     public bool RestrictsSpecial(int type) => Specials.Contains(type);
 
+    /// <summary>
+    /// The hand-held a car's hand slot holds when this list forbids it (class 1, its kind as the tier: <see cref="I76.Sim.Weapons.HandWeapons.Key"/>),
+    /// else null. The .45 is the driver's own and never restricted, All Weapons included.
+    /// </summary>
+    public I76.Sim.Weapons.HandWeapon? RestrictsHand(string hand)
+    {
+        var k = I76.Sim.Weapons.HandWeapons.ByKey(hand);
+        if (k == I76.Sim.Weapons.HandKind.Pistol) return null;
+        var (c, t) = I76.Sim.Weapons.HandWeapons.Key(k);
+        return Restricts(c, t) ? I76.Sim.Weapons.HandWeapons.Of(k) : null;
+    }
+
     /// <summary>Equal by content (a record's own equality would compare the lists by reference).</summary>
     public bool Equals(WeaponRestrictions? o) => o is not null && All == o.All && Pairs.SequenceEqual(o.Pairs) && Specials.SequenceEqual(o.Specials);
 
@@ -105,11 +117,11 @@ public sealed record WeaponRestrictions(bool All, IReadOnlyList<(int Class, int 
 
     /// <summary>The groups the command line names (the checklist's headers), by GDF class.</summary>
     public static readonly (string Name, int Class)[] Groups =
-        [("slugs", 2), ("mortars", 3), ("missiles", 4), ("flames", 5), ("droppers", 6)];
+        [("slugs", 2), ("mortars", 3), ("missiles", 4), ("flames", 5), ("droppers", 6), ("handhelds", 1)];
 
     /// <summary>
     /// <c>i26-server --restrict</c>: a comma-separated list of <c>all</c> (every weapon), a group (<c>slugs</c>, <c>mortars</c>,
-    /// <c>missiles</c>, <c>flames</c>, <c>droppers</c>), a weapon's file (<c>gchades</c>, <c>tdumb.gdf</c>) or <c>class:tier</c> (tier
+    /// <c>missiles</c>, <c>flames</c>, <c>droppers</c>, <c>handhelds</c>), a hand-held (<c>sawedoff</c>, <c>ingram</c>, <c>m79</c>, <c>molotov</c>), a weapon's file (<c>gchades</c>, <c>tdumb.gdf</c>) or <c>class:tier</c> (tier
     /// −1 or * for the whole class), a special (<see cref="SpecialKeys"/>: <c>jammer</c>, <c>nitro</c>, <c>blower</c> ...) or
     /// <c>specials</c> (every special the install's garage offers; all eleven without an install). Null with <paramref name="error"/>
     /// for a name it does not know.
@@ -140,6 +152,11 @@ public sealed record WeaponRestrictions(bool All, IReadOnlyList<(int Class, int 
                 continue;
             }
             if (vfs is not null && KeyOf(vfs, t) is { } k) { pairs.Add(k); continue; }
+            if (I76.Sim.Weapons.HandWeapons.All.FirstOrDefault(h => h.Kind != I76.Sim.Weapons.HandKind.Pistol && (h.Cli == t || h.Key == t)) is { } hw)
+            {
+                pairs.Add(I76.Sim.Weapons.HandWeapons.Key(hw.Kind));
+                continue;
+            }
             error = $"no weapon, special or group {raw}";
             return null;
         }
@@ -186,7 +203,7 @@ public sealed class RestrictionChecklist
     public static readonly int[] GridY = [66, 98, 114, 130, 146, 162, 178, 210, 226, 242, 258, 274, 290, 306, 322, 338, 354, 370];
 
     /// <summary>The headers' names by group (1 slug throwers .. 5 droppers; 0 every weapon), as the Nitro shell's table names them.</summary>
-    public static readonly string[] GroupNames = ["All Weapons", "All Slug Throwers", "All Arc Launchers", "All Missile Launchers", "All Flame Throwers", "All Droppers"];
+    public static readonly string[] GroupNames = ["All Weapons", "All Slug Throwers", "All Arc Launchers", "All Missile Launchers", "All Flame Throwers", "All Droppers", "All Hand-helds"];
 
     /// <summary>A GDF class's group (2 slug throwers .. 6 droppers → 1 .. 5), or 0.</summary>
     public static int GroupOf(int cls) => cls switch { 2 => 1, 3 => 2, 4 => 3, 5 => 4, 6 => 5, _ => 0 };
@@ -308,8 +325,42 @@ public sealed class SpecialChecklist
 
     public SpecialChecklist(bool nitro)
     {
-        Rows = ChecklistRows(nitro);
+        Rows = [.. ChecklistRows(nitro), .. HandRows()];
         Checked = new bool[Rows.Count];
+    }
+
+    /// <summary>The hand-held group's number (after the weapons page's five, <see cref="RestrictionChecklist.GroupNames"/>).</summary>
+    public const int HandGroup = 6;
+
+    /// <summary>
+    /// The port's hand-held weapons (<see cref="I76.Sim.Weapons.HandWeapons"/>; the weapons page has no room left): a group on this page,
+    /// All Hand-helds (class 1, tier −1) in the right half's header column at row 11 and the four under it, a column in. They are
+    /// weapons, class 1 with the kind as the tier, so they go to the list's pairs (<see cref="Apply"/>); All Weapons covers them, and
+    /// the .45 (the driver's own) has no row.
+    /// </summary>
+    public static List<RestrictionRow> HandRows()
+    {
+        var rows = new List<RestrictionRow> { new(HandGroup, I76.Sim.Weapons.HandWeapons.Class, -1, 3, 11, RestrictionChecklist.GroupNames[HandGroup]) };
+        int row = 12;
+        foreach (var h in I76.Sim.Weapons.HandWeapons.All.Where(h => h.Kind != I76.Sim.Weapons.HandKind.Pistol))
+            rows.Add(new RestrictionRow(HandGroup, I76.Sim.Weapons.HandWeapons.Class, (int)h.Kind, 4, row++, h.Name));
+        return rows;
+    }
+
+    /// <summary>A hand-held restriction pair's name (All Hand-helds for the class), or null for any other pair.</summary>
+    public static string? HandName(int cls, int tier) =>
+        cls != I76.Sim.Weapons.HandWeapons.Class ? null : tier == -1 ? RestrictionChecklist.GroupNames[HandGroup]
+        : tier > 0 && tier < I76.Sim.Weapons.HandWeapons.All.Length ? I76.Sim.Weapons.HandWeapons.All[tier].Name : null;
+
+    private static bool IsHand(RestrictionRow r) => r.Class == I76.Sim.Weapons.HandWeapons.Class;
+
+    /// <summary>The weapons page's list with this page's: its hand-held pairs (All Weapons already covering them) and its specials.</summary>
+    public WeaponRestrictions Apply(WeaponRestrictions weapons)
+    {
+        var hand = Rows.Where((r, i) => IsHand(r) && Checked[i]).ToList();
+        var pairs = hand.Any(r => r.IsHeader) ? [(I76.Sim.Weapons.HandWeapons.Class, -1)] : hand.Select(r => (r.Class, r.Tier)).ToList();
+        if (!weapons.All && pairs.Count > 0) weapons = WeaponRestrictions.Normalize(false, weapons.Pairs.Concat(pairs));
+        return weapons.WithSpecials(Build());
     }
 
     /// <summary>
@@ -330,20 +381,29 @@ public sealed class SpecialChecklist
     {
         if (i < 0 || i >= Rows.Count) return;
         bool on = Checked[i] = !Checked[i];
-        if (!on && !Rows[i].IsHeader) for (int k = 0; k < Rows.Count; k++) if (Rows[k].IsHeader) Checked[k] = false;
+        var r = Rows[i];
+        // the hand-held group as a group of the weapons page: its header carries to its rows, a row off clears it
+        if (IsHand(r) && r.IsHeader) { for (int k = 0; k < Rows.Count; k++) if (IsHand(Rows[k])) Checked[k] = on; return; }
+        if (!on && !r.IsHeader) for (int k = 0; k < Rows.Count; k++) if (Rows[k].IsHeader && IsHand(Rows[k]) == IsHand(r)) Checked[k] = false;
     }
 
     /// <summary>The specials the boxes restrict: every one of the page's under NO SPECIALS IN GAME, else each checked row's.</summary>
     public IReadOnlyList<int> Build()
     {
-        bool all = Rows.Where((r, i) => r.IsHeader && Checked[i]).Any();
-        return [.. Rows.Where((r, i) => !r.IsHeader && (all || Checked[i])).Select(r => r.Tier)];
+        bool all = Rows.Where((r, i) => r.IsHeader && !IsHand(r) && Checked[i]).Any();
+        return [.. Rows.Where((r, i) => !r.IsHeader && !IsHand(r) && (all || Checked[i])).Select(r => r.Tier)];
     }
 
     /// <summary>Ticks the boxes a list stands for: NO SPECIALS IN GAME alone when it restricts every special of the page, else each one's row.</summary>
     public void Load(WeaponRestrictions w)
     {
-        bool all = Rows.Where(r => !r.IsHeader).All(r => w.RestrictsSpecial(r.Tier));
-        for (int i = 0; i < Rows.Count; i++) Checked[i] = Rows[i].IsHeader ? all : !all && w.RestrictsSpecial(Rows[i].Tier);
+        bool all = Rows.Where(r => !r.IsHeader && !IsHand(r)).All(r => w.RestrictsSpecial(r.Tier));
+        for (int i = 0; i < Rows.Count; i++)
+        {
+            var r = Rows[i];
+            // the hand-helds as the weapons page loads a group (All Weapons is that page's box)
+            if (IsHand(r)) Checked[i] = !w.All && (r.IsHeader ? w.Pairs.Contains((r.Class, -1)) : w.Restricts(r.Class, r.Tier));
+            else Checked[i] = r.IsHeader ? all : !all && w.RestrictsSpecial(r.Tier);
+        }
     }
 }

@@ -16,6 +16,8 @@ public sealed class DamagePacket
     public ushort Mask;
     /// <summary>0x1 the .45 (kind 0x12); 0x10 bypasses armour (kind 0x16).</summary>
     public ushort Flags;
+    /// <summary>The .45 rule's ballistic points above a third of health (flag 0x1): 5, the port's hand-held bullets their own (<see cref="HandWeapons.HitValue"/>).</summary>
+    public int HandValue = 5;
     public readonly int[] Ch = new int[4];
     /// <summary>Not in the original packet: what made it, for the mission script's recorder.</summary>
     public I76.Sim.Damage.DamageKind Kind;
@@ -1049,7 +1051,8 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         // The arm's shot animation, which holds the arm (and so the weapons it gates) for its three frames
         if (w.Def.Class == 1)
         {
-            if (w.Def.Tier is 1 or 2) v.Arms.Shoot((int)w.Def.Tier);
+            // (the port's Ingram fires faster than the strip's 0.3 s: its shots leave the arm raised and ready)
+            if (w.Def.Tier is 1 or 2 && HandWeapons.HoldsArm(w.Def)) v.Arms.Shoot((int)w.Def.Tier);
             if (!_silent) HandgunShot?.Invoke(v, (int)w.Def.Tier);
         }
         if (w.Def.Kind == 0x14) w.LockTime = 0;   // the 4Get-U-Not's shot spends its lock
@@ -1057,11 +1060,13 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         object? target = w.Def.Kind switch
         {
             1 or 2 or 6 or 0x14 => AimTargetFor(v, w.MountKind),
+            4 when HandWeapons.Lobbed(w.Def) => AimTargetFor(v, w.MountKind),
             3 => IsDead(v) ? null : HeatTarget(muzzle, rot, v),
             _ => AimTargetFor(v, 4),
         };
-        // Class 3 tier 3 (the EZK Mortar) lays its muzzle at the solved elevation before the round leaves
-        if (w.Def.Class == 3 && w.Def.Tier == 3 && w.Def.Speed != 0)
+        // Class 3 tier 3 (the EZK Mortar) lays its muzzle at the solved elevation before the round leaves; the port's lobbed
+        // hand-helds (the M79, the Molotov) the same way, at the car abeam (with none, 14 degrees)
+        if ((w.Def.Class == 3 && w.Def.Tier == 3 || HandWeapons.Lobbed(w.Def)) && w.Def.Speed != 0)
         {
             float elev = target is null ? 0.2443461f : EzkElevation(v, w, target, w.Def.Speed);
             if (w.Style == 3) w.AimPitch = elev; else w.GunPitch = elev;
@@ -1087,6 +1092,12 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         if (k is 9 or 10 or 11)
         {
             for (int i = 0; i < count; i++) FlameShot(shooter, w, (int)(k - 9), w.Damage);
+            return;
+        }
+        // the port's Sawed-Off: its pellets in a fixed cone (no rand() drawn), each a round of its own
+        if (HandWeapons.IsShotgun(def))
+        {
+            for (int i = 0; i < count; i++) Pellets(shooter, w, pos, rot, target, dtPre, frameDt);
             return;
         }
         float s = def.Spread;
@@ -1133,6 +1144,63 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         (_cosmetic ? PredictedRounds : Rounds).Add(r);
         // the catch-up step moves the round by the sub-frame time but eases a rocket by the whole frame, as the original does
         if (dtPre != 0) { r.Life -= dtPre; Step(r, dtPre, frameDt); }
+    }
+
+    /// <summary>
+    /// The Sawed-Off Shotgun's shot (the port's; docs/deviations.md): <see cref="HandWeapons.Pellets"/> bullets, one along the muzzle
+    /// and a ring of the rest <see cref="HandWeapons.PelletCone"/> degrees out, a fixed pattern (the original's spread turns about a
+    /// quarter of its rounds one way, no cone), each with the .45's bullet step and hit.
+    /// </summary>
+    private void Pellets(Vehicle shooter, Weapon w, Vector3 pos, Rows rot, object? target, float dtPre, float frameDt)
+    {
+        var def = w.Def;
+        int ring = HandWeapons.Pellets - 1;
+        float cone = HandWeapons.PelletCone * MathF.PI / 180f;
+        for (int i = 0; i < HandWeapons.Pellets; i++)
+        {
+            var pr = rot;
+            if (i > 0)
+            {
+                float ang = 2 * MathF.PI * (i - 1) / ring;
+                pr = Rows.Concat(Rows.Concat(Rows.AboutX(cone * DetMath.Sin(ang)), Rows.AboutY(cone * DetMath.Cos(ang))), rot);
+            }
+            var r = new Round
+            {
+                Kind = def.Kind, Shooter = shooter, Def = def, Ord = def.Ordnance!, Pos = pos, PrevPos = pos, Rot = pr,
+                LocalVel = new Vector3(0, 0, def.Speed), Life = def.Life, Count = 1, Damage = w.Damage, Target = target,
+            };
+            (_cosmetic ? PredictedRounds : Rounds).Add(r);
+            if (dtPre != 0) { r.Life -= dtPre; Step(r, dtPre, frameDt); }
+        }
+    }
+
+    /// <summary>
+    /// The Molotov Slingshot's bottle bursting where it met the ground or a car (the port's): a patch of fire on the ground under
+    /// it, <see cref="HandWeapons.PatchDrops"/> drops of the Fire-Dropper's kind (0x11) laid as its drops lie, which burn any car
+    /// over them each tick for <see cref="HandWeapons.PatchLife"/> s; the bottle's glass is its impact's sound, the fire's whoosh
+    /// (xfire1.wav) the burst's, drawn as the Ball O'Flame's burst.
+    /// </summary>
+    private void MolotovBurst(Round bottle, Vector3 at)
+    {
+        Events.Add(new Impact("", "xfire1.wav", at, null, 0x15, at));
+        var f = bottle.Rot.Forward;
+        f.Y = 0;
+        f = f.LengthSquared() > 1e-6f ? Vector3.Normalize(f) : Vector3.UnitZ;
+        var side = new Vector3(f.Z, 0, -f.X);
+        for (int i = 0; i < HandWeapons.PatchDrops; i++)
+        {
+            var p = at + (i switch { 1 => f, 2 => -f, 3 => side, 4 => -side, _ => Vector3.Zero }) * HandWeapons.PatchSpacing;
+            var (h, n) = World.Ground.Query(p.X, p.Y + 2f, p.Z);
+            p.Y = h + 0.0001f;
+            var fwd = f - n * Vector3.Dot(f, n);
+            if (fwd.LengthSquared() < 1e-6f) fwd = Vector3.Cross(Vector3.UnitX, n);
+            fwd = Vector3.Normalize(fwd);
+            Rounds.Add(new Round
+            {
+                Kind = 0x11, Shooter = bottle.Shooter, Def = bottle.Def, Ord = HandWeapons.PatchOrdnance, Pos = p, PrevPos = p,
+                Rot = new Rows(Vector3.Cross(n, fwd), n, fwd), Life = HandWeapons.PatchLife, Count = 1, Damage = HandWeapons.PatchDamage, Settled = true,
+            });
+        }
     }
 
     private static Rows LookAlong(Vector3 d, Rows fallback)
@@ -1308,7 +1376,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             // (0x14) turns the same way but never lets go: it follows its target through a jam and death
             if (r.Kind == 8 && r.Target is Vehicle lost && (IsJamming(lost) || !IsLive(lost))) r.Target = null;
             if (r.Kind is 8 or 0x14 && r.Target is { } t) Guide(r, AimPointOf(t));
-            Approach(r, kf);
+            if (!HandWeapons.Lobbed(r.Def)) Approach(r, kf);   // (the port's lobbed hand-helds: no easing to a speed)
             var vw = r.Rot.ToWorld(r.LocalVel);
             var disp = (vw + acc * (dt / 2)) * dt;
             r.Pos += disp;
@@ -1321,6 +1389,8 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             r.LocalVel = r.Rot.ToLocal(vw);
             // the bullet step (1, 6, 0x12 and the Ball O'Flame 0x15) never re-aims the pose
             if (r.Kind is not (1 or 6 or 0x12 or 0x15)) r.Rot = LookAlong(disp, r.Rot);
+            // the port's lobbed hand-helds keep the world velocity through the re-aim: a true ballistic arc (theirs is solved on one)
+            if (HandWeapons.Lobbed(r.Def)) r.LocalVel = r.Rot.ToLocal(vw);
             if (r.Kind is 8 or 0x14)
             {
                 float g = World.Ground.BareHeight(r.Pos.X, r.Pos.Z) + 0.5f;
@@ -1578,7 +1648,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         int dmg = (int)(r.Damage * PlayerMult(r));
         int bits = System.Numerics.BitOperations.PopCount(r.Ord.Mask & 0xf);
         if (bits > 0) for (int c = 0; c < 4; c++) if ((r.Ord.Mask & (1u << c)) != 0) p.Ch[c] = dmg / bits;
-        if (r.Kind == 0x12) p.Flags |= 0x1;
+        if (r.Kind == 0x12) { p.Flags |= 0x1; p.HandValue = HandWeapons.HitValue(HandWeapons.OfDef(r.Def)?.Kind ?? HandKind.Pistol); }
         if (r.Kind == 0x16) p.Flags |= 0x10;
         return p;
     }
@@ -1600,11 +1670,14 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             if (fx.Length > 0 && !fx.Equals("null", StringComparison.OrdinalIgnoreCase) && effects(fx) is { } e)
             {
                 Events.Add(new Explosion(e, place));
-                if (e.SplashDamage != 0) Splash(place, e.SplashRadius, e.SplashDamage, r.Shooter);
+                // the port's M79 bursts as the HE Mortar's round does, with a splash of its own
+                var (sd, sr) = HandWeapons.SplashOf(r.Def) ?? (e.SplashDamage, e.SplashRadius);
+                if (sd != 0) Splash(place, sr, sd, r.Shooter);
             }
         }
         // A cluster bomb's landing schedules its bomblets after its own impact
         if (r.Kind == 5 && !bomblet) ScheduleBomblets(r, at);
+        if (r.Kind == 4 && HandWeapons.IsMolotov(r.Def)) MolotovBurst(r, at);
     }
 
     private static Vector3 Local(object victim, Vector3 at) => victim switch

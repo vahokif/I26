@@ -471,12 +471,15 @@ public sealed partial class MeleeHost : IModeHost
         var guns = car.Weapons.Select(w => w.Gdf).ToList();
         if (I76.Sim.Trip.HiddenContent.Check(Vfs, OfferedModels, Vfs.Install.IsNitro, Options.AllowHidden, stem ?? StemOf(file), guns) is { } why)
             return $"{file} refused: {why}";
+        if (I76.Sim.Trip.HiddenContent.CheckHand(car.Hand, Options.AllowHidden) is { } whyHand) return $"{file} refused: {whyHand}";
         if (CarConfigCheck.Strict(Vfs, car, stem ?? StemOf(file), Options.AllowTurrets || anyTurrets) is { } strict) return $"{file} refused: {strict}";
         if (!restrictions) return null;
         var bad = Options.Restrictions.Violations(Vfs, guns);
         var badSpecials = Options.Restrictions.SpecialViolations(car.Specials);
         var reasons = new List<string>();
-        if (bad.Count > 0) reasons.Add($"Restricted weapons: {string.Join(", ", bad.Select(g => I76.Sim.Trip.HiddenContent.WeaponName(Vfs, g)))}");
+        var badNames = bad.Select(g => I76.Sim.Trip.HiddenContent.WeaponName(Vfs, g)).ToList();
+        if (Options.Restrictions.RestrictsHand(car.Hand) is { } hand) badNames.Add(hand.Name);
+        if (badNames.Count > 0) reasons.Add($"Restricted weapons: {string.Join(", ", badNames)}");
         if (badSpecials.Count > 0) reasons.Add($"Restricted specials: {string.Join(", ", badSpecials.Select(I76.Sim.Trip.WeaponRestrictions.SpecialName))}");
         return reasons.Count > 0 ? string.Join(". ", reasons) : null;
     }

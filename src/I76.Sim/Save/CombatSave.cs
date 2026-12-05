@@ -29,7 +29,7 @@ public sealed partial class Combat
             .Saved(nameof(Round.Kind), nameof(Round.Shooter), nameof(Round.Def), nameof(Round.Pos), nameof(Round.Rot), nameof(Round.LocalVel), nameof(Round.Life),
                 nameof(Round.Age), nameof(Round.Travelled), nameof(Round.Count), nameof(Round.Damage), nameof(Round.Target), nameof(Round.PrevPos), nameof(Round.Vel),
                 nameof(Round.Launched), nameof(Round.Settled), nameof(Round.NetId))
-            .Derived("the definition's ordnance", nameof(Round.Ord));
+            .Derived("the definition's ordnance (a Molotov's fire drops the patch's: HandWeapons.OrdnanceOf)", nameof(Round.Ord));
         a.For<Bomblets>()
             .Saved(nameof(Bomblets.Round), nameof(Bomblets.Left), nameof(Bomblets.Live), nameof(Bomblets.At), nameof(Bomblets.Due));
         a.For<Flame>()
@@ -111,7 +111,7 @@ public sealed partial class Combat
             var def = r.Refs.ReadWeapon(r).Def;
             Rounds.Add(new Round
             {
-                NetId = id, Kind = kind, Shooter = shooter, Def = def, Ord = def.Ordnance ?? throw r.Mismatch($"{def.File} has no ordnance"),
+                NetId = id, Kind = kind, Shooter = shooter, Def = def, Ord = HandWeapons.OrdnanceOf(def, kind) ?? throw r.Mismatch($"{def.File} has no ordnance"),
                 Pos = r.V3(), Rot = r.Rows(), LocalVel = r.V3(), Life = r.F32(), Age = r.F32(), Travelled = r.F32(), Count = r.Int(), Damage = r.Int(),
                 Target = r.Obj(), PrevPos = r.V3(), Vel = r.V3(), Launched = r.Bool(), Settled = r.Bool(),
             });

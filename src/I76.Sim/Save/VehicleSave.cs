@@ -78,7 +78,7 @@ public static class VehicleSave
         _ => throw new InvalidOperationException($"snapshot: no kind for a {p.GetType().Name}"),
     };
 
-    /// <summary>What the car is made of, as the restore checks it: its class, weapons (each by its file), handguns, damage parts, helicopter and emplacement blocks.</summary>
+    /// <summary>What the car is made of, as the restore checks it: its class, weapons (each by its file), handguns (by theirs), damage parts, helicopter and emplacement blocks.</summary>
     internal static void WriteShape(SaveWriter w, Vehicle v)
     {
         w.U32(v.ObjectClass);
@@ -87,7 +87,8 @@ public static class VehicleSave
         {
             // each weapon's file: the Developer panel's loadout swaps one in place (DevTools.SwapWeapon)
             foreach (var wp in aa.LoadOrder) w.Str(wp.Def.File.ToLowerInvariant());
-            w.Bool(aa.Handguns[0] is not null); w.Bool(aa.Handguns[1] is not null);
+            // the handguns by their file: the hand slot's hand-held (the .45's "handgn"), "" for an arm without one
+            w.Str(aa.Handguns[0]?.Def.File ?? ""); w.Str(aa.Handguns[1]?.Def.File ?? "");
         }
         w.Bool(v.Health is not null);
         if (v.Health is { } h)
@@ -112,7 +113,7 @@ public static class VehicleSave
         if (n >= 0)
         {
             for (int i = 0; i < n; i++) w.Str(r.Str());
-            w.Bool(r.Bool()); w.Bool(r.Bool());
+            w.Str(r.Str()); w.Str(r.Str());
         }
         bool health = r.Bool();
         w.Bool(health);

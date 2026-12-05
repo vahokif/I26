@@ -552,7 +552,8 @@ public sealed partial class MeleeScreen
     internal static List<string> RestrictionNames(WeaponRestrictions w, IReadOnlyList<I76.Formats.Shell.RestrictionRow>? rows, bool nitro)
     {
         List<string> l = w.All ? ["All Weapons"]
-            : [.. w.Pairs.Select(p => rows?.FirstOrDefault(r => r.Class == p.Class && r.Tier == p.Tier)?.Name ?? $"class {p.Class}{(p.Tier >= 0 ? $" tier {p.Tier}" : "")}")];
+            : [.. w.Pairs.Select(p => rows?.FirstOrDefault(r => r.Class == p.Class && r.Tier == p.Tier)?.Name ?? SpecialChecklist.HandName(p.Class, p.Tier)
+                ?? $"class {p.Class}{(p.Tier >= 0 ? $" tier {p.Tier}" : "")}")];
         // every special this install's garage offers: one row, as All Weapons is
         if (w.Specials.Count > 0 && Enumerable.Range(1, PartsDatabase.SpecialCount(nitro)).All(w.RestrictsSpecial)) l.Add("All Specials");
         else l.AddRange(w.Specials.Select(WeaponRestrictions.SpecialName));
@@ -992,6 +993,8 @@ public sealed partial class MeleeScreen
             return $"This game refuses your car: a {car.Variant} body is a hidden car and {HiddenContent.Off}.";
         if (HiddenContent.Check(vfs, CarTable.OfferedStems(Shell.Install), Shell.Install.IsNitro, hidden, _data.Models[model].Stem, guns) is { } why)
             return $"This game refuses your car: {why}.";
+        if (HiddenContent.CheckHand(car.Hand, hidden) is { } whyHand) return $"This game refuses your car: {whyHand}.";
+        if (g.Restricted.RestrictsHand(car.Hand) is { } hand) return $"This game does not allow the {hand.Name}. Change your car's hand-held.";
         if (!g.Turrets && CarConfigCheck.Strict(vfs, car, _data.Models[model].Stem) is { } strict && strict.StartsWith("a second turret"))
             return $"This game allows one turret on a car ({strict}). Change your car's weapons.";
         var bad = g.Restricted.Violations(vfs, guns);
@@ -1909,7 +1912,7 @@ public sealed class RestrictionsPopup : ShellScreen
             }
         foreach (var r in Specials!.Rows)
         {
-            if (r.IsHeader) continue;          // NO SPECIALS IN GAME: the art's box and words
+            if (r.IsHeader && r.Class == SpecialChecklist.Class) continue;          // NO SPECIALS IN GAME: the art's box and words
             DrawBox(art, BoxAt(r));
             RestrictionLabels.Draw(Frame, art, X, Y, BoxAt(r).X + LabelDx, BoxAt(r).Y + 2, r.Name, page);
         }
@@ -1932,7 +1935,7 @@ public sealed class RestrictionsPopup : ShellScreen
     // ---- the drawn pop-up (measured from bank 30 sprite 43)
 
     /// <summary>The art's words for the groups' headers (1 slug throwers .. 5 droppers) and the box that stands for every weapon.</summary>
-    private static readonly string[] GroupWords = ["NO WEAPONS IN GAME", "SLUG THROWERS", "ARC-FIRE LAUNCHERS", "SELF-PROPELLED PROJECTILES", "FLAMETHROWERS", "DROPPERS"];
+    private static readonly string[] GroupWords = ["NO WEAPONS IN GAME", "SLUG THROWERS", "ARC-FIRE LAUNCHERS", "SELF-PROPELLED PROJECTILES", "FLAMETHROWERS", "DROPPERS", "HAND-HELDS"];
 
     /// <summary>Words lettered as the art letters <paramref name="artText"/> in <paramref name="artBox"/>: as tall, as wide for their letters, centred on it. Their box.</summary>
     private Rect2I Like(ShellFont fallback, string text, string artText, Rect2I artBox)
@@ -1991,7 +1994,7 @@ public sealed class RestrictionsPopup : ShellScreen
                     }
                 continue;
             }
-            if (_specials) { FormLetters.At(Frame, label, at.X + 20, at.Y + 1, 9, r.Name); continue; }
+            if (_specials) { FormLetters.At(Frame, label, at.X + 20, at.Y + 1, 9, r.Name); continue; }   // the hand-helds' rows too
             // a line's name once, where the art's names start: after the TRT column in a group that has one, else after the box
             if (!named.Add(r.Row * 2 + (Right(r) ? 1 : 0))) continue;
             bool two = TwoColumns(r);
@@ -2049,6 +2052,6 @@ public sealed class RestrictionsPopup : ShellScreen
         }
         Frame.Restore(X, Y, W + 6, H + 6);
         Shell.Modal(null);
-        Closed(done ? List.Build().WithSpecials(Specials?.Build() ?? []) : null);
+        Closed(done ? Specials?.Apply(List.Build()) ?? List.Build() : null);
     }
 }

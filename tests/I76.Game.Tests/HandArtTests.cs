@@ -1,0 +1,61 @@
+using I76.Formats.Assembly;
+using I76.Formats.Imaging;
+using I76.Formats.Vfs;
+using I76.Game.Sim;
+using I76.Sim.Weapons;
+using Xunit;
+
+namespace I76.Game.Tests;
+
+/// <summary>
+/// The hand-held weapons' arm frames (HandArt), made from the install's .45 strips: every frame's gun is found, and each hand-held
+/// takes its place. With I76_HAND_ART_OUT set, the frames are written there as PPM pictures to look at.
+/// </summary>
+public class HandArtTests
+{
+    private static string? InstallDir =>
+        Environment.GetEnvironmentVariable("I76_INSTALL") is { Length: > 0 } d && Directory.Exists(d) ? d : null;
+
+    private static HandArt.Img? Load(TextureResolver res, string stem)
+    {
+        if (res.Load(stem + ".M16") is not { } t) return null;
+        return new HandArt.Img(t.Width, t.Height, TextureReader.ToRgba(t, null));
+    }
+
+    [Fact]
+    public void EveryFrameOfEveryStripHasItsGunFoundAndReplaced()
+    {
+        if (InstallDir is null) return;
+        var vfs = new AssetVfs(new GameInstall(InstallDir));
+        var res = new TextureResolver(vfs);
+        var outDir = Environment.GetEnvironmentVariable("I76_HAND_ART_OUT");
+        for (int v = 1; v <= 5; v++)
+            foreach (var side in new[] { 'r', 'l' })
+            {
+                var frames = Enumerable.Range(1, 6).Select(i => Load(res, $"zh{side}45{v}{i:00}"))
+                    .Concat(Enumerable.Range(1, 3).Select(i => Load(res, $"zs{side}45{v}{i:00}"))).ToArray();
+                Assert.All(frames, f => Assert.NotNull(f));
+                Assert.All(frames, f => Assert.NotNull(HandArt.FindGun(f!)));
+                foreach (var kind in HandWeapons.All.Select(h => h.Kind).Where(k => k != HandKind.Pistol))
+                    foreach (bool retro in new[] { true, false })
+                    {
+                        var made = HandArt.Strip(frames, kind, side == 'l', retro);
+                        for (int i = 0; i < made.Length; i++)
+                        {
+                            Assert.Equal(frames[i]!.W, made[i]!.W);
+                            Assert.NotEqual(frames[i]!.Px, made[i]!.Px);
+                            if (outDir is not null && (v == 1 || v == 5)) Ppm(Path.Combine(outDir, $"{kind}_{side}{v}_{(retro ? "97" : "mod")}_{i}.ppm"), made[i]!);
+                        }
+                    }
+            }
+    }
+
+    private static void Ppm(string path, HandArt.Img f)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var o = File.Create(path);
+        o.Write(System.Text.Encoding.ASCII.GetBytes($"P6 {f.W} {f.H} 255\n"));
+        for (int k = 0; k < f.W * f.H; k++)
+            o.Write(f.Px[k * 4 + 3] < 128 ? [(byte)255, (byte)0, (byte)255] : [f.Px[k * 4], f.Px[k * 4 + 1], f.Px[k * 4 + 2]]);
+    }
+}

@@ -172,7 +172,7 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
         if (p is not null)
         {
             var (zone, sub) = VehicleDamage.Zones(hitLocal);
-            if ((p.Flags & 1) != 0 && d.HealthPercent() > 33f) { p.Mask = 1; p.Ch[0] = 5; }
+            if ((p.Flags & 1) != 0 && d.HealthPercent() > 33f) { p.Mask = 1; p.Ch[0] = p.HandValue; }
             int rem = (p.Flags & 0x10) == 0 ? ArmourStep(d, zone, p) : VehicleDamage.Remaining(p);
             bool killed = false, driver = false;
             while (rem != 0 && !killed)

@@ -9,7 +9,7 @@ namespace I76.Sim.Trip;
 /// .vtf, engine / suspension / brakes ordinals, front / middle / rear .wdf,
 /// armour and chassis (front, left, right, rear — the engine's order) and the
 /// ninth value; the three SPEC types (0 for none); the WEPN mounts ("null"
-/// for an empty one).
+/// for an empty one); the port's hand slot (an I26 HAND chunk, written only for a hand-held other than the .45).
 /// </summary>
 public sealed class TripCar
 {
@@ -20,6 +20,16 @@ public sealed class TripCar
     public int Ninth;
     public int[] Specials = new int[3];
     public List<(int Hardpoint, string Gdf)> Weapons = [];
+    /// <summary>
+    /// The driver's hand-held (the manual's "Hand" slot, never finished in the original's garage): a <see cref="I76.Sim.Weapons.HandWeapons"/>
+    /// key, "" for the .45. Stored in a chunk of the port's own, HAND (13 bytes, the key), which the original's loader passes over;
+    /// a car with the .45 has none, so its file is the original's byte for byte.
+    /// </summary>
+    public string Hand = "";
+
+    /// <summary>The HAND chunk's key, or "" (the .45).</summary>
+    public static string HandKey(Bwd2File f) =>
+        f.First("HAND") is { PayloadSize: >= 1 } h ? Bin.CStr(f.Data, h.PayloadOffset, System.Math.Min(13, h.PayloadSize)) : "";
 
     /// <summary>
     /// A .vcf as the engine reads it. The engine field is an engsnd.dat ENG
@@ -46,6 +56,7 @@ public sealed class TripCar
         var spec = f.All("SPEC").Select(s => Bin.I32(d, s.PayloadOffset)).Take(3).ToList();
         for (int i = 0; i < spec.Count; i++) car.Specials[i] = spec[i];
         car.Weapons = [.. f.WeaponMounts().Select(w => ((int)w.Slot, w.Gizmo))];      // "null" mounts kept: each is a slot
+        car.Hand = HandKey(f);
         return car;
     }
 
@@ -142,6 +153,12 @@ public sealed class TripCar
             BitConverter.TryWriteBytes(b.AsSpan(0), hp);
             Str(b, 4, 13, gdf);
             Chunk("WEPN", b);
+        }
+        if (Hand.Length > 0 && I76.Sim.Weapons.HandWeapons.ByKey(Hand) != I76.Sim.Weapons.HandKind.Pistol)
+        {
+            var b = new byte[13];
+            Str(b, 0, 13, Hand);
+            Chunk("HAND", b);
         }
         Chunk("EXIT", [], 0x10);
         Chunk("EXIT", [], 0x10);

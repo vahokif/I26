@@ -479,8 +479,11 @@ public sealed class ClientWorld
             if (Car(rs.Shooter) is not { } shooter) continue;
             if (!_rounds.TryGetValue(rs.Serial, out var r))
             {
-                if (RoundState.WeaponOf(shooter, rs.Weapon) is not { Def.Ordnance: { } ord } w) continue;
-                r = new Round { Kind = w.Def.Kind, Shooter = shooter, Def = w.Def, Ord = ord, Life = w.Def.Life == 0 ? 5f : w.Def.Life, Pos = rs.Pos, PrevPos = rs.Pos, Rot = rs.Rot, NetId = (int)NetKind.Round << 24 | rs.Serial };
+                if (RoundState.WeaponOf(shooter, rs.Weapon) is not { Def.Ordnance: not null } w) continue;
+                // a Molotov's fire drops come settled from the start: the patch's kind and ordnance, not the bottle's
+                uint kind = rs.Settled && HandWeapons.IsMolotov(w.Def) ? 0x11u : w.Def.Kind;
+                var ord = HandWeapons.OrdnanceOf(w.Def, kind)!;
+                r = new Round { Kind = kind, Shooter = shooter, Def = w.Def, Ord = ord, Life = w.Def.Life == 0 ? 5f : w.Def.Life, Pos = rs.Pos, PrevPos = rs.Pos, Rot = rs.Rot, NetId = (int)NetKind.Round << 24 | rs.Serial };
                 _rounds[rs.Serial] = r;
             }
             else r.PrevPos = r.Pos;

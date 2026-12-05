@@ -66,7 +66,17 @@ public static class VehicleFactory
         bool right = Has("GUNR"), left = Has("GUNL");
         if (!right && !left) return;
         v.Armory ??= new Weapons.Armory();
-        v.Armory.AddHandguns(new Bwd2File(vdfBytes), right, left);
+        v.Armory.AddHandguns(new Bwd2File(vdfBytes), right, left, HandOf(vcfBytes), vfs);
+    }
+
+    /// <summary>
+    /// The variant's hand slot (<see cref="Trip.TripCar.Hand"/>): the .45 unless its file names a hand-held. The garage offers them only
+    /// with Hidden Weapons &amp; Cars on, and a network game's server refuses a car with one when its host has the setting off.
+    /// </summary>
+    public static Weapons.HandKind HandOf(byte[] vcf)
+    {
+        try { return Weapons.HandWeapons.ByKey(Trip.TripCar.HandKey(new Bwd2File(vcf))); }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException) { return Weapons.HandKind.Pistol; }
     }
 
     /// <summary>

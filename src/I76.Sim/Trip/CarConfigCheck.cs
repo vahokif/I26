@@ -43,6 +43,7 @@ public static class CarConfigCheck
         if (secret is null && !car.Vdf.Equals(stock.Vdf, StringComparison.OrdinalIgnoreCase)) { error = $"the body {car.Vdf} is not the {stem} model's"; return null; }
         if (!Regex.IsMatch(car.Vtf, @"^[A-Za-z0-9_]{1,8}\.vtf$") || vfs.TryRead(car.Vtf) is null) { error = $"no paint scheme {car.Vtf}"; return null; }
         if (car.Variant.Length == 0 || car.Variant.Any(char.IsControl)) { error = "a nameless variant"; return null; }
+        if (HiddenContent.CheckHand(car.Hand, allowHidden) is { } hand) { error = hand; return null; }
 
         // armour and chassis: the garage conserves their total (Defense: +-10 between a zone and the pool), so no more than the
         // heaviest stock variant carries, or than the secret body is given; none negative

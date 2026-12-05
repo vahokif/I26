@@ -381,7 +381,7 @@ public sealed class TripInventory
         var tyres = Slots.Select((s, i) => (s, i)).Where(x => x.s.Type == 5).Select(x => InSlot(x.i)).ToList();
         var car = new TripCar
         {
-            Variant = Car.Variant, Vdf = Car.Vdf, Vtf = Car.Vtf, Ninth = Car.Ninth,
+            Variant = Car.Variant, Vdf = Car.Vdf, Vtf = Car.Vtf, Ninth = Car.Ninth, Hand = Car.Hand,
             Armour = (int[])Car.Armour.Clone(), Chassis = (int[])Car.Chassis.Clone(),
             Engine = Ordinal(2), Suspension = Ordinal(3), Brakes = Ordinal(4),
             Wdf = [Own(0, tyres.ElementAtOrDefault(0)), tyres.Count > 4 ? Own(1, tyres[2]) : "null", Own(2, tyres.ElementAtOrDefault(tyres.Count > 4 ? 4 : 2))],

@@ -134,6 +134,19 @@ public static class HiddenContent
         return null;
     }
 
+    /// <summary>
+    /// A car's hand slot (<see cref="TripCar.Hand"/>) under a network game's rule: the .45 always; a hand-held of the port's
+    /// (<see cref="I76.Sim.Weapons.HandWeapons"/>) only with <paramref name="allow"/> (Hidden Weapons &amp; Cars); a key no hand-held has,
+    /// never. Null when it passes, else why not.
+    /// </summary>
+    public static string? CheckHand(string hand, bool allow)
+    {
+        if (hand.Length == 0) return null;
+        if (I76.Sim.Weapons.HandWeapons.All.FirstOrDefault(h => h.Key.Equals(hand, StringComparison.OrdinalIgnoreCase)) is not { } h) return $"an unknown hand-held ({hand})";
+        if (h.Kind == I76.Sim.Weapons.HandKind.Pistol || allow) return null;
+        return $"a hidden weapon ({h.Name}) and {Off}";
+    }
+
     /// <summary>A model's MAKE / MODEL (its first variant's .vdf name), or the stem.</summary>
     public static string ModelName(AssetVfs vfs, string stem)
     {

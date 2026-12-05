@@ -68,7 +68,7 @@ public partial class CombatView : Node3D
         if (!_gunSounds.TryGetValue(s.Weapon, out var p) || !IsInstanceValid(p))
         {
             var car = CarOf?.Invoke(s.Shooter);
-            p = new Voice3D { Stream = stream, BaseDb = -4 };
+            p = new Voice3D { Stream = stream, BaseDb = -4, BasePitch = s.Weapon.Def.SoundPitch };
             if (car is not null) { car.AddChild(p); p.Position = Coords.ToGodot(s.Weapon.MuzzlePos); }
             else { AddChild(p); p.Position = G(s.Muzzle); }
             _gunSounds[s.Weapon] = p;
@@ -271,6 +271,24 @@ public partial class CombatView : Node3D
     private static bool IsDropped(uint kind) => kind is 0xc or 0xe or 0xf or 0x10 or 0x11 or 0x13;
     /// <summary>Drawn with the ordnance's own model rather than a bar (the chemical mortar's shell only in flight: it is released on landing).</summary>
     private static bool HasModel(Round r) => IsDropped(r.Kind) || IsRocket(r.Kind) || r.Kind is 4 or 5 or 7 or 0x15 || (r.Kind == 0x16 && !r.Settled);
+
+    private I76.Formats.Bwd2.GizmoDef? _fireDrop;
+    private bool _fireDropRead;
+
+    /// <summary>
+    /// The definition whose ordnance model a round is drawn with: its own, but a Molotov's fire drop (the port's hand-held) the
+    /// Fire-Dropper's drop (gfirdrop.gdf), which the slick's frames are painted on.
+    /// </summary>
+    private I76.Formats.Bwd2.GizmoDef LookOf(Round r)
+    {
+        if (r.Kind != 0x11 || !I76.Sim.Weapons.HandWeapons.IsMolotov(r.Def)) return r.Def;
+        if (!_fireDropRead)
+        {
+            _fireDropRead = true;
+            if (Builder?.Vfs.TryRead("gfirdrop.gdf") is { } g) _fireDrop = I76.Formats.Bwd2.GizmoDef.Read("gfirdrop", g);
+        }
+        return _fireDrop ?? r.Def;
+    }
 
     /// <summary>The gizmo's OGEO node as a mesh (cached per weapon).</summary>
     private Mesh? OrdnanceMesh(I76.Formats.Bwd2.GizmoDef def)
@@ -979,7 +997,7 @@ public partial class CombatView : Node3D
             // how far it has come from the muzzle by this frame: neither look draws it further back than that
             float flown = I76.Formats.Assembly.TracerLength.Flown(r.Travelled, step.Length(), alpha);
             // the round's own model, posed as the sim has it (mines lie flat once they settle)
-            var model = HasModel(r) ? OrdnanceMesh(r.Def) : null;
+            var model = HasModel(r) ? OrdnanceMesh(LookOf(r)) : null;
             var mi = _models[i];
             mi.Visible = model is not null && !(modern && r.Kind is 0xc or 0xe or 0x11 or 0x15); // the modern look draws the fireball as ModernFx.Fireball, oil as decals (OilSlicks), fire as FireDrops and caltrops as jacks (CaltropPatches)
             if (model is not null)

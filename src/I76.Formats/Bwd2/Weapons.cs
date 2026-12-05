@@ -68,6 +68,9 @@ public sealed record GizmoDef(
     public string PlateOn { get; init; } = "";
     public string PlateOff { get; init; } = "";
 
+    /// <summary>The fire sound's playback rate: 1 (the port's hand-held weapons pitch the sounds they borrow).</summary>
+    public float SoundPitch { get; init; } = 1f;
+
     /// <summary>A turret twin (t*.gdf, tier + 100): what the trip's shop and the car checks call a turret.</summary>
     public bool IsTurret => Tier >= 100;
 

@@ -1,0 +1,361 @@
+using System.Numerics;
+using I76.Sim.Weapons;
+
+namespace I76.Game.Sim;
+
+/// <summary>
+/// The arm frames of the port's hand-held weapons (docs/deviations.md "Hand-held weapons"), made from the install's own .45 strip when
+/// the cockpit loads: the original's arm and hand are kept as they are, the .45 is taken out of each frame and the hand-held drawn in its
+/// place from a small model of boxes and prisms, posed as that frame's .45 lies (its axis, its length foreshortened against the strip's
+/// longest, the end at the hand) and lit flat from above, left and in front as the originals are. The 1997 look's frames are drawn at the
+/// strip's own size in 16-bit colour, the metal in the colours the .45 had there; the modern look's at the frame's resolution (a pack's
+/// upscale's too) with each pixel the average of 3 x 3 samples. Nothing here touches the engine: plain RGBA in and out.
+/// </summary>
+public static class HandArt
+{
+    /// <summary>An RGBA8 picture.</summary>
+    public sealed class Img(int w, int h, byte[] px)
+    {
+        public int W { get; } = w;
+        public int H { get; } = h;
+        public byte[] Px { get; } = px;
+        public Img Clone() => new(W, H, (byte[])Px.Clone());
+        public bool Opaque(int x, int y) => Px[(y * W + x) * 4 + 3] >= 128;
+        public (int R, int G, int B) At(int x, int y) { int i = (y * W + x) * 4; return (Px[i], Px[i + 1], Px[i + 2]); }
+    }
+
+    /// <summary>Where a frame's .45 lies: its pixels, the end at the hand, its axis on the picture (from the hand), length and thickness there.</summary>
+    public sealed record Pose(bool[] Mask, Vector2 Grip, Vector2 Dir, float Extent, float Width, List<(int R, int G, int B)> Colours);
+
+    private static bool Skin(int r, int g, int b) => r >= 80 && g >= 35 && r - g > 35 && g >= b - 4;
+    private static bool Dark(int r, int g, int b) => Math.Max(r, Math.Max(g, b)) < 100 && Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) < 45;
+    private static bool Grey(int r, int g, int b) => Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) < 85;
+
+    /// <summary>
+    /// The frame's .45: of the dark, unsaturated pieces (the gun is black; variant 5's cuff is too), the one reaching lowest, its rows
+    /// filled across (the sights' and the edges' light grey and cream inside it) and grown by a pixel over grey; its axis the pieces'
+    /// main direction, turned to run from the end nearer the hand. Null when the frame has none.
+    /// </summary>
+    public static Pose? FindGun(Img f)
+    {
+        int w = f.W, h = f.H;
+        var dark = new bool[w * h];
+        float sx = 0, sy = 0; int sn = 0;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                if (!f.Opaque(x, y)) continue;
+                var (r, g, b) = f.At(x, y);
+                if (Dark(r, g, b)) dark[y * w + x] = true;
+                else if (Skin(r, g, b)) { sx += x; sy += y; sn++; }
+            }
+        // the pieces, 8-connected; the one whose lowest pixel is lowest (ties: the bigger)
+        var label = new int[w * h];
+        int best = 0, bestBottom = -1, bestSize = 0, n = 0;
+        var stack = new Stack<int>();
+        for (int i = 0; i < w * h; i++)
+        {
+            if (!dark[i] || label[i] != 0) continue;
+            n++;
+            int size = 0, bottom = 0;
+            label[i] = n; stack.Push(i);
+            while (stack.Count > 0)
+            {
+                int p = stack.Pop(); size++;
+                int px = p % w, py = p / w;
+                bottom = Math.Max(bottom, py);
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int qx = px + dx, qy = py + dy;
+                        if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue;
+                        int q = qy * w + qx;
+                        if (dark[q] && label[q] == 0) { label[q] = n; stack.Push(q); }
+                    }
+            }
+            int minSize = Math.Max(12, w * h / 2000);
+            if (size < minSize) continue;
+            if (bottom > bestBottom || bottom == bestBottom && size > bestSize) { best = n; bestBottom = bottom; bestSize = size; }
+        }
+        if (best == 0) return null;
+        var mask = new bool[w * h];
+        for (int y = 0; y < h; y++)
+        {
+            int x0 = int.MaxValue, x1 = -1;
+            for (int x = 0; x < w; x++) if (label[y * w + x] == best) { x0 = Math.Min(x0, x); x1 = x; }
+            for (int x = x0; x <= x1; x++)
+            {
+                if (!f.Opaque(x, y)) continue;
+                var (r, g, b) = f.At(x, y);
+                if (label[y * w + x] == best || (!Skin(r, g, b) && Grey(r, g, b))) mask[y * w + x] = true;
+            }
+        }
+        // a pixel's growth over the grey edges it is lit with
+        var grown = (bool[])mask.Clone();
+        for (int y = 1; y < h - 1; y++)
+            for (int x = 1; x < w - 1; x++)
+            {
+                if (mask[y * w + x] || !f.Opaque(x, y)) continue;
+                var (r, g, b) = f.At(x, y);
+                if (Skin(r, g, b) || !Grey(r, g, b)) continue;
+                if (mask[y * w + x - 1] || mask[y * w + x + 1] || mask[(y - 1) * w + x] || mask[(y + 1) * w + x]) grown[y * w + x] = true;
+            }
+        mask = grown;
+        // the axis: the mask's principal direction
+        double mx = 0, my = 0; int cnt = 0;
+        for (int i = 0; i < w * h; i++) if (mask[i]) { mx += i % w; my += i / w; cnt++; }
+        mx /= cnt; my /= cnt;
+        double cxx = 0, cyy = 0, cxy = 0;
+        for (int i = 0; i < w * h; i++)
+            if (mask[i]) { double dx = i % w - mx, dy = i / w - my; cxx += dx * dx; cyy += dy * dy; cxy += dx * dy; }
+        double ang = 0.5 * Math.Atan2(2 * cxy, cxx - cyy);
+        var d = new Vector2((float)Math.Cos(ang), (float)Math.Sin(ang));
+        var perp = new Vector2(-d.Y, d.X);
+        float t0 = float.MaxValue, t1 = float.MinValue, p0 = float.MaxValue, p1 = float.MinValue;
+        var colours = new HashSet<(int, int, int)>();
+        for (int i = 0; i < w * h; i++)
+        {
+            if (!mask[i]) continue;
+            var v = new Vector2((float)(i % w - mx), (float)(i / w - my));
+            float t = Vector2.Dot(v, d), q = Vector2.Dot(v, perp);
+            t0 = MathF.Min(t0, t); t1 = MathF.Max(t1, t); p0 = MathF.Min(p0, q); p1 = MathF.Max(p1, q);
+            colours.Add(f.At(i % w, i / w));
+        }
+        var m = new Vector2((float)mx, (float)my);
+        var skin = sn > 0 ? new Vector2(sx / sn, sy / sn) : new Vector2(w / 2f, 0);
+        var e0 = m + d * t0; var e1 = m + d * t1;
+        if (Vector2.Distance(e1, skin) < Vector2.Distance(e0, skin)) { (e0, e1) = (e1, e0); d = -d; }
+        return new Pose(mask, e0, d, t1 - t0 + 1, p1 - p0 + 1, [.. colours]);
+    }
+
+    // ---- the models: boxes and prisms in metres, x right, y up, z along the bore from the hand ----
+
+    private enum Mat { Metal, Wood, Olive, Rubber, Glass, Rag, Flame }
+
+    private readonly record struct Tri(Vector3 A, Vector3 B, Vector3 C, Mat M);
+
+    private static readonly (int R, int G, int B)[] Base =
+    [
+        (34, 34, 40),      // blued steel
+        (122, 66, 32),     // walnut
+        (70, 74, 52),      // olive drab
+        (176, 140, 92),    // tan rubber
+        (46, 120, 66),     // green glass
+        (226, 214, 180),   // a rag
+        (255, 170, 40),    // flame
+    ];
+
+    private static void Box(List<Tri> o, Mat m, float x0, float x1, float y0, float y1, float z0, float z1)
+    {
+        Vector3 P(int i) => new((i & 1) != 0 ? x1 : x0, (i & 2) != 0 ? y1 : y0, (i & 4) != 0 ? z1 : z0);
+        int[][] faces = [[0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6], [0, 1, 3, 2], [4, 6, 7, 5]];
+        foreach (var f in faces) { o.Add(new(P(f[0]), P(f[1]), P(f[2]), m)); o.Add(new(P(f[0]), P(f[2]), P(f[3]), m)); }
+    }
+
+    /// <summary>A prism of <paramref name="sides"/> along z, about (cx, cy), radius r.</summary>
+    private static void Cyl(List<Tri> o, Mat m, float cx, float cy, float r, float z0, float z1, int sides = 10)
+    {
+        Vector3 Q(int k, float z) { float a = 2 * MathF.PI * k / sides; return new(cx + r * MathF.Cos(a), cy + r * MathF.Sin(a), z); }
+        var c0 = new Vector3(cx, cy, z0); var c1 = new Vector3(cx, cy, z1);
+        for (int k = 0; k < sides; k++)
+        {
+            o.Add(new(Q(k, z0), Q(k + 1, z0), Q(k + 1, z1), m)); o.Add(new(Q(k, z0), Q(k + 1, z1), Q(k, z1), m));
+            o.Add(new(c0, Q(k + 1, z0), Q(k, z0), m)); o.Add(new(c1, Q(k, z1), Q(k + 1, z1), m));
+        }
+    }
+
+    /// <summary>The .45 these frames show is about this long (metres): the scale the strip's longest .45 gives.</summary>
+    public const float PistolLength = 0.21f;
+
+    private static List<Tri> Model(HandKind kind)
+    {
+        var o = new List<Tri>();
+        switch (kind)
+        {
+            case HandKind.SawedOff:
+                // a side-by-side cut to a pistol grip: two barrels, the action, a walnut forend and grip
+                Cyl(o, Mat.Metal, -0.0115f, 0, 0.0115f, 0.05f, 0.32f); Cyl(o, Mat.Metal, 0.0115f, 0, 0.0115f, 0.05f, 0.32f);
+                Box(o, Mat.Metal, -0.025f, 0.025f, -0.024f, 0.014f, -0.01f, 0.07f);
+                Box(o, Mat.Wood, -0.021f, 0.021f, -0.03f, -0.008f, 0.08f, 0.2f);
+                Box(o, Mat.Wood, -0.016f, 0.016f, -0.12f, -0.018f, -0.05f, 0.0f);
+                Box(o, Mat.Metal, -0.003f, 0.003f, -0.05f, -0.024f, 0.02f, 0.05f);
+                break;
+            case HandKind.Ingram:
+                // a squat box of a machine pistol, its magazine down through the grip, a stub of a barrel
+                Box(o, Mat.Metal, -0.017f, 0.017f, -0.03f, 0.022f, -0.01f, 0.17f);
+                Cyl(o, Mat.Metal, 0, 0, 0.0075f, 0.17f, 0.2f, 8);
+                Box(o, Mat.Metal, -0.013f, 0.013f, -0.16f, -0.03f, 0.03f, 0.065f);
+                Box(o, Mat.Metal, -0.002f, 0.002f, 0.022f, 0.032f, -0.01f, 0.06f);
+                break;
+            case HandKind.M79:
+                // the "pirate" M79: the fat 40 mm tube, its break-open action, a walnut pistol grip, the leaf sight up
+                Cyl(o, Mat.Olive, 0, 0, 0.026f, 0.04f, 0.3f, 12);
+                Box(o, Mat.Olive, -0.024f, 0.024f, -0.03f, 0.022f, -0.03f, 0.05f);
+                Box(o, Mat.Wood, -0.016f, 0.016f, -0.13f, -0.025f, -0.08f, -0.02f);
+                Box(o, Mat.Metal, -0.012f, 0.012f, 0.024f, 0.06f, 0.06f, 0.075f);
+                break;
+            case HandKind.Molotov:
+                // a wrist-rocket: the handle, the fork, its bands, and the bottle in them, its rag alight
+                Box(o, Mat.Metal, -0.012f, 0.012f, -0.11f, 0.0f, -0.01f, 0.02f);
+                Box(o, Mat.Metal, -0.05f, 0.05f, -0.006f, 0.008f, 0.0f, 0.02f);
+                Box(o, Mat.Metal, -0.05f, -0.038f, 0.0f, 0.075f, 0.0f, 0.02f);
+                Box(o, Mat.Metal, 0.038f, 0.05f, 0.0f, 0.075f, 0.0f, 0.02f);
+                Box(o, Mat.Rubber, -0.046f, -0.04f, 0.066f, 0.074f, -0.06f, 0.02f);
+                Box(o, Mat.Rubber, 0.04f, 0.046f, 0.066f, 0.074f, -0.06f, 0.02f);
+                Cyl(o, Mat.Glass, 0, 0.07f, 0.03f, -0.07f, 0.08f, 10);
+                Cyl(o, Mat.Glass, 0, 0.07f, 0.012f, 0.08f, 0.12f, 8);
+                Box(o, Mat.Rag, -0.014f, 0.014f, 0.056f, 0.084f, 0.12f, 0.15f);
+                Box(o, Mat.Flame, -0.01f, 0.01f, 0.08f, 0.125f, 0.13f, 0.15f);
+                Box(o, Mat.Flame, -0.006f, 0.006f, 0.12f, 0.15f, 0.135f, 0.145f);
+                break;
+        }
+        return o;
+    }
+
+    /// <summary>Toward the light, in the picture's frame (x right, y down, z away): from above, left and in front.</summary>
+    private static readonly Vector3 Light = Vector3.Normalize(new Vector3(-0.35f, -0.75f, -0.55f));
+
+    /// <summary>
+    /// The frame with <paramref name="kind"/> in its .45's place (the pose found in it, the strip's longest .45 <paramref name="length"/>
+    /// pixels); the frame as it is for the .45 or one without a gun. <paramref name="left"/> mirrors the model; <paramref name="retro"/> is
+    /// the 1997 look's drawing.
+    /// </summary>
+    public static Img Compose(Img f, Pose? pose, HandKind kind, float length, bool left, bool retro)
+    {
+        if (kind == HandKind.Pistol || pose is null || length <= 0) return f;
+        int w = f.W, h = f.H;
+        var o = f.Clone();
+        for (int i = 0; i < w * h; i++) if (pose.Mask[i]) { o.Px[i * 4 + 3] = 0; }
+        // the pose in 3D: the axis foreshortened by the length it shows (less its thickness) against the strip's longest
+        float c = Math.Clamp((pose.Extent - pose.Width) / MathF.Max(1, length - pose.Width), 0f, 1f);
+        var axis = Vector3.Normalize(new Vector3(pose.Dir.X * c, pose.Dir.Y * c, MathF.Sqrt(MathF.Max(0, 1 - c * c))));
+        var u0 = Vector3.Normalize(new Vector3(0, -0.5f, -1f));
+        var up = u0 - axis * Vector3.Dot(u0, axis);
+        up = up.LengthSquared() < 1e-6f ? new Vector3(0, -1, 0) : Vector3.Normalize(up);
+        var right = Vector3.Cross(up, axis);
+        if (left) right = -right;
+        float k = length / PistolLength;
+        var origin = new Vector3(pose.Grip.X, pose.Grip.Y, 0);
+        Vector3 ToPic(Vector3 p) => origin + (right * p.X + up * p.Y + axis * p.Z) * k;
+        // the metal in the .45's own colours (the 1997 look): its darkest to its lightest by brightness
+        var metal = pose.Colours.OrderBy(Luma).ToList();
+        int ss = retro ? 1 : 3;
+        int sw = w * ss, sh = h * ss;
+        var col = new (int R, int G, int B)[sw * sh];
+        var zb = new float[sw * sh];
+        Array.Fill(zb, float.MaxValue);
+        var cover = new bool[sw * sh];
+        foreach (var t in Model(kind))
+        {
+            var a = ToPic(left ? t.A with { X = -t.A.X } : t.A);
+            var b = ToPic(left ? t.B with { X = -t.B.X } : t.B);
+            var cc = ToPic(left ? t.C with { X = -t.C.X } : t.C);
+            var n = Vector3.Cross(b - a, cc - a);
+            if (n.LengthSquared() < 1e-12f) continue;
+            n = Vector3.Normalize(n);
+            if (n.Z > 0) n = -n;   // both sides lit as the side that faces the eye
+            var shade = Shade(t.M, n, metal, retro);
+            Raster(a * ss, b * ss, cc * ss, sw, sh, zb, cover, col, shade);
+        }
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int i = y * w + x;
+                if (f.Opaque(x, y) && !pose.Mask[i]) continue;      // the arm and hand stay in front
+                int r = 0, g = 0, bl = 0, hit = 0;
+                for (int sy = 0; sy < ss; sy++)
+                    for (int sx = 0; sx < ss; sx++)
+                    {
+                        int s = (y * ss + sy) * sw + x * ss + sx;
+                        if (!cover[s]) continue;
+                        r += col[s].R; g += col[s].G; bl += col[s].B; hit++;
+                    }
+                if (hit * 2 < ss * ss) continue;
+                o.Px[i * 4] = (byte)(r / hit); o.Px[i * 4 + 1] = (byte)(g / hit); o.Px[i * 4 + 2] = (byte)(bl / hit); o.Px[i * 4 + 3] = 255;
+            }
+        FillHand(o, f, pose.Mask);
+        return o;
+    }
+
+    private static float Luma((int R, int G, int B) c) => 0.3f * c.R + 0.59f * c.G + 0.11f * c.B;
+
+    private static (int R, int G, int B) Shade(Mat m, Vector3 n, List<(int R, int G, int B)> metal, bool retro)
+    {
+        var b = Base[(int)m];
+        if (m == Mat.Flame) return Q(b, retro);
+        float lit = MathF.Max(0, Vector3.Dot(n, Light));
+        float k = 0.3f + 0.8f * lit;
+        var h = Vector3.Normalize(Light + new Vector3(0, 0, -1));
+        float spec = m is Mat.Metal or Mat.Olive or Mat.Glass ? MathF.Pow(MathF.Max(0, Vector3.Dot(n, h)), 12) : 0;
+        int C(int v) => Math.Clamp((int)(v * k + 170 * spec), 0, 255);
+        var c = (C(b.R), C(b.G), C(b.B));
+        // the 1997 look's steel in the .45's own colours, nearest in brightness
+        if (retro && m == Mat.Metal && metal.Count > 0)
+        {
+            float l = Luma(c);
+            return metal.OrderBy(x => MathF.Abs(Luma(x) - l)).First();
+        }
+        return Q(c, retro);
+    }
+
+    /// <summary>16-bit colour (5-6-5), as the strips are stored, for the 1997 look.</summary>
+    private static (int, int, int) Q((int R, int G, int B) c, bool retro) =>
+        retro ? ((c.R >> 3) * 255 / 31, (c.G >> 2) * 255 / 63, (c.B >> 3) * 255 / 31) : c;
+
+    private static void Raster(Vector3 a, Vector3 b, Vector3 c, int w, int h, float[] zb, bool[] cover, (int, int, int)[] col, (int, int, int) shade)
+    {
+        int x0 = Math.Max(0, (int)MathF.Floor(MathF.Min(a.X, MathF.Min(b.X, c.X)))), x1 = Math.Min(w - 1, (int)MathF.Ceiling(MathF.Max(a.X, MathF.Max(b.X, c.X))));
+        int y0 = Math.Max(0, (int)MathF.Floor(MathF.Min(a.Y, MathF.Min(b.Y, c.Y)))), y1 = Math.Min(h - 1, (int)MathF.Ceiling(MathF.Max(a.Y, MathF.Max(b.Y, c.Y))));
+        float area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+        if (MathF.Abs(area) < 1e-6f) return;
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                float px = x + 0.5f, py = y + 0.5f;
+                float w0 = ((b.X - px) * (c.Y - py) - (b.Y - py) * (c.X - px)) / area;
+                float w1 = ((c.X - px) * (a.Y - py) - (c.Y - py) * (a.X - px)) / area;
+                float w2 = 1 - w0 - w1;
+                if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+                float z = w0 * a.Z + w1 * b.Z + w2 * c.Z;
+                int i = y * w + x;
+                if (z >= zb[i]) continue;
+                zb[i] = z; cover[i] = true; col[i] = shade;
+            }
+    }
+
+    /// <summary>
+    /// Where the .45 lay over the hand and the hand-held does not reach, the hand is closed over the gap: a pixel left clear between
+    /// skin on both sides of its row (within a few pixels) takes the nearer skin's colour.
+    /// </summary>
+    private static void FillHand(Img o, Img f, bool[] mask)
+    {
+        int w = f.W, h = f.H, reach = Math.Max(3, w / 40);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int i = y * w + x;
+                if (!mask[i] || o.Px[i * 4 + 3] != 0) continue;
+                int l = -1, r = -1;
+                for (int d = 1; d <= reach && (l < 0 || r < 0); d++)
+                {
+                    if (l < 0 && x - d >= 0 && !mask[i - d] && f.Opaque(x - d, y) && Skin(f.At(x - d, y).R, f.At(x - d, y).G, f.At(x - d, y).B)) l = d;
+                    if (r < 0 && x + d < w && !mask[i + d] && f.Opaque(x + d, y) && Skin(f.At(x + d, y).R, f.At(x + d, y).G, f.At(x + d, y).B)) r = d;
+                }
+                if (l < 0 || r < 0) continue;
+                var (cr, cg, cb) = l <= r ? f.At(x - l, y) : f.At(x + r, y);
+                o.Px[i * 4] = (byte)cr; o.Px[i * 4 + 1] = (byte)cg; o.Px[i * 4 + 2] = (byte)cb; o.Px[i * 4 + 3] = 255;
+            }
+    }
+
+    /// <summary>
+    /// One arm's strip (the raise's six frames, then the shot's three) with <paramref name="kind"/> in the hand: every frame's .45 found,
+    /// the strip's longest giving the scale. Frames without a gun come back as they were.
+    /// </summary>
+    public static Img?[] Strip(Img?[] frames, HandKind kind, bool left, bool retro)
+    {
+        if (kind == HandKind.Pistol) return frames;
+        var poses = frames.Select(f => f is null ? null : FindGun(f)).ToArray();
+        float length = poses.Where(p => p is not null).Select(p => p!.Extent).DefaultIfEmpty(0).Max();
+        return [.. frames.Select((f, i) => f is null ? null : Compose(f, poses[i], kind, length, left, retro))];
+    }
+}

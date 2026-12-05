@@ -125,9 +125,10 @@ public sealed class Armory
     /// the part of type 0x2b (right) or 0x2c (left), GRPF/GLPF, whose own
     /// transform is taken as the car-frame placement (the engine hides the
     /// part); without one, the code's fixed points: (0.41, 1.14, 0.05) turned
-    /// 88° right, or (−0.81, 1.16, −0.12) turned 111° left, tipped 5°.
+    /// 88° right, or (−0.81, 1.16, −0.12) turned 111° left, tipped 5°. <paramref name="hand"/> is the car's hand slot (the .45, or a
+    /// hand-held of the port's: <see cref="HandWeapons"/>), on both arms; <paramref name="vfs"/> lends a lobbed one its shell.
     /// </summary>
-    public void AddHandguns(Bwd2File vdf, bool right, bool left)
+    public void AddHandguns(Bwd2File vdf, bool right, bool left, HandKind hand = HandKind.Pistol, AssetVfs? vfs = null)
     {
         var nodes = vdf.SceneNodes().Where(t => t.Tag == "VGEO").SelectMany(t => t.Nodes).ToList();
         for (int ch = 1; ch <= 2; ch++)
@@ -147,7 +148,7 @@ public sealed class Armory
                 pos = ch == 1 ? new Vector3(0.41f, 1.14f, 0.05f) : new Vector3(-0.81f, 1.16f, -0.12f);
                 rot = Rows.Concat(Rows.AboutX(0.0872665f), Rows.AboutY(ch == 1 ? 1.5359f : -1.93731f));
             }
-            var def = HandgunDef(ch);
+            var def = HandWeapons.Def(hand, ch, vfs);
             var hp = new Hardpoint("handgn", ch == 1 ? 6u : 5u, 0, 0, node?.Transform ?? new Transform([1, 0, 0, 0, 1, 0, 0, 0, 1], [pos.X, pos.Y, pos.Z]));
             Handguns[ch - 1] = new Weapon
             {

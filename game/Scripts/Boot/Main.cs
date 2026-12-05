@@ -1822,7 +1822,7 @@ public partial class Main : Node3D
             {
                 bool Has(string code) => interior.Parts.Any(p => p.NodeName.Length >= 8 && p.NodeName[4..8].Equals(code, StringComparison.OrdinalIgnoreCase));
                 vehicle.Armory ??= new I76.Sim.Weapons.Armory();
-                vehicle.Armory.AddHandguns(new I76.Formats.Bwd2.Bwd2File(vdfBytes), Has("GUNR"), Has("GUNL"));
+                vehicle.Armory.AddHandguns(new I76.Formats.Bwd2.Bwd2File(vdfBytes), Has("GUNR"), Has("GUNL"), I76.Sim.Vehicles.VehicleFactory.HandOf(vcfBytes), builder.Vfs);
             }
         }
     }

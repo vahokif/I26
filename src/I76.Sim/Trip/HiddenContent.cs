@@ -70,14 +70,20 @@ public static class HiddenContent
     public static bool ShellHides(string gdf, bool nitro, bool natk = false)
     {
         var s = Stem(gdf);
-        if (RestoredWeapons.Contains(s, StringComparer.OrdinalIgnoreCase)) return true;
+        if (IsRestored(s)) return true;
         if (Prefixed(s, nitro ? NitroDroppers : BaseDroppers)) return true;
         return Prefixed(s, BaseAlways) || (!natk && Prefixed(s, nitro ? NitroNatk : BaseNatk));
     }
 
     /// <summary>A hidden weapon that comes back with the setting.</summary>
-    public static bool IsComplete(string gdf) => CompleteWeapons.Contains(Stem(gdf), StringComparer.OrdinalIgnoreCase)
-        || RestoredWeapons.Contains(Stem(gdf), StringComparer.OrdinalIgnoreCase);
+    public static bool IsComplete(string gdf) => CompleteWeapons.Contains(Stem(gdf), StringComparer.OrdinalIgnoreCase) || IsRestored(gdf);
+
+    /// <summary>
+    /// One of the port's restored cut weapons (made in memory, no shell ever listed them): hidden by both shells' rule, offered with
+    /// Hidden Weapons &amp; Cars as the complete hidden ones are.
+    /// </summary>
+    public static bool IsRestored(string gdf) => RestoredWeapons.Contains(Stem(gdf), StringComparer.OrdinalIgnoreCase)
+        || I76.Formats.Bwd2.RestoredWeapons.Of(gdf) is not null;
 
     /// <summary>Whether the pickers list a weapon: the stock rule, and with <paramref name="hidden"/> the complete hidden ones too.</summary>
     public static bool Offered(string gdf, bool nitro, bool natk, bool hidden) => !ShellHides(gdf, nitro, natk) || (hidden && IsComplete(gdf));

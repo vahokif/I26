@@ -517,14 +517,15 @@ public sealed partial class MeleeScreen
 
     /// <summary>The host form's WEAPON RESTRICTIONS and its SPECIALS page, kept for the shell's run as the original keeps its table (not saved).</summary>
     private static WeaponRestrictions _restrictions = WeaponRestrictions.None;
-    private static readonly Dictionary<string, (List<I76.Formats.Shell.RestrictionRow> Rows, int Original, int[] X, int[] Y)?> _checklists = [];
+    private static readonly Dictionary<string, (List<I76.Formats.Shell.RestrictionRow> Rows, int Original, int More, int[] X, int[] Y)?> _checklists = [];
 
     /// <summary>
     /// The checklist's rows: on the Nitro Pack the original's from its shell DLL, then the port's for the hidden weapons; on the base game
     /// (or a Nitro Pack without the DLL's table, for the drawn checklist) the install's own weapons (<see cref="RestrictionChecklist.FromInstall"/>).
+    /// Either way the restored cut weapons' rows follow from <c>More</c>, on a page of their own (<see cref="RestrictionChecklist.RestoredRows"/>).
     /// Null only for the Nitro art's checklist without the table.
     /// </summary>
-    private (List<I76.Formats.Shell.RestrictionRow> Rows, int Original, int[] X, int[] Y)? Checklist(bool forArt = false)
+    private (List<I76.Formats.Shell.RestrictionRow> Rows, int Original, int More, int[] X, int[] Y)? Checklist(bool forArt = false)
     {
         string key = $"{Shell.Install.Root}|{forArt}";
         if (_checklists.TryGetValue(key, out var c)) return c;
@@ -537,12 +538,16 @@ public sealed partial class MeleeScreen
             {
                 int original = rows.Count;
                 rows.AddRange(HiddenContent.ChecklistRows(Shell.Vfs));
-                return _checklists[key] = (rows, original, x, y);
+                int more = rows.Count;
+                rows.AddRange(RestrictionChecklist.RestoredRows(Shell.Vfs));
+                return _checklists[key] = (rows, original, more, x, y);
             }
             if (forArt) return _checklists[key] = null;
         }
         var own = RestrictionChecklist.FromInstall(Shell.Vfs, Nitro);
-        return _checklists[key] = (own, own.Count, RestrictionChecklist.GridX, RestrictionChecklist.GridY);
+        int ownCount = own.Count;
+        own.AddRange(RestrictionChecklist.RestoredRows(Shell.Vfs));
+        return _checklists[key] = (own, ownCount, ownCount, RestrictionChecklist.GridX, RestrictionChecklist.GridY);
     }
 
     /// <summary>A restriction list in words: All Weapons, or the checklist's names (a whole class by its header); then All Specials or the specials by the garage's names.</summary>
@@ -570,7 +575,7 @@ public sealed partial class MeleeScreen
         specials.Load(_restrictions);
         Shell.Modal(new RestrictionsPopup
         {
-            Font = _font, List = list, Specials = specials, Original = c.Original, ColumnX = c.X, RowY = c.Y, Drawn = drawn,
+            Font = _font, List = list, Specials = specials, Original = c.Original, More = c.More, ColumnX = c.X, RowY = c.Y, Drawn = drawn,
             Closed = w => { if (w is not null) _restrictions = w; Draw(); },
         });
     }
@@ -1720,7 +1725,9 @@ public sealed class PasswordPopup : ShellScreen
 /// boxes and names of its own for the complete hidden weapons in the art's empty lines (<see cref="HiddenContent.ChecklistRows"/>),
 /// and a second page for the specials (<see cref="SpecialChecklist"/>; the art has no room for them), reached by SPECIALS
 /// left of DONE and left by WEAPONS there: the same art with its words and boxes taken off, "SPECIALS" lettered where it says
-/// "WEAPONS", the boxes on its grid and the garage's names in its face. DONE and CANCEL keep or drop both pages' edits. Where the
+/// "WEAPONS", the boxes on its grid and the garage's names in its face. The port's restored cut weapons, for which the art has no
+/// line, are on a page between the two (MORE: the same blank art, "WEAPONS" lettered back, <see cref="RestrictionChecklist.RestoredRows"/>);
+/// the page button steps through the pages. DONE and CANCEL keep or drop every page's edits. Where the
 /// host form is the port's drawing (<see cref="Drawn"/>) both pages are drawn after the art, shape for shape and word for word, the
 /// rows' names in its lettering: no Nitro art is needed (the base game's rows are its own weapons, <see cref="RestrictionChecklist.FromInstall"/>).
 /// </summary>
@@ -1737,6 +1744,8 @@ public sealed class RestrictionsPopup : ShellScreen
     public SpecialChecklist? Specials { get; init; }
     /// <summary>The rows from the original's table; the ones after are the port's.</summary>
     public required int Original { get; init; }
+    /// <summary>The rows from here on are the restored weapons' page (MORE); the list's length or more: no such page.</summary>
+    public int More { get; init; } = int.MaxValue;
     public required int[] ColumnX { get; init; }
     public required int[] RowY { get; init; }
     /// <summary>DONE gives the boxes' list (the specials' with it), CANCEL null.</summary>
@@ -1747,8 +1756,15 @@ public sealed class RestrictionsPopup : ShellScreen
     /// <summary>The page button (the port's): left of DONE, on the art's inner frame's left edge, as tall as DONE's border.</summary>
     private static readonly (int X0, int X1, int Y0, int Y1) Page = (18, 108, 400, 416);
     private bool[] _was = [], _wasSpecials = [];
-    private bool _specials;
-    private byte[]? _page;
+    /// <summary>The page shown: 0 the weapons, 1 the restored weapons (MORE), 2 the specials.</summary>
+    private int _pageNo;
+    private bool _specials => _pageNo == 2;
+    private byte[]? _page, _bare;
+    private bool HasMore => More < List.Rows.Count;
+    private bool Paged => HasMore || Specials is not null;
+    /// <summary>The page the page button turns to, and its word.</summary>
+    private int NextPage => _pageNo switch { 0 => HasMore ? 1 : 2, 1 => Specials is not null ? 2 : 0, _ => 0 };
+    private string NextWord => NextPage switch { 1 => "MORE", 2 => "SPECIALS", _ => "WEAPONS" };
 
     public override void Enter()
     {
@@ -1759,7 +1775,11 @@ public sealed class RestrictionsPopup : ShellScreen
 
     private Vector2I BoxAt(RestrictionRow r) => new(ColumnX[Math.Clamp(r.Column, 0, ColumnX.Length - 1)], RowY[Math.Clamp(r.Row, 0, RowY.Length - 1)]);
 
-    private IReadOnlyList<RestrictionRow> Rows => _specials && Specials is { } s ? s.Rows : List.Rows;
+    /// <summary>The list the page's rows are in (the specials' or the weapons'), and the page's part of it.</summary>
+    private IReadOnlyList<RestrictionRow> AllRows => _specials && Specials is { } s ? s.Rows : List.Rows;
+    private (int From, int To) Range => _specials && Specials is { } s ? (0, s.Rows.Count)
+        : _pageNo == 1 ? (Math.Min(More, List.Rows.Count), List.Rows.Count) : (0, Math.Min(More, List.Rows.Count));
+    private List<RestrictionRow> Rows => [.. AllRows.Take(Range.To).Skip(Range.From)];
     private bool[] Checks => _specials && Specials is { } s ? s.Checked : List.Checked;
 
     private void Draw()
@@ -1768,14 +1788,15 @@ public sealed class RestrictionsPopup : ShellScreen
         var art = Shell.Db.BankNative(30)[43];
         Frame.Restore(X, Y, W + 6, H + 6);
         if (_specials && art is not null) DrawSpecials(art);
+        else if (_pageNo == 1 && art is not null) DrawMore(art);
         else DrawWeapons(art);
         Frame.Fill(X + 6, Y + H, W, 6, 0x0f);
         Frame.Fill(X + W, Y + 6, 6, H, 0x0f);
-        var rows = Rows;
+        var rows = AllRows;
         var checks = Checks;
-        for (int i = 0; i < rows.Count; i++)
+        for (int i = Range.From; i < Range.To; i++)
             if (checks[i]) { var p = BoxAt(rows[i]); Frame.Text(Font, X + p.X + 1, Y + p.Y - 2, "x"); }
-        if (Specials is not null && art is not null) DrawPageButton(art);
+        if (Paged && art is not null) DrawPageButton(art);
     }
 
     /// <summary>A box like the art's, in its ink (taken from the first box of the art).</summary>
@@ -1795,7 +1816,8 @@ public sealed class RestrictionsPopup : ShellScreen
         Frame.Blit(art, X, Y);
         // the port's rows: a box like the art's and the weapon's name on the right of its row's first box, where the art prints its own names
         var labelled = new HashSet<int>();
-        for (int i = Original; i < List.Rows.Count; i++)
+        int end = Math.Min(More, List.Rows.Count);
+        for (int i = Original; i < end; i++)
         {
             var r = List.Rows[i];
             DrawBox(art, BoxAt(r));
@@ -1807,7 +1829,7 @@ public sealed class RestrictionsPopup : ShellScreen
                     // the art's own face (RestrictionLabels; where an HD Menu Pack replaces the art, the form font in the text layer as before), at the pen the art's names start at: after its last box in the row
                     // (one with a turret box beside it, or a lone turret box: 115 left, 398 right; a lone one: 85.5 left, 367 right), its caps 1 row under the box's top
                     // in the art's upper left, 2 elsewhere
-                    bool right = r.Column >= 3, both = List.Rows.Any(o => o.Row == r.Row && o.Column == r.Column + 1);
+                    bool right = r.Column >= 3, both = List.Rows.Take(end).Any(o => o.Row == r.Row && o.Column == r.Column + 1);
                     RestrictionLabels.Draw(Frame, sp, X, Y, right ? (both || r.Column == 5 ? 398f : 367f) : (both || r.Column == 2 ? 115f : 85.5f), RowY[r.Row] + (!right && r.Row <= 5 ? 1 : 2), r.Name);
                 }
                 else Frame.Text(Font, X + (r.Column >= 3 ? 398 : 115), p.Y - 1, r.Name);
@@ -1830,12 +1852,12 @@ public sealed class RestrictionsPopup : ShellScreen
     /// the same row in a plain band of the art, mirrored back and forth across it, shifted by how much lighter or darker the paper round
     /// it is than the band's there (the nearest colour of the palette), so the parchment's grain and shading stay.
     /// </summary>
-    private byte[] SpecialsPage(Sprite art)
+    private byte[] SpecialsPage(Sprite art, bool keepAll = true)
     {
-        if (_page is not null) return _page;
+        if ((keepAll ? _page : _bare) is { } made) return made;
         var src = art.Pixels;
         var px = (byte[])src.Clone();
-        if (art.Width != W || art.Height != H) return _page = px;
+        if (art.Width != W || art.Height != H) return keepAll ? _page = px : _bare = px;
         var pal = Frame.Palette;
         int w = art.Width, h = art.Height;
         bool Ink(int x, int y) => x >= 0 && y >= 0 && x < w && y < h && (pal[src[y * w + x] * 3] + pal[src[y * w + x] * 3 + 1] + pal[src[y * w + x] * 3 + 2]) / 3f < 150f;
@@ -1889,10 +1911,41 @@ public sealed class RestrictionsPopup : ShellScreen
                     px[y * w + x] = Nearest(pal[f] + lr / ln - br / bn, pal[f + 1] + lg / ln - bg / bn, pal[f + 2] + lb / ln - bb / bn);
                 }
         }
-        Wipe(Sheet, SheetBand0, SheetBand1, true);
+        // the MORE page takes NO WEAPONS IN GAME's box and words off too (its box is on the weapons page)
+        Wipe(Sheet, SheetBand0, SheetBand1, keepAll);
         Wipe(SubtitleWord, SubtitleBand0, SubtitleBand1, false);
         Wipe(TitleWord, TitleBand0, TitleBand1, false);
-        return _page = px;
+        return keepAll ? _page = px : _bare = px;
+    }
+
+    /// <summary>
+    /// The MORE page: the blank art (<see cref="SpecialsPage"/>, NO WEAPONS IN GAME off it too), "WEAPONS" lettered back in the title and
+    /// subtitle, and the restored weapons' rows on the grid: a header's box with its group's name, a line's STD and TRT boxes with
+    /// its weapon's name after them, where the weapons page has its names.
+    /// </summary>
+    private void DrawMore(Sprite art)
+    {
+        var page = SpecialsPage(art, keepAll: false);
+        for (int r = 0; r < art.Height; r++)
+            for (int c = 0; c < art.Width; c++)
+                if (art.Opaque[r * art.Width + c]) Frame.Fill(X + c, Y + r, 1, 1, page[r * art.Width + c]);
+        var label = Shell.Db.Font(0x47);
+        byte Px(int x, int y) => art.Pixels[Math.Clamp(y - Y, 0, art.Height - 1) * art.Width + Math.Clamp(x - X, 0, art.Width - 1)];
+        if (art.Width == W && art.Height == H)
+            foreach (var word in new[] { TitleCaps, SubtitleWord })
+            {
+                var at = new Rect2I(X + word.Position.X, Y + word.Position.Y, word.Size.X, word.Size.Y);
+                if (ArtButtons.Label(Px, Frame.Palette, at) is { } like) ArtButtons.Letter(Frame, label, "WEAPONS", like, "WEAPONS", like.Box);
+            }
+        var named = new HashSet<int>();
+        for (int i = Math.Min(More, List.Rows.Count); i < List.Rows.Count; i++)
+        {
+            var r = List.Rows[i];
+            DrawBox(art, BoxAt(r));
+            if (r.IsHeader) { RestrictionLabels.Draw(Frame, art, X, Y, BoxAt(r).X + LabelDx, BoxAt(r).Y + 2, r.Name, page); continue; }
+            if (named.Add(r.Row * 2 + (r.Column >= 3 ? 1 : 0)))
+                RestrictionLabels.Draw(Frame, art, X, Y, r.Column >= 3 ? 398f : 115f, RowY[r.Row] + 2, r.Name, page);
+        }
     }
 
     private void DrawSpecials(Sprite art)
@@ -1927,7 +1980,7 @@ public sealed class RestrictionsPopup : ShellScreen
             || ArtButtons.Label(Px, pal, border.Box.Grow(-3)) is not { } word) return;
         var dest = new Rect2I(X + Page.X0, border.Box.Position.Y, Page.X1 - Page.X0, border.Box.Size.Y);
         ArtButtons.Face(Frame, Px, border.Box, word.Box.Position.X, dest, 3);
-        ArtButtons.Letter(Frame, Shell.Db.Font(0x47), _specials ? "WEAPONS" : "SPECIALS", word, "DONE", dest);
+        ArtButtons.Letter(Frame, Shell.Db.Font(0x47), NextWord, word, "DONE", dest);
     }
 
     private static bool In((int X0, int X1, int Y0, int Y1) r, Vector2I p) => r.X0 < p.X && p.X < r.X1 && r.Y0 < p.Y && p.Y < r.Y1;
@@ -2002,10 +2055,10 @@ public sealed class RestrictionsPopup : ShellScreen
             FormLetters.At(Frame, label, X + pen0, at.Y + (!Right(r) && r.Row <= 5 ? 1 : 2), 9, r.Name);
         }
         var checks = Checks;
-        for (int i = 0; i < rows.Count; i++)
-            if (checks[i]) { var p = BoxAt(rows[i]); Frame.Text(Font, X + p.X + 1, Y + p.Y - 2, "x"); }
+        for (int i = Range.From; i < Range.To; i++)
+            if (checks[i]) { var p = BoxAt(AllRows[i]); Frame.Text(Font, X + p.X + 1, Y + p.Y - 2, "x"); }
         var buttons = new List<((int X0, int X1, int Y0, int Y1) R, string Word)> { (Done, "DONE"), (Cancel, "CANCEL") };
-        if (Specials is not null) buttons.Add((Page, _specials ? "WEAPONS" : "SPECIALS"));
+        if (Paged) buttons.Add((Page, NextWord));
         foreach (var (b, word) in buttons)
         {
             pen.Button(X + b.X0, Y + b.Y0, X + b.X1 - 1, Y + b.Y1 - 1);
@@ -2015,7 +2068,7 @@ public sealed class RestrictionsPopup : ShellScreen
 
     public override IReadOnlyList<PadRegion> PadRegions =>
         [.. Rows.Select(r => PadRegion.Of((X + BoxAt(r).X, X + BoxAt(r).X + Box, Y + BoxAt(r).Y, Y + BoxAt(r).Y + Box))),
-         .. Specials is null ? Array.Empty<PadRegion>() : [PadRegion.Of((X + Page.X0, X + Page.X1, Y + Page.Y0, Y + Page.Y1))],
+         .. !Paged ? Array.Empty<PadRegion>() : [PadRegion.Of((X + Page.X0, X + Page.X1, Y + Page.Y0, Y + Page.Y1))],
          PadRegion.Of((X + Done.X0, X + Done.X1, Y + Done.Y0, Y + Done.Y1)), PadRegion.Of((X + Cancel.X0, X + Cancel.X1, Y + Cancel.Y0, Y + Cancel.Y1))];
 
     public override void Tick()
@@ -2024,8 +2077,8 @@ public sealed class RestrictionsPopup : ShellScreen
         if (!Shell.Clicked) return;
         var p = Shell.Mouse - new Vector2I(X, Y);
         // A box is its 12x12 square (the hot area 39..387, 66..382 holds them all)
-        var rows = Rows;
-        for (int i = 0; i < rows.Count; i++)
+        var rows = AllRows;
+        for (int i = Range.From; i < Range.To; i++)
         {
             var b = BoxAt(rows[i]);
             if (b.X <= p.X && p.X <= b.X + Box && b.Y <= p.Y && p.Y <= b.Y + Box)
@@ -2036,7 +2089,7 @@ public sealed class RestrictionsPopup : ShellScreen
                 return;
             }
         }
-        if (Specials is not null && In(Page, p)) { Shell.Sound(82); _specials = !_specials; Draw(); }
+        if (Paged && In(Page, p)) { Shell.Sound(82); _pageNo = NextPage; Draw(); }
         else if (In(Done, p)) Close(true);
         else if (In(Cancel, p)) Close(false);
     }

@@ -173,6 +173,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             foreach (var w in a.Handguns) if (w is not null) Timing(v, w, dt);
         }
         FlameFrame(dt);
+        BurnFrame(dt);
     }
 
     /// <summary>

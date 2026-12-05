@@ -480,10 +480,16 @@ public sealed class ClientWorld
             if (!_rounds.TryGetValue(rs.Serial, out var r))
             {
                 if (RoundState.WeaponOf(shooter, rs.Weapon) is not { Def.Ordnance: not null } w) continue;
+                // the Unhappiness Delivery System's stream is no round: a round of its is a burning puddle (Combat.UdsPuddles);
                 // a Molotov's fire drops come settled from the start: the patch's kind and ordnance, not the bottle's
-                uint kind = rs.Settled && HandWeapons.IsMolotov(w.Def) ? 0x11u : w.Def.Kind;
+                bool puddle = I76.Formats.Bwd2.RestoredWeapons.IsUds(w.Def);
+                uint kind = puddle || rs.Settled && HandWeapons.IsMolotov(w.Def) ? 0x11u : w.Def.Kind;
                 var ord = HandWeapons.OrdnanceOf(w.Def, kind)!;
-                r = new Round { Kind = kind, Shooter = shooter, Def = w.Def, Ord = ord, Life = w.Def.Life == 0 ? 5f : w.Def.Life, Pos = rs.Pos, PrevPos = rs.Pos, Rot = rs.Rot, NetId = (int)NetKind.Round << 24 | rs.Serial };
+                r = new Round
+                {
+                    Kind = kind, Shooter = shooter, Def = w.Def, Ord = ord, Life = puddle ? Combat.PuddleLife : w.Def.Life == 0 ? 5f : w.Def.Life,
+                    Pos = rs.Pos, PrevPos = rs.Pos, Rot = rs.Rot, NetId = (int)NetKind.Round << 24 | rs.Serial,
+                };
                 _rounds[rs.Serial] = r;
             }
             else r.PrevPos = r.Pos;
@@ -497,6 +503,16 @@ public sealed class ClientWorld
         }
         foreach (var gone in _rounds.Keys.Where(k => !live.Contains(k)).ToList()) _rounds.Remove(gone);
         WriteFlames(b);
+        WriteBurns(b);
+    }
+
+    /// <summary>The cars burning with napalm, from the snapshot the view reached: the views draw them (the damage is the server's).</summary>
+    private void WriteBurns(Snapshot b)
+    {
+        var burns = Setup.Combat.Burns;
+        burns.Clear();
+        foreach (var bs in b.Burns)
+            if (Car(bs.Car) is { } car) burns.Add(new Burn { Car = car, Left = bs.Seconds });
     }
 
     /// <summary>

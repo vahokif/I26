@@ -17,7 +17,7 @@ public sealed partial class Combat
         a.For<Combat>()
             .Saved(nameof(Rounds), nameof(Events), nameof(RadarTarget), nameof(StructureTarget), nameof(RadarRange), nameof(RadarCamera), nameof(Difficulty), nameof(UnlimitedAmmo),
                 nameof(Unmodelled), nameof(MeleeActive), nameof(NetSession), nameof(_nextTimer), nameof(_arcs), nameof(RemoteSim), nameof(FrameDt),
-                nameof(Flames), nameof(FlameHoldEnabled), nameof(Clusters))
+                nameof(Flames), nameof(FlameHoldEnabled), nameof(Clusters), nameof(Burns))
             .Structural("the mission build's world, effects, damage sink and sides", nameof(World), "effects", nameof(Damage), nameof(Team), nameof(IsBot), nameof(FreeForAll))
             .Structural("the install's rules, set by the mission build", nameof(NitroRules))
             .Structural("a rule of the session: Play Options' Turrets at each mission start, resume and restore, a network game's host option at its build", nameof(TurretSlew1997))
@@ -34,7 +34,8 @@ public sealed partial class Combat
             .Saved(nameof(Bomblets.Round), nameof(Bomblets.Left), nameof(Bomblets.Live), nameof(Bomblets.At), nameof(Bomblets.Due));
         a.For<Flame>()
             .Saved(nameof(Flame.Owner), nameof(Flame.Weapon), nameof(Flame.Style), nameof(Flame.Damage), nameof(Flame.Count), nameof(Flame.Fired), nameof(Flame.Built),
-                nameof(Flame.PrevEnd), nameof(Flame.Cross), nameof(Flame.OwnerPos), nameof(Flame.OwnerRot), nameof(Flame.FirstHit));
+                nameof(Flame.PrevEnd), nameof(Flame.Cross), nameof(Flame.OwnerPos), nameof(Flame.OwnerRot), nameof(Flame.FirstHit), nameof(Flame.Puddle));
+        a.For<Burn>().Saved(nameof(Burn.Car), nameof(Burn.Attacker), nameof(Burn.Left), nameof(Burn.Rate), nameof(Burn.Owed), nameof(Burn.At));
         a.For<ShotFired>().Saved(nameof(ShotFired.Shooter), nameof(ShotFired.Weapon), nameof(ShotFired.Muzzle), nameof(ShotFired.Forward));
         a.For<Impact>().Saved(nameof(Impact.Effect), nameof(Impact.Sound), nameof(Impact.At), nameof(Impact.Victim), nameof(Impact.Kind), nameof(Impact.Hit),
             nameof(Impact.N), nameof(Impact.Dir));
@@ -67,7 +68,7 @@ public sealed partial class Combat
         foreach (var f in Flames)
         {
             w.Car(f.Owner); w.Refs.WriteWeapon(w, f.Owner, f.Weapon); w.Int(f.Style); w.Int(f.Damage); w.Int(f.Count); w.Bool(f.Fired); w.Bool(f.Built);
-            w.V3(f.PrevEnd); foreach (var p in f.Cross) w.V3(p); w.V3(f.OwnerPos); w.Rows(f.OwnerRot); w.Int(f.FirstHit);
+            w.V3(f.PrevEnd); foreach (var p in f.Cross) w.V3(p); w.V3(f.OwnerPos); w.Rows(f.OwnerRot); w.Int(f.FirstHit); w.F32(f.Puddle);
         }
         // the bomblets' round has left the round list: its shooter, weapon, damage and count, its pose as it landed
         w.VarU((ulong)Clusters.Count);
@@ -78,6 +79,14 @@ public sealed partial class Combat
             w.V3(r.Pos); w.Rows(r.Rot); w.Int(r.Count); w.Int(r.Damage); w.Obj(r.Target);
             w.Int(b.Left);
             for (int i = 0; i < Bomblets.Slots; i++) { w.Bool(b.Live[i]); w.V3(b.At[i]); w.F32(b.Due[i]); }
+        }
+        // the burning cars (a car or shooter gone from the world since the tick's burn pass is left out, as that pass would)
+        var burns = Burns.Where(b => World.Vehicles.Contains(b.Car)).ToList();
+        w.VarU((ulong)burns.Count);
+        foreach (var b in burns)
+        {
+            w.Car(b.Car); w.Car(b.Attacker is { } a && World.Vehicles.Contains(a) ? a : null);
+            w.F32(b.Left); w.F32(b.Rate); w.F32(b.Owed); w.V3(b.At);
         }
         w.VarU(events ? (ulong)Events.Count : 0);
         if (events) foreach (var e in Events) WriteEvent(w, e);
@@ -121,7 +130,7 @@ public sealed partial class Combat
         {
             var f = new Flame { Owner = r.Car()!, Weapon = r.Refs.ReadWeapon(r), Style = r.Int() };
             f.Damage = r.Int(); f.Count = r.Int(); f.Fired = r.Bool(); f.Built = r.Bool();
-            f.PrevEnd = r.V3(); for (int i = 0; i < f.Cross.Length; i++) f.Cross[i] = r.V3(); f.OwnerPos = r.V3(); f.OwnerRot = r.Rows(); f.FirstHit = r.Int();
+            f.PrevEnd = r.V3(); for (int i = 0; i < f.Cross.Length; i++) f.Cross[i] = r.V3(); f.OwnerPos = r.V3(); f.OwnerRot = r.Rows(); f.FirstHit = r.Int(); f.Puddle = r.F32();
             Flames.Add(f);
         }
         Clusters.Clear();
@@ -139,6 +148,9 @@ public sealed partial class Combat
             for (int i = 0; i < Bomblets.Slots; i++) { b.Live[i] = r.Bool(); b.At[i] = r.V3(); b.Due[i] = r.F32(); }
             Clusters.Add(b);
         }
+        Burns.Clear();
+        for (int k = r.Count(); k > 0; k--)
+            Burns.Add(new Burn { Car = r.Car()!, Attacker = r.Car(), Left = r.F32(), Rate = r.F32(), Owed = r.F32(), At = r.V3() });
         Events.Clear();
         for (int k = r.Count(); k > 0; k--) Events.Add(ReadEvent(r));
     }

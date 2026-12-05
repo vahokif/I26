@@ -19,6 +19,8 @@ public partial class NapalmModern : Node3D
     {
         public Vector3[] C = new Vector3[19];   // centres, as of the last frame it was alive
         public int Count, FirstHit = -1, Style;
+        /// <summary>The Unhappiness Delivery System's: its jet tinted (FlameStreams.UdsTint).</summary>
+        public bool Uds;
         public float Reach, Glow;                    // drawn length in segments
         public bool Alive; public Vector3 HitAt; 
         public double AccSmoke, AccLick, AccEmber;
@@ -34,15 +36,18 @@ public partial class NapalmModern : Node3D
     private readonly Dictionary<Flame, Stream> _streams = [];
     private readonly List<Puff> _puffs = [];
     private ImmediateMesh _mesh = null!;
-    private ShaderMaterial _jet = null!, _fire = null!, _smoke = null!;
+    private ShaderMaterial _jet = null!, _fire = null!, _smoke = null!, _udsJet = null!;
     private readonly RandomNumberGenerator _rng = new();
     private double _t;
+    private bool _udsBegun;
 
     public override void _Ready()
     {
         var shader = GD.Load<Shader>("res://Shaders/napalm_stream.gdshader");
         ShaderMaterial Mat(int mode) { var m = new ShaderMaterial { Shader = shader }; m.SetShaderParameter("mode", mode); return m; }
         _jet = Mat(0); _fire = Mat(1); _smoke = Mat(2);
+        _udsJet = Mat(0);
+        _udsJet.SetShaderParameter("tint", new Vector3(FlameStreams.UdsTint.R, FlameStreams.UdsTint.G, FlameStreams.UdsTint.B));
         _mesh = new ImmediateMesh();
         AddChild(new MeshInstance3D { Mesh = _mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 100f });
         _rng.Seed = 76;
@@ -64,7 +69,7 @@ public partial class NapalmModern : Node3D
         foreach (var s in _streams.Values) s.Alive = false;
         foreach (var (f, p) in live)
         {
-            if (!_streams.TryGetValue(f, out var s)) _streams[f] = s = new Stream { Style = Math.Clamp(f.Style, 0, 2) };
+            if (!_streams.TryGetValue(f, out var s)) _streams[f] = s = new Stream { Style = Math.Clamp(f.Style, 0, 2), Uds = I76.Formats.Bwd2.RestoredWeapons.IsUds(f.Weapon.Def) };
             s.Alive = true; s.Count = f.Count; s.FirstHit = f.FirstHit;
             for (int i = 0; i < f.Count; i++) s.C[i] = (p[i * 3] + p[i * 3 + 1] + p[i * 3 + 2]) / 3f;
         }
@@ -74,8 +79,11 @@ public partial class NapalmModern : Node3D
 
         _mesh.ClearSurfaces();
         bool begun = false;
-        foreach (var (key, s) in _streams.ToArray())
+        // the tinted jets after the others, in a surface of their own
+        foreach (var (key, s) in _streams.OrderBy(kv => kv.Value.Uds).ToArray())
         {
+            if (begun && s.Uds && !_udsBegun) { _mesh.SurfaceEnd(); begun = false; }
+            _udsBegun |= s.Uds;
             float target = s.Alive ? s.Count - 1 : 0;
             s.Reach = target > s.Reach ? Math.Min(target, s.Reach + GrowRate * fdt) : Math.Max(target, s.Reach - RetractRate * fdt);
             bool hit0 = s.Alive && s.FirstHit >= 0 && s.FirstHit < s.Count - 1;
@@ -88,13 +96,14 @@ public partial class NapalmModern : Node3D
             }
             if (s.Reach > 0.02f)
             {
-                if (!begun) { _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, _jet); begun = true; }
+                if (!begun) { _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, s.Uds ? _udsJet : _jet); begun = true; }
                 Ribbon(s, camPos);
             }
             Emit(s, fdt);
             Lights(s);
         }
         if (begun) _mesh.SurfaceEnd();
+        _udsBegun = false;
         Puffs(fdt, cb);
     }
 

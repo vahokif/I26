@@ -224,47 +224,67 @@ public sealed class RestrictionChecklist
         foreach (var n in vfs.Names.Where(n => n.EndsWith(".gdf", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase))
         {
             string stem = n[..^4].ToLowerInvariant();
+            if (HiddenContent.IsRestored(stem)) continue;   // on the page of their own (RestoredRows)
             if (WeaponRestrictions.KeyOf(vfs, n) is not { Class: >= 2 and <= 6 } k || !HiddenContent.Offered(stem, nitro, false, true)) continue;
             weapons.TryAdd(k, stem);
         }
         var rows = new List<RestrictionRow> { new(0, -1, -1, 3, GridY.Length - 1, GroupNames[0]) };
-        void Half(int[] classes, int[] at, int col, int last)
-        {
-            int next = 0, end = 0;
-            for (int g = 0; g < classes.Length; g++)
-            {
-                int cls = classes[g], group = GroupOf(cls);
-                var mine = weapons.Where(w => w.Key.Class == cls).ToList();
-                var guns = mine.Where(w => w.Key.Tier < 100).OrderBy(w => w.Key.Tier).ToList();
-                (int Tier, string Stem)? TurretOf(string gun) =>
-                    mine.FirstOrDefault(w => w.Key.Tier >= 100 && w.Value[1..] == gun[1..] && w.Value[0] == 't') is { Value: not null } t ? (t.Key.Tier, t.Value) : null;
-                // the lines: each gun with its turret, then a turret that has no gun (the Howitzer) after the gun of its tier
-                var lines = guns.Select(w => (Order: w.Key.Tier * 2, Std: ((int, string)?)(w.Key.Tier, w.Value), Trt: TurretOf(w.Value))).ToList();
-                foreach (var t in mine.Where(w => w.Key.Tier >= 100 && !lines.Any(l => l.Trt?.Item2 == w.Value)))
-                    lines.Add((t.Key.Tier % 100 * 2 + 1, null, (t.Key.Tier, t.Value)));
-                if (lines.Count == 0) continue;
-                int head = System.Math.Max(at[g], next);
-                // a group that would run past the half's foot takes the blank line above its header (the base game's droppers
-                // with the restored Smoke Screen)
-                if (g > 0 && head + lines.Count > last) head = System.Math.Max(System.Math.Min(head, last - lines.Count), end);
-                if (head > last - 1) break;
-                rows.Add(new RestrictionRow(group, cls, -1, col, head, GroupNames[group]));
-                int r = head + 1;
-                foreach (var (_, std, trt) in lines.OrderBy(l => l.Order))
-                {
-                    if (r > last) break;
-                    if (std is { } s) rows.Add(new RestrictionRow(group, cls, s.Item1, col + 1, r, HiddenContent.WeaponName(vfs, s.Item2)));
-                    if (trt is { } t) rows.Add(new RestrictionRow(group, cls, t.Item1, col + 2, r, HiddenContent.WeaponName(vfs, t.Item2)));
-                    r++;
-                }
-                // the next header a row below the last line, unless the grid's own gap lies there
-                next = r < GridY.Length && GridY[r] - GridY[r - 1] > 20 ? r : r + 1;
-                end = r;
-            }
-        }
-        Half([4, 5, 6], [0, 6, 12], 0, GridY.Length - 1);
-        Half([2, 3], [0, 7], 3, GridY.Length - 2);
+        Half(vfs, weapons, rows, [4, 5, 6], [0, 6, 12], 0, GridY.Length - 1);
+        Half(vfs, weapons, rows, [2, 3], [0, 7], 3, GridY.Length - 2);
         return rows;
+    }
+
+    /// <summary>
+    /// The port's restored cut weapons (<see cref="HiddenContent.IsRestored"/>), which the art has no line for, on a page of their
+    /// own after the weapons page (MORE): set out on the same grid as <see cref="FromInstall"/> sets out its weapons, each class
+    /// under its group's header (the header the same box as the weapons page's: either ticks both), slug throwers and flamethrowers
+    /// down the left half, droppers, arc-fire launchers and missiles down the right. Empty when the install makes none.
+    /// </summary>
+    public static List<RestrictionRow> RestoredRows(AssetVfs vfs)
+    {
+        var weapons = new Dictionary<(int Class, int Tier), string>();
+        foreach (var n in vfs.Names.Where(n => n.EndsWith(".gdf", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase))
+        {
+            string stem = n[..^4].ToLowerInvariant();
+            if (!HiddenContent.IsRestored(stem) || WeaponRestrictions.KeyOf(vfs, n) is not { Class: >= 2 and <= 6 } k) continue;
+            weapons.TryAdd(k, stem);
+        }
+        var rows = new List<RestrictionRow>();
+        Half(vfs, weapons, rows, [2, 5], [0, 6], 0, GridY.Length - 1);
+        Half(vfs, weapons, rows, [6, 3, 4], [0, 6, 12], 3, GridY.Length - 1);
+        return rows;
+    }
+
+    /// <summary>One half of a page: each class's lines (gun and turret) under its header, a group lower where the one above runs long.</summary>
+    private static void Half(AssetVfs vfs, Dictionary<(int Class, int Tier), string> weapons, List<RestrictionRow> rows, int[] classes, int[] at, int col, int last)
+    {
+        int next = 0;
+        for (int g = 0; g < classes.Length; g++)
+        {
+            int cls = classes[g], group = GroupOf(cls);
+            var mine = weapons.Where(w => w.Key.Class == cls).ToList();
+            var guns = mine.Where(w => w.Key.Tier < 100).OrderBy(w => w.Key.Tier).ToList();
+            (int Tier, string Stem)? TurretOf(string gun) =>
+                mine.FirstOrDefault(w => w.Key.Tier >= 100 && w.Value[1..] == gun[1..] && w.Value[0] == 't') is { Value: not null } t ? (t.Key.Tier, t.Value) : null;
+            // the lines: each gun with its turret, then a turret that has no gun (the Howitzer) after the gun of its tier
+            var lines = guns.Select(w => (Order: w.Key.Tier * 2, Std: ((int, string)?)(w.Key.Tier, w.Value), Trt: TurretOf(w.Value))).ToList();
+            foreach (var t in mine.Where(w => w.Key.Tier >= 100 && !lines.Any(l => l.Trt?.Item2 == w.Value)))
+                lines.Add((t.Key.Tier % 100 * 2 + 1, null, (t.Key.Tier, t.Value)));
+            if (lines.Count == 0) continue;
+            int head = System.Math.Max(at[g], next);
+            if (head > last - 1) break;
+            rows.Add(new RestrictionRow(group, cls, -1, col, head, GroupNames[group]));
+            int r = head + 1;
+            foreach (var (_, std, trt) in lines.OrderBy(l => l.Order))
+            {
+                if (r > last) break;
+                if (std is { } s) rows.Add(new RestrictionRow(group, cls, s.Item1, col + 1, r, HiddenContent.WeaponName(vfs, s.Item2)));
+                if (trt is { } t) rows.Add(new RestrictionRow(group, cls, t.Item1, col + 2, r, HiddenContent.WeaponName(vfs, t.Item2)));
+                r++;
+            }
+            // the next header a row below the last line, unless the grid's own gap lies there
+            next = r < GridY.Length && GridY[r] - GridY[r - 1] > 20 ? r : r + 1;
+        }
     }
 
     public RestrictionChecklist(IReadOnlyList<RestrictionRow> rows, bool[]? state = null)

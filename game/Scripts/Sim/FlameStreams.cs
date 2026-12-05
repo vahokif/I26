@@ -12,7 +12,8 @@ namespace I76.Game.Sim;
 /// style's _401. The segment by the muzzle is in the _3xx frames, the far one
 /// in _1xx, the rest in _2xx, each cycling its four frames a frame. Styles:
 /// xfl1 (FlameThrower), xfm1 (Gas Launcher), xfh1 (Napalm Hose, Pyro-Tomic).
-/// The chain is carried on the car, so it moves with it between ticks.
+/// The chain is carried on the car, so it moves with it between ticks. The port's Unhappiness Delivery System draws the
+/// heavy style's frames tinted a deeper red (<see cref="UdsTint"/>).
 /// </summary>
 public partial class FlameStreams : Node3D
 {
@@ -28,6 +29,8 @@ public partial class FlameStreams : Node3D
     private static readonly string[] Styles = ["xfl1", "xfm1", "xfh1"];
     private static readonly (int A, int B)[] Sides = [(0, 1), (1, 2), (2, 0)];
     private readonly Dictionary<string, StandardMaterial3D?> _materials = [];
+    /// <summary>The Unhappiness Delivery System's napalm: the heavy stream's colours pulled toward crimson (both looks).</summary>
+    public static readonly Color UdsTint = new(1f, 0.5f, 0.42f);
     private ImmediateMesh _im = null!;
     private double _t;
 
@@ -39,18 +42,19 @@ public partial class FlameStreams : Node3D
         AddChild(_modern);
     }
 
-    private StandardMaterial3D? Material(string name)
+    private StandardMaterial3D? Material(string name, bool uds = false)
     {
-        if (_materials.TryGetValue(name, out var m)) return m;
+        string key = uds ? name + "+uds" : name;
+        if (_materials.TryGetValue(key, out var m)) return m;
         m = Texture(name) is { } t
             ? new StandardMaterial3D
             {
                 AlbedoTexture = t, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
                 Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor, AlphaScissorThreshold = 0.5f,
-                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest, AlbedoColor = uds ? UdsTint : Colors.White,
             }
             : null;
-        return _materials[name] = m;
+        return _materials[key] = m;
     }
 
     public override void _Process(double delta)
@@ -77,9 +81,9 @@ public partial class FlameStreams : Node3D
         }
         if (modern) { _modern.Update(delta, pts); return; }
         foreach (int part in (int[])[1, 2, 3])
-            foreach (var group in pts.GroupBy(x => x.F.Style))
+            foreach (var group in pts.GroupBy(x => (x.F.Style, Uds: I76.Formats.Bwd2.RestoredWeapons.IsUds(x.F.Weapon.Def))))
             {
-                if (Material($"{Styles[group.Key]}_{part}0{frame + 1}") is not { } mat) continue;
+                if (Material($"{Styles[group.Key.Style]}_{part}0{frame + 1}", group.Key.Uds) is not { } mat) continue;
                 bool begun = false;
                 foreach (var (f, p) in group)
                 {
@@ -99,9 +103,9 @@ public partial class FlameStreams : Node3D
                 if (begun) _im.SurfaceEnd();
             }
         // the end caps, one on the far cross-section of every segment
-        foreach (var group in pts.GroupBy(x => x.F.Style))
+        foreach (var group in pts.GroupBy(x => (x.F.Style, Uds: I76.Formats.Bwd2.RestoredWeapons.IsUds(x.F.Weapon.Def))))
         {
-            if (Material($"{Styles[group.Key]}_401") is not { } cap) continue;
+            if (Material($"{Styles[group.Key.Style]}_401", group.Key.Uds) is not { } cap) continue;
             bool begun = false;
             foreach (var (f, p) in group)
                 for (int s = 1; s < f.Count; s++)

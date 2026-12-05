@@ -12,6 +12,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, blend_p
 
 uniform int mode = 0;
 uniform float scene_light = 1.0;
+uniform vec3 tint = vec3(1.0);   // mode 0: the jet's colour pulled toward another (the Unhappiness Delivery System's crimson)
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 
 varying vec4 v_c;
@@ -44,6 +45,7 @@ void fragment() {
 		col = mix(col, vec3(1.0, 0.62, 0.14), smoothstep(0.45, 0.8, temp));
 		col = mix(col, vec3(1.0, 0.92, 0.55), smoothstep(0.7, 1.0, temp * body) * (1.0 - t * 1.4) * (0.5 + 0.5 * n));
 		col *= (0.6 + 0.6 * temp) * (0.65 + 0.55 * n);
+		col *= tint;
 		ALBEDO = col * f;
 		ALPHA = f * 0.55;
 	} else if (mode == 1) {

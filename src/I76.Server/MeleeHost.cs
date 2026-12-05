@@ -959,6 +959,10 @@ public sealed partial class MeleeHost : IModeHost
     public OwnFire CaptureFire(Seat s) => OwnFire.Capture(s.Actor.Car, Shots);
 
     /// <summary>The flame throwers' streams as every client sees them (protocol 13).</summary>
+    /// <summary>The cars burning with napalm, for the clients' views.</summary>
+    public List<BurnState> CaptureBurns() =>
+        [.. Setup.Combat.Burns.Where(b => b.Car.NetId != 0 && b.Left > 0).Select(b => new BurnState(Id(b.Car), BurnState.Quantize(b.Left)))];
+
     public List<FlameState> CaptureFlames()
     {
         var l = new List<FlameState>();
@@ -1014,7 +1018,8 @@ public sealed partial class MeleeHost : IModeHost
         };
         foreach (var (serial, rec) in t.Cars) t.CarRec[serial] = rec;
         var tw = new NetWriter(256);
-        SnapshotCodec.WriteTail(tw, t.Flags, t.Flames, CaptureGates(), Setup.Script is { } sc ? CameraState.Of(sc.Host.View) : null, Setup.Script is { } ps ? CameraState.PersonalOf(ps.Host) : null);
+        SnapshotCodec.WriteTail(tw, t.Flags, t.Flames, CaptureGates(), Setup.Script is { } sc ? CameraState.Of(sc.Host.View) : null, Setup.Script is { } ps ? CameraState.PersonalOf(ps.Host) : null,
+            CaptureBurns());
         t.Tail = tw.ToArray();
         foreach (var (car, st) in cars)
         {

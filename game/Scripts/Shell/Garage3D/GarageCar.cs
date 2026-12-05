@@ -40,6 +40,7 @@ public partial class GarageCar : Node3D
         node.SetLamps(parts.Lamps);
         foreach (var (w, m) in parts.Weapons) node.AddWeapon(w, m);
         foreach (var (w, m, pivot) in parts.Turrets) node.AddTurret(w, m, pivot);
+        node.AddDrums(parts.Model);
         // a helicopter rides on its skids: the .vcf's WLOC slots are the car format's, with nothing to draw (the mission's rule)
         if (heli) { }
         else if (parts.Wheels is { } shared) foreach (var (slot, wm, centre) in shared) node.AddWheel(slot, wm, centre);

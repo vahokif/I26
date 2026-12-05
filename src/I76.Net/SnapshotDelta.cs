@@ -370,10 +370,12 @@ public static class SnapshotCodec
     /// The tail: the CTF flags, the flame streams, then (protocol 15) a byte of what follows of a mission's script: 1 the
     /// gates it slid that are off their places, 2 its camera while it holds the view (a co-op mission's; a melee's is 0), and
     /// (protocol 19) 4 the personal cameras: the seats whose own camera scene holds their view (docs/multiplayer.md "Personal
-    /// cut-scenes"), each with its camera; every client takes the whole list and shows its own seat's.
+    /// cut-scenes"), each with its camera; every client takes the whole list and shows its own seat's; (protocol 30) 8 the cars
+    /// burning with napalm.
     /// </summary>
     public static void WriteTail(NetWriter w, IReadOnlyList<FlagState>? flags, IReadOnlyList<FlameState>? flames = null,
-        IReadOnlyList<GateState>? gates = null, CameraState? camera = null, IReadOnlyList<(byte Seat, CameraState Camera)>? personal = null)
+        IReadOnlyList<GateState>? gates = null, CameraState? camera = null, IReadOnlyList<(byte Seat, CameraState Camera)>? personal = null,
+        IReadOnlyList<BurnState>? burns = null)
     {
         w.U8((byte)(flags?.Count ?? 0));
         if (flags is not null) foreach (var f in flags) f.Write(w);
@@ -382,10 +384,12 @@ public static class SnapshotCodec
         for (int i = 0; i < nf; i++) flames![i].Write(w);
         int ng = Math.Min(gates?.Count ?? 0, 255);
         int np = Math.Min(personal?.Count ?? 0, 255);
-        w.U8((byte)((ng > 0 ? 1 : 0) | (camera is not null ? 2 : 0) | (np > 0 ? 4 : 0)));
+        int nb = Math.Min(burns?.Count ?? 0, 255);
+        w.U8((byte)((ng > 0 ? 1 : 0) | (camera is not null ? 2 : 0) | (np > 0 ? 4 : 0) | (nb > 0 ? 8 : 0)));
         if (ng > 0) { w.U8((byte)ng); for (int i = 0; i < ng; i++) gates![i].Write(w); }
         camera?.Write(w);
         if (np > 0) { w.U8((byte)np); for (int i = 0; i < np; i++) { w.U8(personal![i].Seat); personal[i].Camera.Write(w); } }
+        if (nb > 0) { w.U8((byte)nb); for (int i = 0; i < nb; i++) burns![i].Write(w); }
     }
 
     /// <summary>A snapshot read (the type byte already read): its frame, the cars and rounds it carried this tick, and the rest.</summary>
@@ -404,6 +408,7 @@ public static class SnapshotCodec
         public readonly List<GateState> Gates = [];
         public CameraState? Camera;
         public readonly List<(byte Seat, CameraState Camera)> Personal = [];
+        public readonly List<BurnState> Burns = [];
     }
 
     /// <summary>
@@ -437,6 +442,7 @@ public static class SnapshotCodec
         if ((script & 1) != 0) for (n = r.U8(); n > 0; n--) d.Gates.Add(GateState.Read(ref r));
         if ((script & 2) != 0) d.Camera = CameraState.Read(ref r);
         if ((script & 4) != 0) for (n = r.U8(); n > 0; n--) d.Personal.Add((r.U8(), CameraState.Read(ref r)));
+        if ((script & 8) != 0) for (n = r.U8(); n > 0; n--) d.Burns.Add(BurnState.Read(ref r));
         return d;
     }
 
@@ -608,6 +614,7 @@ public sealed class SnapshotDecoder(I76.Sim.Session.SimRate rate)
         s.Gates.AddRange(d.Gates);
         s.Camera = d.Camera;
         s.Personal.AddRange(d.Personal);
+        s.Burns.AddRange(d.Burns);
         return s;
     }
 }

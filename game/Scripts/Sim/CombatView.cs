@@ -68,7 +68,7 @@ public partial class CombatView : Node3D
         if (!_gunSounds.TryGetValue(s.Weapon, out var p) || !IsInstanceValid(p))
         {
             var car = CarOf?.Invoke(s.Shooter);
-            p = new Voice3D { Stream = stream, BaseDb = -4, BasePitch = s.Weapon.Def.SoundPitch };
+            p = new Voice3D { Stream = stream, BaseDb = -4, BasePitch = s.Weapon.Def.SoundPitch * FirePitch(s.Weapon.Def) };
             if (car is not null) { car.AddChild(p); p.Position = Coords.ToGodot(s.Weapon.MuzzlePos); }
             else { AddChild(p); p.Position = G(s.Muzzle); }
             _gunSounds[s.Weapon] = p;
@@ -956,6 +956,7 @@ public partial class CombatView : Node3D
         }
         bool modern = IsModern;
         if (modern != _wasModern) SwitchLook(modern);
+        RestoredFrame(modern);
         float serverAlpha = Alpha?.Invoke() ?? 1f, predictedAlpha = PredictedAlpha?.Invoke() ?? serverAlpha;
         float alpha = serverAlpha;
         _contrails.Frame(rounds, serverAlpha, modern, predictedFrom, predictedAlpha);

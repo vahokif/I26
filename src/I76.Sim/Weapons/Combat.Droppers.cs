@@ -1,4 +1,5 @@
 using System.Numerics;
+using I76.Formats.Bwd2;
 using I76.Sim.Ai;
 using I76.Sim.Collision;
 using I76.Sim.Math;
@@ -35,6 +36,8 @@ public sealed class Flame
     public Rows OwnerRot;
     /// <summary>The cross-section the stream first met something at this frame, −1 if none (from there it lies flat).</summary>
     public int FirstHit = -1;
+    /// <summary>The Unhappiness Delivery System's: seconds toward its next puddle (<see cref="Combat.PuddleEvery"/>).</summary>
+    public float Puddle;
 }
 
 public sealed partial class Combat
@@ -52,7 +55,7 @@ public sealed partial class Combat
 
     /// <summary>
     /// Once per shot: a new stream starts with one cross-section
-    /// and grows at once to two; an existing one grows by one, to at most 19.
+    /// and grows at once to two; an existing one grows by one, to at most 19 (the port's Unhappiness Delivery System 12).
     /// </summary>
     private void FlameShot(Vehicle owner, Weapon w, int style, int damage)
     {
@@ -64,7 +67,7 @@ public sealed partial class Combat
             Flames.Add(f);
         }
         f.Damage = damage;
-        if (f.Count < 19) f.Count++;
+        if (f.Count < MaxLinks(w)) f.Count++;
         f.Fired = true;
     }
 
@@ -109,6 +112,7 @@ public sealed partial class Combat
             }
             f.Fired = false;
             BuildFlame(f, dt);
+            UdsPuddles(f, dt);
         }
     }
 
@@ -208,6 +212,7 @@ public sealed partial class Combat
             if (FlameEntersBox(v, p, d) is not { } t) continue;
             any = true;
             Sink?.Apply(v, Packet(), Local(v, p + d * t));
+            if (RestoredWeapons.IsUds(f.Weapon.Def)) Ignite(v, f.Owner, f.Damage, p + d * t);
         }
         if (World.Ground is IHasStatics hs)
             foreach (var o in hs.World.Objects)
@@ -308,6 +313,7 @@ public sealed partial class Combat
             if (_cosmetic) return false;
             if (victim is Vehicle v && r.Kind == 0xc) Oil(v);
             if (victim is Vehicle cv && r.Kind == 0xe) Damage?.CaltropTyreHit(cv, r.Pos);
+            if (victim is Vehicle bv && r.Kind == 0x11 && RestoredWeapons.IsUds(r.Def)) Ignite(bv, r.Shooter, r.Shooter.Armory?.Weapons.FirstOrDefault(w => w.Def == r.Def)?.Damage ?? (int)r.Def.Damage, at);
             OnHitOnce(r, victim, at, up, node);
         }
         return false;

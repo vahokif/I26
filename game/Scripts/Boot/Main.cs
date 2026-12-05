@@ -1646,6 +1646,7 @@ public partial class Main : Node3D
         Lap("addweapons");
         // a turret's gun on its own node; its base is among the weapon's fixed parts
         foreach (var (w, m, pivot) in parts.Turrets) node.AddTurret(w, m, pivot);
+        node.AddDrums(model2);
         if (vehicle.IsHeli && parts.Rotors is { } rm)
         {
             // a helicopter's blades are the animated flat discs; the modern look draws a spinning, blurred disc instead

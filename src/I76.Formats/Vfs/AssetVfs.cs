@@ -77,6 +77,9 @@ public sealed class AssetVfs
                 if (Path.GetFileName(p) is { } n && !n.StartsWith('.')) _map.TryAdd(n, new AssetSource.Loose(n, p));
         // a map downloaded from a network game's host (GameInstall.MapDir): its files are the host's, over everything on disk
         if (install.MapDir is { } dl && Directory.Exists(dl)) AddLoose(dl);
+        // the port's restored cut weapons, made in memory from their donors (Bwd2.RestoredWeapons); a file on disk of that name wins
+        foreach (var (n, d) in Bwd2.RestoredWeapons.Build(n => _map.GetValueOrDefault(n) is { } s ? Read(s) : null))
+            _map.TryAdd(n, new AssetSource.Memory(n, d));
     }
 
     /// <summary>Whether the install's archive (the ZFS and its paks) has a file of this name: stock data, whatever overrides it on disk.</summary>

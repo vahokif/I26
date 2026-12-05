@@ -78,7 +78,7 @@ public sealed class CockpitPanels(EltLayout layout, I76.Formats.Assembly.Texture
     /// </summary>
     public void Reload()
     {
-        _sheets.Clear(); _sheetBytes.Clear(); _scales.Clear();
+        _sheets.Clear(); _sheetBytes.Clear(); _scales.Clear(); _made.Clear();
         foreach (var (dst, t) in _targets)
         {
             if (t is null || Load(dst) is not { } img) continue;
@@ -139,10 +139,46 @@ public sealed class CockpitPanels(EltLayout layout, I76.Formats.Assembly.Texture
     /// <summary>Stamps the sprite <paramref name="sprite"/> (a src label) with its top-left at (x, y) of its dst texture.</summary>
     public void Stamp(string dst, string sprite, int x, int y)
     {
-        if (TargetOf(dst) is not { } t || layout.Find(sprite) is not { } s || Sheet(s.Texture) is not { } sheet) return;
+        if (TargetOf(dst) is not { } t) return;
+        if (layout.Find(sprite) is null && Made(sprite) is { } m)
+        {
+            Blit(m.Px, m.W, m.H, 1, 0, 0, m.W, m.H, t.WorkBytes, t.W, t.H, t.S, x, y, keyed: true);
+            t.Dirty = true;
+            return;
+        }
+        if (layout.Find(sprite) is not { } s || Sheet(s.Texture) is not { } sheet) return;
         var r = s.Label;
         Blit(SheetBytes(s.Texture)!, sheet.GetWidth(), sheet.GetHeight(), ScaleOf(s.Texture), r.X, r.Y, r.W, r.H, t.WorkBytes, t.W, t.H, t.S, x, y, keyed: true);
         t.Dirty = true;
+    }
+
+    private readonly Dictionary<string, (byte[] Px, int W, int H)?> _made = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A sprite the layout does not have that the port letters (the restored weapons' plates, <see cref="RestoredPlates"/>), from
+    /// the sheets as drawn now, as RGBA rows bottom-up at one texel a pixel; null for any other.
+    /// </summary>
+    private (byte[] Px, int W, int H)? Made(string sprite)
+    {
+        if (_made.TryGetValue(sprite, out var m)) return m;
+        Func<int, int, uint>? Read(string label, out int w, out int h)
+        {
+            w = h = 0;
+            if (layout.Find(label) is not { } f || Sheet(f.Texture) is not { } sheet || SheetBytes(f.Texture) is not { } b) return null;
+            int sw = sheet.GetWidth(), sh = sheet.GetHeight(), ss = ScaleOf(f.Texture), lx = f.Label.X, ly = f.Label.Y;
+            (w, h) = (f.Label.W, f.Label.H);
+            return (x, y) =>
+            {
+                int tx = System.Math.Clamp((lx + x) * ss + ss / 2, 0, sw - 1), ty = System.Math.Clamp(sh - 1 - ((ly + y) * ss + ss / 2), 0, sh - 1);
+                return System.BitConverter.ToUInt32(b, (ty * sw + tx) * 4);
+            };
+        }
+        if (RestoredPlates.Make(sprite, Read, out int pw, out int ph) is not { } px) return _made[sprite] = null;
+        var bytes = new byte[pw * ph * 4];
+        for (int y = 0; y < ph; y++)
+            for (int x = 0; x < pw; x++)
+                System.BitConverter.TryWriteBytes(bytes.AsSpan(((ph - 1 - y) * pw + x) * 4, 4), px[y * pw + x]);
+        return _made[sprite] = (bytes, pw, ph);
     }
 
     /// <summary>Stamps a sprite at a dst anchor label (its texture is the anchor's).</summary>

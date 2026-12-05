@@ -536,6 +536,18 @@ public readonly record struct FlameState(int Owner, byte Weapon, byte Count)
     public static FlameState Read(ref NetReader r) => new((int)r.VarU(), r.U8(), r.U8());
 }
 
+/// <summary>
+/// A car burning with the Unhappiness Delivery System's napalm as the clients see it (protocol 30): its id and the time it has
+/// left, in sixteenths of a second (the views draw its flames; the damage is the server's).
+/// </summary>
+public readonly record struct BurnState(int Car, byte Left)
+{
+    public void Write(NetWriter w) { w.VarU((uint)Car); w.U8(Left); }
+    public static BurnState Read(ref NetReader r) => new((int)r.VarU(), r.U8());
+    public static byte Quantize(float seconds) => (byte)Math.Clamp((int)MathF.Ceiling(seconds * 16f), 1, 255);
+    public float Seconds => Left / 16f;
+}
+
 /// <summary>A CTF flag as the clients see it: whose it is (team 1–4), its state (0 inactive, 1 home, 2 dropped, 4 carried), where it is (the carrier's car when carried) and the carrier's car id (0 when none).</summary>
 public readonly record struct FlagState(byte Team, byte State, Vector3 Pos, int Carrier)
 {
@@ -581,6 +593,8 @@ public sealed class Snapshot
     public CameraState? Camera { get; set; }
     /// <summary>The seats' own camera scenes (protocol 19): a co-op player's moment of their own, shown to that player alone.</summary>
     public List<(byte Seat, CameraState Camera)> Personal { get; } = [];
+    /// <summary>The cars burning with napalm (protocol 30).</summary>
+    public List<BurnState> Burns { get; } = [];
 
     /// <summary>The own car's bytes as the codec sends them.</summary>
     public static byte[] Bytes(OwnCar own) { var w = new NetWriter(96); own.Write(w); return w.ToArray(); }
@@ -604,12 +618,13 @@ public sealed class Snapshot
 
     /// <summary>A full snapshot's cars, rounds, flags and flames.</summary>
     public static void WriteBody(NetWriter w, IReadOnlyList<CarState> cars, IReadOnlyList<RoundState> rounds, IReadOnlyList<FlagState>? flags = null,
-        IReadOnlyList<FlameState>? flames = null, IReadOnlyList<GateState>? gates = null, CameraState? camera = null, IReadOnlyList<(byte Seat, CameraState Camera)>? personal = null)
+        IReadOnlyList<FlameState>? flames = null, IReadOnlyList<GateState>? gates = null, CameraState? camera = null, IReadOnlyList<(byte Seat, CameraState Camera)>? personal = null,
+        IReadOnlyList<BurnState>? burns = null)
     {
         var f = new SnapFrame();
         SnapshotCodec.WriteCars(w, 0, 0, null, [.. cars.OrderBy(c => c.Serial).Select(c => (c.Serial, c.Rec(0)))], null, f);
         SnapshotCodec.WriteRounds(w, 0, 0, null, [.. rounds.OrderBy(r => r.Serial).Select(r => (r.Serial, r.Rec(0)))], null, f);
-        SnapshotCodec.WriteTail(w, flags, flames, gates, camera, personal);
+        SnapshotCodec.WriteTail(w, flags, flames, gates, camera, personal, burns);
     }
 
     /// <summary>Reads a full snapshot (the type byte already read); one written against a baseline needs a <see cref="SnapshotDecoder"/>.</summary>

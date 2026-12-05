@@ -17,7 +17,7 @@ namespace I76.Sim.Tests;
 /// <summary>
 /// A melee arena's own vehicles (placed cars, helicopters, gun emplacements). The original's object loader makes them in a melee
 /// as in a mission; a single-player melee orders every AI car to attack the player each frame (its guns fire at the player), and
-/// a network melee gives them no order and holds its guns' fire (i76-decomp re-melee-map-objects.md).
+/// a network melee gives them no order and holds its guns' fire.
 /// </summary>
 public class MeleeMapVehicleTests(ITestOutputHelper log) : IDisposable
 {

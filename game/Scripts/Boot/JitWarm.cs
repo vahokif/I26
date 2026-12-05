@@ -24,12 +24,13 @@ public static class JitWarm
     public static void Start(string what) => System.Threading.Tasks.Task.Run(() =>
     {
         if (Off) return;
-        // an export compiled ahead (I26ReadyToRun) has its code already: warming it only adds work under the load (measured, a
-        // ReadyToRun export with and without this: the same frames, 0.3-0.5 s longer from the card to play with it)
-        if (ReadyToRun(typeof(Main).Assembly)) { Godot.GD.Print($"{what}: the game's code is compiled ahead (ReadyToRun), nothing to warm"); return; }
+        // an export compiled ahead (I26ReadyToRun) runs this too: a method with ReadyToRun code is only bound to it here, cheaply, and
+        // what crossgen2 left out (code it could not compile ahead) is compiled now rather than in the first shot's frame
+        bool r2r = ReadyToRun(typeof(Main).Assembly);
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        long jit0 = System.Runtime.JitInfo.GetCompiledMethodCount();
         int n = Prepare(typeof(Main).Assembly, typeof(I76.Sim.Session.SimSession).Assembly, typeof(I76.Formats.Assembly.MissionWorld).Assembly);
-        if (n > 0) Godot.GD.Print($"{what}: {n} methods compiled ahead in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms");
+        if (n > 0) Godot.GD.Print($"{what}: {n} methods prepared in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms{(r2r ? " (ReadyToRun build)" : "")}, the JIT compiled {System.Runtime.JitInfo.GetCompiledMethodCount() - jit0} meanwhile");
     });
 
     /// <summary>Whether the assembly carries code compiled ahead (a ReadyToRun image); false where that cannot be told (loaded from memory).</summary>

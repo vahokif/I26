@@ -33,6 +33,8 @@ public sealed class CockpitPanels(EltLayout layout, I76.Formats.Assembly.Texture
     private readonly Dictionary<string, Image?> _sheets = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, byte[]?> _sheetBytes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _scales = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Plates lettered for sprites the layout lacks (DymoLettering), at their sheet's scale.</summary>
+    private readonly Dictionary<string, (byte[] Rgba, int W, int H, int S)?> _lettered = new(StringComparer.OrdinalIgnoreCase);
 
     public EltLayout Layout => layout;
 
@@ -78,7 +80,7 @@ public sealed class CockpitPanels(EltLayout layout, I76.Formats.Assembly.Texture
     /// </summary>
     public void Reload()
     {
-        _sheets.Clear(); _sheetBytes.Clear(); _scales.Clear(); _made.Clear();
+        _sheets.Clear(); _sheetBytes.Clear(); _scales.Clear(); _made.Clear(); _lettered.Clear();
         foreach (var (dst, t) in _targets)
         {
             if (t is null || Load(dst) is not { } img) continue;
@@ -136,19 +138,21 @@ public sealed class CockpitPanels(EltLayout layout, I76.Formats.Assembly.Texture
         t.Dirty = true;
     }
 
-    /// <summary>Stamps the sprite <paramref name="sprite"/> (a src label) with its top-left at (x, y) of its dst texture.</summary>
+    /// <summary>
+    /// Stamps the sprite <paramref name="sprite"/> (a src label) with its top-left at (x, y) of its dst texture; a weapon plate
+    /// the layout lacks is lettered from the shipped ones (<see cref="Lettered"/>).
+    /// </summary>
     public void Stamp(string dst, string sprite, int x, int y)
     {
         if (TargetOf(dst) is not { } t) return;
-        if (layout.Find(sprite) is null && Made(sprite) is { } m)
+        if (layout.Find(sprite) is { } s && Sheet(s.Texture) is { } sheet)
         {
-            Blit(m.Px, m.W, m.H, 1, 0, 0, m.W, m.H, t.WorkBytes, t.W, t.H, t.S, x, y, keyed: true);
-            t.Dirty = true;
-            return;
+            var r = s.Label;
+            Blit(SheetBytes(s.Texture)!, sheet.GetWidth(), sheet.GetHeight(), ScaleOf(s.Texture), r.X, r.Y, r.W, r.H, t.WorkBytes, t.W, t.H, t.S, x, y, keyed: true);
         }
-        if (layout.Find(sprite) is not { } s || Sheet(s.Texture) is not { } sheet) return;
-        var r = s.Label;
-        Blit(SheetBytes(s.Texture)!, sheet.GetWidth(), sheet.GetHeight(), ScaleOf(s.Texture), r.X, r.Y, r.W, r.H, t.WorkBytes, t.W, t.H, t.S, x, y, keyed: true);
+        else if (Made(sprite) is { } m) Blit(m.Px, m.W, m.H, 1, 0, 0, m.W, m.H, t.WorkBytes, t.W, t.H, t.S, x, y, keyed: true);
+        else if (Lettered(sprite) is { } p) Blit(p.Rgba, p.W * p.S, p.H * p.S, p.S, 0, 0, p.W, p.H, t.WorkBytes, t.W, t.H, t.S, x, y, keyed: true);
+        else return;
         t.Dirty = true;
     }
 
@@ -181,6 +185,32 @@ public sealed class CockpitPanels(EltLayout layout, I76.Formats.Assembly.Texture
             for (int x = 0; x < pw; x++)
                 System.BitConverter.TryWriteBytes(bytes.AsSpan(((ph - 1 - y) * pw + x) * 4, 4), px[y * pw + x]);
         return _made[sprite] = (bytes, pw, ph);
+    }
+
+    /// <summary>
+    /// A plate DymoLettering letters, made once per sheet scale from the shipped plates of its variant (the same '3' and
+    /// _on/_off) as drawn now: W × H layout pixels at S texels a pixel. Null when it isn't one or a glyph is missing.
+    /// </summary>
+    private (byte[] Rgba, int W, int H, int S)? Lettered(string sprite)
+    {
+        if (_lettered.TryGetValue(sprite, out var p)) return p;
+        p = null;
+        if (DymoLettering.Parse(sprite) is { } want)
+        {
+            var sources = new List<(string, byte[])>();
+            int w = 0, h = 0, s = 1;
+            foreach (var (stem, text) in DymoLettering.Shipped)
+            {
+                if (layout.Find(want.Prefix + stem + want.Suffix) is not { } f || Sheet(f.Texture) is not { } sheet) continue;
+                if (sources.Count == 0) { w = f.Label.W; h = f.Label.H; s = ScaleOf(f.Texture); }
+                else if (f.Label.W != w || f.Label.H != h || ScaleOf(f.Texture) != s) continue;
+                var b = new byte[w * s * h * s * 4];
+                Blit(SheetBytes(f.Texture)!, sheet.GetWidth(), sheet.GetHeight(), s, f.Label.X, f.Label.Y, w, h, b, w * s, h * s, s, 0, 0, keyed: false);
+                sources.Add((text, b));
+            }
+            if (DymoLettering.Letter(want.Text, sources, w * s, h * s, s) is { } rgba) p = (rgba, w, h, s);
+        }
+        return _lettered[sprite] = p;
     }
 
     /// <summary>Stamps a sprite at a dst anchor label (its texture is the anchor's).</summary>

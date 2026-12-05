@@ -18,7 +18,10 @@ public sealed class SurfaceTerrain(ITerrainSurface surface, TerrainTiles tiles, 
     /// A copy that remembers the drawn points it has read (not thread-safe): for the rolling tumbleweeds, which read
     /// the same few cells frame after frame on the main thread, and a drawn point off the drivable cells is costly.
     /// </summary>
-    public SurfaceTerrain Cached() => new(surface, tiles, pages) { _cache = [], _peek = true };
+    public SurfaceTerrain Cached() => new(surface, tiles, pages) { _cache = [], _peek = true, Stamps = Stamps };
+
+    /// <summary>The marks made in the ground since (the Craterizer's craters): plants stand on them, and none grow in a bowl.</summary>
+    public IGroundStamps? Stamps { get; set; }
     private bool _peek;   // the pages only where made: a page is not made on the main thread
     private Dictionary<(int, int), Vector3>? _cache;
 
@@ -41,6 +44,7 @@ public sealed class SurfaceTerrain(ITerrainSurface surface, TerrainTiles tiles, 
     {
         int sx = (int)Math.Floor(x * K), sz = (int)Math.Floor(z * K);
         if (tiles.Sample(sx, sz) is null || tiles.Sample(sx + 1, sz + 1) is null) return false;
+        if (Stamps is { } st && st.Bare(x, z)) return false;
         if (surface.Open(sx, sz)) return true;
         double fx = x * K, fz = z * K, gx = Math.Floor(fx / 0.25) * 0.25, gz = Math.Floor(fz / 0.25) * 0.25;
         for (int k = 0; k < 4; k++)
@@ -60,7 +64,7 @@ public sealed class SurfaceTerrain(ITerrainSurface surface, TerrainTiles tiles, 
         double fx = x * K, fz = z * K;
         // the 1.25 and 2.5 m quads fold along their 5 m cell's diagonal (TerrainSplit)
         bool main = TerrainSplit.Main(Plan((int)Math.Floor(fx / TerrainSplit.Block), (int)Math.Floor(fz / TerrainSplit.Block)), 0, fx, fz);
-        return (float)Math.Min(Grid(fx, fz, 0.25, main), Grid(fx, fz, 0.5, main));
+        return (float)Math.Min(Grid(fx, fz, 0.25, main), Grid(fx, fz, 0.5, main)) + (Stamps?.Height(x, z) ?? 0);
     }
 
     // the block plans read lately: each entry its block (20 bits a coordinate), its plan (21 bits) and a set top bit, written and read

@@ -1272,11 +1272,18 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
 
     private void FlyRounds(List<Round> rounds, float dt)
     {
+        _bombsOut = Rounds.Exists(r => r.Kind == CraterKind);
         for (int i = 0; i < rounds.Count; i++)
         {
             var r = rounds[i];
             r.Life -= dt;
-            if (r.Life < 0) { rounds.RemoveAt(i--); continue; }
+            if (r.Life < 0)
+            {
+                // a Craterizer bomb's fuse has run out (a client's own copy of one only shows: the server's goes off)
+                if (r.Kind == CraterKind && !_cosmetic && ReferenceEquals(rounds, Rounds)) Craterize(r);
+                rounds.RemoveAt(i--);
+                continue;
+            }
             if (Step(r, dt)) rounds.RemoveAt(i--);
         }
     }
@@ -1300,6 +1307,22 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
     /// the corners are tested at the frame's end and the pose stays level.
     /// </summary>
     private bool StepMine(Round r, float dt)
+    {
+        MineFall(r, dt);
+        var up = Vector3.UnitY;
+        if (Probe(r, r.Pos, up) is not { } hit) return false;
+        OnHit(r, hit.Victim, hit.At, hit.N, up, hit.Node);
+        if (_cosmetic) return true;
+        if (hit.Victim is Vehicle v)
+        {
+            if (r.Kind == 0xf) Throw(v, hit.At, 1f, 2f, 0.75f);
+            else Throw(v, hit.At, 0.5f, 0.5f, 0.5f);
+        }
+        return true;
+    }
+
+    /// <summary>A mine's (or a Blox's, or a Craterizer bomb's) fall, bounces and coming to rest, as <see cref="StepMine"/> tells it.</summary>
+    private void MineFall(Round r, float dt)
     {
         r.PrevPos = r.Pos;
         r.Age += dt;
@@ -1336,16 +1359,6 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             r.Rot = new Rows(Vector3.Cross(n, f), n, f);
         }
         r.Travelled += Vector3.Distance(r.PrevPos, r.Pos);
-        var up = Vector3.UnitY;
-        if (Probe(r, r.Pos, up) is not { } hit) return false;
-        OnHit(r, hit.Victim, hit.At, hit.N, up, hit.Node);
-        if (_cosmetic) return true;
-        if (hit.Victim is Vehicle v)
-        {
-            if (r.Kind == 0xf) Throw(v, hit.At, 1f, 2f, 0.75f);
-            else Throw(v, hit.At, 0.5f, 0.5f, 0.5f);
-        }
-        return true;
     }
 
     /// <summary>The spin a mine gives by which quarter of the car it went off under (local x, z).</summary>
@@ -1367,6 +1380,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
     private bool Step(Round r, float dt, float easeDt = 0)
     {
         if (r.Kind is 0xf or 0x10) return StepMine(r, dt);
+        if (r.Kind == CraterKind) { MineFall(r, dt); return false; }
         if (r.Kind is 0xc or 0xe or 0x11) return StepSlick(r, dt);
         if (r.Kind == 0x16) return StepChem(r, dt);
         if (r.Kind == SmokeKind) return StepSmoke(r, dt);
@@ -1552,6 +1566,15 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
                 // a sign or post stops the round on one of its parts' spheres; its own slot knocks it off for an explosive one
                 if (o.SignPlacement && RaySign(o, p0, d) is { } sg && sg.T < best) { best = sg.T; victim = o; normal = sg.N; node = -1; }
             }
+        }
+        // a Craterizer bomb lying in the path goes off; the round is spent on it
+        if (_bombsOut && !_cosmetic && BombOnPath(r, p0, d, ref best) is { } bomb)
+        {
+            var ba = p0 + d * best;
+            if (TerrainHit(p0, ba, len * best) is { } tb) { OnHit(r, null, tb, default, d / len); return true; }
+            bomb.Life = System.Math.Min(bomb.Life, ChainDelay);
+            OnHit(r, null, ba, Vector3.UnitY, d / len);
+            return true;
         }
         Vector3 at;
         if (victim is null)
@@ -1741,6 +1764,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
     public void Splash(Vector3 at, float radius, float damage, object? attacker)
     {
         if (Sink is not { } sink) return;
+        SetOffBombs(at, radius);
         foreach (var v in World.Vehicles)
         {
             if (v.Wreck || v.IsEmplacement) continue;   // an emplacement takes its splash through its static collider

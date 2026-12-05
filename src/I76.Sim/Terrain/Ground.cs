@@ -105,8 +105,18 @@ public sealed class TerrainGround(TerrainTiles tiles, Surface[] surfaces, Outsid
         return fx >= 0 && fz >= 0 && fx <= 0x2800 && fz <= 0x2800;
     }
 
-    /// <summary>Bilinear, floor of the sample coordinate, times 0.1 (or the drawn ground's, <see cref="Smooth"/>).</summary>
-    public float Height(double x, double z) => Drawn is { } d && d.TryQuery(x, z, out float dh, out _) ? dh : OriginalHeight(x, z);
+    /// <summary>
+    /// The craters made in the ground this mission (the Craterizer's), added on top of the finished surface by <see cref="Height"/>,
+    /// <see cref="Normal"/> and <see cref="Query"/>; <see cref="OriginalHeight"/> leaves them out.
+    /// </summary>
+    public Craters Craters { get; } = new();
+
+    /// <summary>Bilinear, floor of the sample coordinate, times 0.1 (or the drawn ground's, <see cref="Smooth"/>), and the craters.</summary>
+    public float Height(double x, double z)
+    {
+        float h = Drawn is { } d && d.TryQuery(x, z, out float dh, out _) ? dh : OriginalHeight(x, z);
+        return Craters.Count == 0 ? h : h + Craters.Height(x, z);
+    }
 
     /// <summary>
     /// The original's heightfield whatever <see cref="Smooth"/> says: for what only reads the roads' heights, which the drawn ground
@@ -145,6 +155,12 @@ public sealed class TerrainGround(TerrainTiles tiles, Surface[] surfaces, Outsid
     /// </summary>
     public Vector3 Normal(double x, double z)
     {
+        var n = BaseNormal(x, z);
+        return Craters.Count > 0 && Craters.Offset(x, z, out _, out float gx, out float gz) ? Craters.Tilt(n, gx, gz) : n;
+    }
+
+    private Vector3 BaseNormal(double x, double z)
+    {
         if (Drawn is { } d && d.TryQuery(x, z, out _, out var dn)) return dn;
         bool inRange = InRange(x, z);
         if (!inRange && Flat(x, z)) return Vector3.UnitY;
@@ -166,8 +182,12 @@ public sealed class TerrainGround(TerrainTiles tiles, Surface[] surfaces, Outsid
         return new Vector3(gx * inv, inv, gz * inv);
     }
 
-    public (float Height, Vector3 Normal) Query(double x, double y, double z) =>
-        Drawn is { } d && d.TryQuery(x, z, out float h, out var n) ? (h, n) : (Height(x, z), Normal(x, z));
+    public (float Height, Vector3 Normal) Query(double x, double y, double z)
+    {
+        if (Drawn is not { } d || !d.TryQuery(x, z, out float h, out var n)) return (Height(x, z), Normal(x, z));
+        if (Craters.Count > 0 && Craters.Offset(x, z, out float ch, out float gx, out float gz)) { h += ch; n = Craters.Tilt(n, gx, gz); }
+        return (h, n);
+    }
     public float BareHeight(double x, double z) => Height(x, z);
     public Vector3 BareNormal(double x, double z) => Normal(x, z);
 

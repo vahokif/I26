@@ -638,8 +638,12 @@ public sealed class ClientWorld
         _waiting.RemoveRange(0, n);
         foreach (var batch in batches)
             foreach (var e in batch.Events)
+            {
+                // a Craterizer's blast leaves its crater however late it comes: the server's impact says where and whether
+                if (e is ImpactEvent { RoundKind: (byte)Combat.CraterKind } ce) Combat.StampCrater(Setup.World.Craters, ce.Hit, ce.N.Y > 0.5f);
                 // long gone (what came while the arena loaded): what it left, not the shots and bangs of it
                 if (batch.Tick + StaleTicks >= upTo || !Cosmetic(e)) Guard(e.GetType().Name, () => Apply(e));
+            }
     }
 
     /// <summary>Events older than this when they are released change state only (a client catching up after its load).</summary>

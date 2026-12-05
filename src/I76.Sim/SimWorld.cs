@@ -53,6 +53,9 @@ public sealed partial class SimWorld(IGround ground, CrtRand rand)
     }
     private bool _smoothTerrain;
 
+    /// <summary>The craters in the mission's ground (<see cref="Terrain.TerrainGround.Craters"/>), or null for a ground without a heightfield.</summary>
+    public Terrain.Craters? Craters => TerrainOf(Ground)?.Craters;
+
     /// <summary>The heightfield under a ground (a mission's under its structures), or null.</summary>
     public static Terrain.TerrainGround? TerrainOf(Terrain.IGround g) => g switch
     {

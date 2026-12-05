@@ -18,7 +18,7 @@ namespace I76.Game.Sim;
 /// last seconds. A pool of strips is reused, oldest ended one first; a strip is rebuilt only when it changes.
 /// Purely visual: nothing here reaches the sim, and no sim random number is drawn.
 /// </summary>
-public partial class SkidMarks : Node3D
+public partial class SkidMarks : Node3D, ICraterAware
 {
     public required Dictionary<Vehicle, CarNode> Cars { get; init; }
     public required Func<SN.Vector3> Origin { get; init; }
@@ -60,8 +60,17 @@ public partial class SkidMarks : Node3D
     private float _t;
     private SN.Vector3 _origin;
 
+    /// <summary>A crater made or lost: the strips over it laid again on the ground as it is now.</summary>
+    public void CratersChanged(I76.Sim.Terrain.Craters craters, IReadOnlyList<I76.Sim.Terrain.Crater> added, IReadOnlyList<I76.Sim.Terrain.Crater> removed)
+    {
+        foreach (var s in _strips)
+            foreach (var c in added.Concat(removed))
+                if (s.P.Exists(p => (p.X - c.X) * (p.X - c.X) + (p.Z - c.Z) * (p.Z - c.Z) < c.Reach * c.Reach)) { s.Dirty = true; break; }
+    }
+
     public override void _Ready()
     {
+        AddToGroup(ICraterAware.Group);
         // drawn before the modern look's drop shadows, so a shadow over a mark darkens it as it darkens the ground, and after the 1997
         // look's, which writes the frame as it was before any mark (DropShadows.SoftPriority, FlatPriority)
         _mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/skid_mark.gdshader"), RenderPriority = Priority };

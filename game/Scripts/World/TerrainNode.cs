@@ -422,7 +422,7 @@ public partial class TerrainNode : Node3D
     /// Off the map's tiles the outside ground's samples (the simulation's), so a chunk at the map's edge runs into it and a chunk of the
     /// outside ground (OutsideTerrain) is drawn the same way.
     /// </summary>
-    internal static (Vector3[] V, Vector3[] N, Vector2[] Uv, Vector2[] Uv2, int[] I) FaithfulArrays(MissionWorld w, int x0, int z0)
+    internal static (Vector3[] V, Vector3[] N, Vector2[] Uv, Vector2[] Uv2, int[] I) FaithfulArrays(MissionWorld w, int x0, int z0, I76.Sim.Terrain.Craters? craters = null)
     {
         int tileX = x0 - x0 % TerrainTiles.Tile, tileZ = z0 - z0 % TerrainTiles.Tile;
         var outside = w.Outside;
@@ -471,7 +471,66 @@ public partial class TerrainNode : Node3D
         // each cell cut along the diagonal whose ends are nearer in height, so stepped cliff rims are not combs (TerrainTriangles)
         var hs = new float[n * n];
         for (int i = 0; i < hs.Length; i++) hs[i] = v[i].Y;
-        return (v, nrm, uv, uv2, TerrainTriangles.Indices(hs, n));
+        var tris = TerrainTriangles.Indices(hs, n);
+        if (TerrainLodMesh.Cratered(craters, x0, z0)) return CraterCells(craters!, x0, z0, (v, nrm, uv, uv2, tris), (sx, sz) => (float)(Raw(sx, sz) * MissionWorld.HeightScale));
+        return (v, nrm, uv, uv2, tris);
+    }
+
+    /// <summary>The 1997 mesh's cells a crater reaches are each drawn as a finer grid (this many quads a side).</summary>
+    private const int CraterSplit = 8;
+
+    /// <summary>
+    /// The craters (the Craterizer's) on the 1997 mesh: each 5 m cell they reach is drawn as a <see cref="CraterSplit"/>² grid whose points
+    /// lie on the cell's own two triangles (TerrainTriangles.DrawnHeight, so its edges meet the cells beside it) lowered by the craters,
+    /// lit by the corners' gradient (UV2, bilinear) and the craters' own slope.
+    /// </summary>
+    private static (Vector3[] V, Vector3[] N, Vector2[] Uv, Vector2[] Uv2, int[] I) CraterCells(I76.Sim.Terrain.Craters craters, int x0, int z0,
+        (Vector3[] V, Vector3[] N, Vector2[] Uv, Vector2[] Uv2, int[] I) a, Func<int, int, float> vertex)
+    {
+        const int n = Chunk + 1, k = CraterSplit;
+        var cut = new bool[Chunk * Chunk];
+        int cells = 0;
+        foreach (var c in craters.Stamps)
+        {
+            int i0 = Math.Max(0, (int)Math.Floor((c.X - c.Reach) / SampleSize) - x0), i1 = Math.Min(Chunk - 1, (int)Math.Floor((c.X + c.Reach) / SampleSize) - x0);
+            int j0 = Math.Max(0, (int)Math.Floor((c.Z - c.Reach) / SampleSize) - z0), j1 = Math.Min(Chunk - 1, (int)Math.Floor((c.Z + c.Reach) / SampleSize) - z0);
+            for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++)
+                    if (!cut[j * Chunk + i]) { cut[j * Chunk + i] = true; cells++; }
+        }
+        if (cells == 0) return a;
+        var v = new List<Vector3>(a.V); var nr = new List<Vector3>(a.N); var uv = new List<Vector2>(a.Uv); var uv2 = new List<Vector2>(a.Uv2);
+        var idx = new List<int>(a.I.Length + cells * k * k * 6);
+        for (int c = 0; c < Chunk * Chunk; c++)
+            if (!cut[c]) for (int t = 0; t < 6; t++) idx.Add(a.I[c * 6 + t]);
+        for (int j = 0; j < Chunk; j++)
+            for (int i = 0; i < Chunk; i++)
+            {
+                if (!cut[j * Chunk + i]) continue;
+                int b = v.Count;
+                Vector2 g00 = a.Uv2[j * n + i], g10 = a.Uv2[j * n + i + 1], g01 = a.Uv2[(j + 1) * n + i], g11 = a.Uv2[(j + 1) * n + i + 1];
+                for (int q = 0; q <= k; q++)
+                    for (int p = 0; p <= k; p++)
+                    {
+                        float u = (float)p / k, w = (float)q / k;
+                        double fx = x0 + i + u, fz = z0 + j + w;
+                        float h = TerrainTriangles.DrawnHeight(vertex, fx, fz);
+                        var grad = g00.Lerp(g10, u).Lerp(g01.Lerp(g11, u), w);
+                        if (craters.Offset(fx * SampleSize, fz * SampleSize, out float dh, out float cx, out float cz)) { h += dh; grad += new Vector2(cx, cz); }
+                        v.Add(new Vector3((i + u) * SampleSize, h, -(j + w) * SampleSize));
+                        uv.Add(new Vector2((float)fx, (float)fz));
+                        uv2.Add(grad);
+                        nr.Add(new Vector3(-grad.X, 1, grad.Y).Normalized());
+                    }
+                for (int q = 0; q < k; q++)
+                    for (int p = 0; p < k; p++)
+                    {
+                        int a0 = b + q * (k + 1) + p, b0 = a0 + 1, c0 = a0 + k + 1, d0 = c0 + 1;
+                        idx.Add(a0); idx.Add(c0); idx.Add(d0);
+                        idx.Add(a0); idx.Add(d0); idx.Add(b0);
+                    }
+            }
+        return ([.. v], [.. nr], [.. uv], [.. uv2], [.. idx]);
     }
 
     private void AddChunk(int x0, int z0, (Vector3[] V, Vector3[] N, Vector2[] Uv, Vector2[] Uv2, int[] I) a)
@@ -551,6 +610,89 @@ public partial class TerrainNode : Node3D
 
     /// <summary>The terrain node built for the world (what is laid on the 1997 look's ground reads its drawn heights: Drawn1997), or null.</summary>
     public static TerrainNode? Of(MissionWorld world) => Nodes.TryGetValue(world, out var n) ? n : null;
+
+    // ---- the craters (the Craterizer's): chunks redrawn under a new or a lost one ---------------------------------------
+
+    /// <summary>The simulation's craters, drawn on the ground in both looks (the game sets them with the session; null: none).</summary>
+    public I76.Sim.Terrain.Craters? Craters { get; set; }
+
+    private readonly HashSet<ChunkState> _cratered = [];
+    private readonly Dictionary<(ChunkState C, int L), (Task<TerrainLodMesh> Job, int Ver)> _craterJobs = [];
+    /// <summary>The 1997 meshes and levels made again for craters, and the time the levels took off the main thread (ms).</summary>
+    public int CraterRebuilds { get; private set; }
+    public double CraterMs => System.Diagnostics.Stopwatch.GetElapsedTime(0, Interlocked.Read(ref _craterTicks)).TotalMilliseconds;
+    private long _craterTicks;
+
+    /// <summary>
+    /// The ground under the rectangle (game metres) changed with the craters: the chunks that draw it are made again, the 1997 mesh at
+    /// once and every level made so far off the main thread (<see cref="PumpCraters"/>), each kept on show as it was until its new one is
+    /// made. Their boxes take in the deepest a crater goes.
+    /// </summary>
+    public void RefreshCraters(float gx0, float gz0, float gx1, float gz1)
+    {
+        if (_world is null) return;
+        float size = Chunk * SampleSize;
+        foreach (var c in _chunks)
+        {
+            float cx = c.X0 * SampleSize, cz = c.Z0 * SampleSize;
+            if (cx > gx1 + SampleSize || cx + size < gx0 - SampleSize || cz > gz1 + SampleSize || cz + size < gz0 - SampleSize) continue;
+            c.Ver++;
+            for (int l = 0; l < TerrainLodMesh.Levels; l++) c.Pending[l] = null;   // jobs started before would bring back the old shape
+            if (c.Box.Size != Vector3.Zero)
+            {
+                c.Box = c.Box.Merge(new Aabb(c.Box.Position + new Vector3(0, I76.Sim.Terrain.Craters.Lowest, 0), new Vector3(c.Box.Size.X, 0.01f, c.Box.Size.Z)));
+                c.Mi.CustomAabb = c.Box;
+                if (c.Caster is not null) c.Caster.CustomAabb = c.Box;
+            }
+            var a = FaithfulArrays(_world, c.X0, c.Z0, Craters);
+            using var ar = new Godot.Collections.Array();
+            ar.Resize((int)Mesh.ArrayType.Max);
+            ar[(int)Mesh.ArrayType.Vertex] = a.V; ar[(int)Mesh.ArrayType.Normal] = a.N; ar[(int)Mesh.ArrayType.TexUV] = a.Uv;
+            ar[(int)Mesh.ArrayType.TexUV2] = a.Uv2; ar[(int)Mesh.ArrayType.Index] = a.I;
+            c.FaithfulMesh.ClearSurfaces();
+            c.FaithfulMesh.AddSurfaceArrays(Mesh.PrimitiveType.Triangles, ar);
+            c.FaithfulStale = false;
+            CraterRebuilds++;
+            _cratered.Add(c);
+        }
+    }
+
+    /// <summary>Each frame: the levels of the chunks a crater changed are made again (any made so far), and put on show when done.</summary>
+    private void PumpCraters()
+    {
+        if (_cratered.Count == 0 && _craterJobs.Count == 0) return;
+        foreach (var ((c, l), (job, ver)) in _craterJobs.ToList())
+        {
+            if (!job.IsCompleted) continue;
+            _craterJobs.Remove((c, l));
+            if (job.IsFaulted) { GD.PrintErr($"terrain crater: chunk {c.X0},{c.Z0}: {job.Exception?.GetBaseException()}"); continue; }
+            if (ver != c.Ver) continue;
+            c.Lod[l] = job.Result.ToMesh();
+            c.BuiltVer[l] = ver;
+            if (c.Level == l) c.Mi.Mesh = c.Lod[l];   // (the shadow caster takes the new mesh at the next level update)
+        }
+        if (Surface is not { } surf) { _cratered.Clear(); return; }
+        foreach (var c in _cratered.ToList())
+        {
+            bool done = true;
+            for (int l = 0; l < TerrainLodMesh.Levels; l++)
+            {
+                if (c.Lod[l] is null || c.BuiltVer[l] == c.Ver) continue;
+                done = false;
+                if (_craterJobs.ContainsKey((c, l))) continue;
+                int x0 = c.X0, z0 = c.Z0, lvl = l, ver = c.Ver;
+                var craters = Craters;
+                _craterJobs[(c, l)] = (Task.Run(() =>
+                {
+                    long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    var m = TerrainLodMesh.Build(surf, x0, z0, lvl, craters);
+                    Interlocked.Add(ref _craterTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
+                    return m;
+                }), ver);
+            }
+            if (done && !_craterJobs.Keys.Any(k => k.C == c)) _cratered.Remove(c);
+        }
+    }
 
     // ---- the map editor: chunks redrawn after their samples changed ------------------------------------------------
 
@@ -693,7 +835,7 @@ public partial class TerrainNode : Node3D
                 if (jobs >= MaxRebuildJobs) break;
                 int x0 = c.X0, z0 = c.Z0, level = c.Level;
                 c.RebuildVer = c.Ver; c.RebuildLevel = level;
-                c.Rebuild = Task.Run(() => TerrainLodMesh.Build(surf, x0, z0, level));
+                c.Rebuild = Task.Run(() => TerrainLodMesh.Build(surf, x0, z0, level, Craters));
                 jobs++;
             }
         }
@@ -702,7 +844,7 @@ public partial class TerrainNode : Node3D
             var todo = _chunks.Where(c => c.FaithfulStale).OrderBy(c => c.Distance).Take(MaxFaithfulPerFrame).ToArray();
             var world = _world;
             var arrays = new (Vector3[] V, Vector3[] N, Vector2[] Uv, Vector2[] Uv2, int[] I)[todo.Length];
-            Parallel.For(0, todo.Length, i => arrays[i] = FaithfulArrays(world, todo[i].X0, todo[i].Z0));
+            Parallel.For(0, todo.Length, i => arrays[i] = FaithfulArrays(world, todo[i].X0, todo[i].Z0, Craters));
             for (int i = 0; i < todo.Length; i++)
             {
                 var a = arrays[i];
@@ -756,7 +898,7 @@ public partial class TerrainNode : Node3D
         var built = new TerrainLodMesh[todo.Length];
         var surf = Surface;
         _warmTodo = todo; _warmBuilt = built;
-        _warm = MissionBuilder.Background(() => Parallel.For(0, todo.Length, i => built[i] = TerrainLodMesh.Build(surf, todo[i].c.X0, todo[i].c.Z0, todo[i].Want)));
+        _warm = MissionBuilder.Background(() => Parallel.For(0, todo.Length, i => built[i] = TerrainLodMesh.Build(surf, todo[i].c.X0, todo[i].c.Z0, todo[i].Want, Craters)));
     }
 
     /// <summary>The map editor is open: edited chunks are made anew (<see cref="PumpEdits"/>).</summary>
@@ -766,10 +908,11 @@ public partial class TerrainNode : Node3D
     {
         Frame++;
         if (_stream) StreamUpdateTimed();
-        if (!Levelled) { if (Editing) PumpEdits(); if (ModernAttached) Warm(); if (Audit) AuditGround(); return; }
+        if (!Levelled) { if (Editing) PumpEdits(); PumpCraters(); if (ModernAttached) Warm(); if (Audit) AuditGround(); return; }
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         UpdateLevels(force: false);
         if (Editing) PumpEdits();
+        PumpCraters();
         I76.Game.Boot.FrameProfiler.TerrainUpdateMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         if (Audit) AuditGround();
         // I76_TERRAIN_STATS=1: the levels in use, the vertices they hold and what the frame drew, once a second
@@ -855,7 +998,7 @@ public partial class TerrainNode : Node3D
         var todo = _chunks.Where(c => c.Lod[c.Want] is null).Select(c => (C: c, L: c.Want)).ToArray();
         var built = new TerrainLodMesh[todo.Length];
         var surf = Surface;
-        var work = MissionBuilder.Background(() => Parallel.For(0, todo.Length, i => built[i] = TerrainLodMesh.Build(surf, todo[i].C.X0, todo[i].C.Z0, todo[i].L)));
+        var work = MissionBuilder.Background(() => Parallel.For(0, todo.Length, i => built[i] = TerrainLodMesh.Build(surf, todo[i].C.X0, todo[i].C.Z0, todo[i].L, Craters)));
         while (!work.IsCompleted) yield return work;
         if (work.IsFaulted) throw work.Exception!.GetBaseException();
         for (int i = 0; i < todo.Length; i++)
@@ -902,7 +1045,7 @@ public partial class TerrainNode : Node3D
             {
                 var now = _now;
                 var built = new TerrainLodMesh[now.Count];
-                Parallel.For(0, now.Count, i => built[i] = now[i].Pending[now[i].Want] is { } p ? p.Result : TerrainLodMesh.BuildCached(surf, now[i].X0, now[i].Z0, now[i].Want));
+                Parallel.For(0, now.Count, i => built[i] = now[i].Pending[now[i].Want] is { } p ? p.Result : TerrainLodMesh.BuildCached(surf, now[i].X0, now[i].Z0, now[i].Want, Craters));
                 for (int i = 0; i < now.Count; i++) { now[i].Lod[now[i].Want] = built[i].ToMesh(); now[i].BuiltVer[now[i].Want] = now[i].Ver; now[i].Pending[now[i].Want] = null; }
             }
             else
@@ -915,7 +1058,7 @@ public partial class TerrainNode : Node3D
                     if (inFlight >= MaxNowJobs) break;
                     if (c.Pending[c.Want] is not null) continue;
                     int x0 = c.X0, z0 = c.Z0, lvl = c.Want;
-                    c.Pending[lvl] = Task.Run(() => TerrainLodMesh.Build(surf, x0, z0, lvl));
+                    c.Pending[lvl] = Task.Run(() => TerrainLodMesh.Build(surf, x0, z0, lvl, Craters));
                     inFlight++;
                 }
             }
@@ -958,7 +1101,7 @@ public partial class TerrainNode : Node3D
                 {
                     var surf = Surface;
                     int x0 = c.X0, z0 = c.Z0, lvl = l;
-                    c.Pending[l] = Task.Run(() => TerrainLodMesh.Build(surf, x0, z0, lvl));
+                    c.Pending[l] = Task.Run(() => TerrainLodMesh.Build(surf, x0, z0, lvl, Craters));
                     jobs++;
                 }
             }

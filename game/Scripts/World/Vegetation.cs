@@ -14,7 +14,7 @@ namespace I76.Game.World;
 /// one MultiMesh per species variant (the full mesh near, the lighter one far), the rest dropped. Plants fade out by
 /// a dither with distance; only the nearest shrubs cast sun shadows.
 /// </summary>
-public partial class VegetationNode : Node3D
+public partial class VegetationNode : Node3D, ICraterAware
 {
     /// <summary>A layer's chunk side (metres): the shrubs' reach is long, so theirs are larger (fewer nodes to draw).</summary>
     public static float ChunkSize(VegLayer layer) => layer == VegLayer.Shrub ? 160f : 80f;
@@ -335,6 +335,56 @@ public partial class VegetationNode : Node3D
         foreach (var k in drop) { Detach(_chunks[k]); _chunks.Remove(k); }
         _lookPending = true;
         return drop.Count;
+    }
+
+    public override void _EnterTree() => AddToGroup(ICraterAware.Group);
+
+    /// <summary>
+    /// The craters (the Craterizer's): plants are placed on them from now on (<see cref="SurfaceTerrain.Stamps"/>: none in a bowl), and
+    /// of those placed already, the ones in a new crater's bowl are taken away (blown out; their shade with them) and the ones on its
+    /// rim stand on it. Visual only.
+    /// </summary>
+    public void CratersChanged(I76.Sim.Terrain.Craters craters, IReadOnlyList<I76.Sim.Terrain.Crater> added, IReadOnlyList<I76.Sim.Terrain.Crater> removed)
+    {
+        if (_terrain is null) return;
+        _terrain.Stamps = craters;   // (the placer reads this terrain)
+        foreach (var crater in added)
+            foreach (var c in _chunks.Values)
+            {
+                if (!c.Attached) continue;
+                float side = ChunkSize(c.Layer), ox = c.Cx * side, oz = c.Cz * side;
+                if (crater.X + crater.Reach < ox || crater.X - crater.Reach > ox + side || crater.Z + crater.Reach < oz || crater.Z - crater.Reach > oz + side) continue;
+                bool changed = false;
+                var done = new HashSet<float[]>(ReferenceEqualityComparer.Instance);
+                foreach (var g in c.Groups.Concat(c.FarGroups))
+                    if (done.Add(g.Buffer)) changed |= Blow(g.Buffer, g.Count, ox, oz, crater);
+                if (c.Shade.Length > 0 && Blow(c.Shade, c.Shade.Length / 16, ox, oz, crater) && c.ShadeNode is { } sn) sn.Multimesh.Buffer = c.Shade;
+                if (changed) c.Tier = -1;   // the buffers sent again at the next retier
+            }
+    }
+
+    /// <summary>A buffer's instances (rows of 16: the transform's rows, then custom data) over a new crater: in its bowl to nothing, on its rim up by it.</summary>
+    private static bool Blow(float[] buf, int count, float ox, float oz, I76.Sim.Terrain.Crater crater)
+    {
+        bool changed = false;
+        float bowl = crater.Radius * 1.1f;
+        for (int i = 0; i < count; i++)
+        {
+            int k = i * 16;
+            float dx = buf[k + 3] + ox - crater.X, dz = -buf[k + 11] + oz - crater.Z, d2 = dx * dx + dz * dz;
+            if (d2 >= crater.Reach * crater.Reach) continue;
+            if (d2 < bowl * bowl)
+            {
+                foreach (int e in (int[])[0, 1, 2, 4, 5, 6, 8, 9, 10]) buf[k + e] = 0;
+            }
+            else
+            {
+                I76.Sim.Terrain.Craters.Profile(crater, d2 / (crater.Radius * crater.Radius), out float h, out _);
+                buf[k + 7] += h;
+            }
+            changed = true;
+        }
+        return changed;
     }
 
     private void Clear()

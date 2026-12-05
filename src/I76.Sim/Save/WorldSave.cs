@@ -17,6 +17,7 @@ namespace I76.Sim
                 .Structural("the damage model's and the game layer's hooks, set again by the build and the host", nameof(CarContact), nameof(External),
                     nameof(HeliDamage), nameof(ExternalFrame))
                 .Structural("the script host's camera, saved with the host", nameof(Scene));
+            Terrain.Craters.AuditFields(a);
             a.For<VehicleStep>()
                 .Saved(nameof(VehicleStep.FrameDelta), nameof(VehicleStep.Wrecked))
                 .Structural("the mission build's ground, rand stream and damage model", "ground", "rand", nameof(VehicleStep.Damage), nameof(VehicleStep.ExternalContacts))
@@ -31,6 +32,9 @@ namespace I76.Sim
             w.F32(Time); w.F32(CameraRange); w.F32(Step.FrameDelta); w.Bool(Step.Wrecked);
             // the ground the cars drive on (Smooth Terrain): a rule of the game, which a restore takes back (format 19)
             w.Bool(SmoothTerrain);
+            // the craters in the ground (the Craterizer's; format 22)
+            w.Bool(Craters is not null);
+            Craters?.Save(w);
             // the cars another model drives (the game's placeholder chase): which still are, and their blocks; their targets are the host's
             var ai = Ai.OrderBy(kv => kv.Key.NetId).ToList();
             w.VarU((ulong)ai.Count);
@@ -41,6 +45,12 @@ namespace I76.Sim
         {
             Time = r.F32(); CameraRange = r.F32(); Step.FrameDelta = r.F32(); Step.Wrecked = r.Bool();
             SmoothTerrain = r.Bool();
+            if (r.Bool())
+            {
+                if (Craters is not { } c) throw r.Mismatch("the snapshot's ground has craters, the rebuilt mission's ground takes none");
+                c.Load(r);
+            }
+            else Craters?.Clear();
             var keep = new HashSet<Vehicle>();
             for (int k = r.Count(); k > 0; k--)
             {

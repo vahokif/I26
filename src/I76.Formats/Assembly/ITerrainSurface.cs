@@ -44,3 +44,15 @@ public interface IMapSurface : ITerrainSurface
     /// <summary>The map editor's edit of the samples in the rectangle (inclusive): the arrays brought up to date in place; returns the samples whose drawn points can have changed.</summary>
     (int X0, int Z0, int X1, int Z1) Refresh(TerrainTiles tiles, int sx0, int sz0, int sx1, int sz1);
 }
+
+/// <summary>
+/// Marks made in the ground while a mission runs (the Craterizer's craters, I76.Sim.Terrain.Craters), for what the drawing lays on the
+/// ground on other threads (the plants): their height added to the ground's, and where nothing grows any more.
+/// </summary>
+public interface IGroundStamps
+{
+    /// <summary>The marks' height at game (x, z), metres; 0 off them.</summary>
+    float Height(double x, double z);
+    /// <summary>Whether (x, z) lies in a bowl (blown bare).</summary>
+    bool Bare(double x, double z);
+}

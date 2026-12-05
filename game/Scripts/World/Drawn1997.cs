@@ -45,7 +45,10 @@ public sealed class Drawn1997
     private float Vertex(int sx, int sz) => (float)(TerrainTriangles.Despiked(Sample, sx, sz) * MissionWorld.HeightScale);
 
     /// <summary>The terrain mesh's height at a game-space (x, z).</summary>
-    public float Terrain(double x, double z) => Smooth(_world, x, z) ?? TerrainTriangles.DrawnHeight(Vertex, x / 5.0, z / 5.0);
+    public float Terrain(double x, double z) => Smooth(_world, x, z) ?? TerrainTriangles.DrawnHeight(Vertex, x / 5.0, z / 5.0) + Craters(_world, x, z);
+
+    /// <summary>The craters' depth at (x, z) as the terrain node draws them (TerrainNode.Craters), 0 off them.</summary>
+    private static float Craters(MissionWorld world, double x, double z) => TerrainNode.Of(world)?.Craters?.Height(x, z) ?? 0;
 
     /// <summary>
     /// With Smooth Terrain on, the ground the 1997 look draws at game (x, z): the level of detail its chunk shows, slid with the morph
@@ -57,7 +60,7 @@ public sealed class Drawn1997
         if (!world.SmoothTerrain || TerrainNode.Of(world) is not { Smooth1997: true } node) return null;
         if (node.Drawn is not { } drawn) return null;
         if (drawn.Height(x, z) is { } h) return h;
-        return drawn.Pages.TryQuery(x, z, out float q, out _) ? q : null;
+        return drawn.Pages.TryQuery(x, z, out float q, out _) ? q + Craters(world, x, z) : null;
     }
 
     /// <summary>The road quad's height at (x, z) if a road is drawn there (none with Smooth Terrain on: the roads are painted into the ground).</summary>

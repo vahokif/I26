@@ -25,7 +25,7 @@ namespace I76.Game.Sim.Modern;
 /// While the mission script holds the camera the original's model drives
 /// the car, as the script's driving was tuned against it.
 /// </summary>
-public partial class ModernPhysics : Node
+public partial class ModernPhysics : Node, ICraterAware
 {
     public required SimWorld World { get; init; }
     public required Vehicle Car { get; init; }
@@ -71,8 +71,21 @@ public partial class ModernPhysics : Node
     private readonly bool _debug = System.Environment.GetEnvironmentVariable("I76_DEBUG_MODERN") is not null;
     private int _ticks;
 
+    /// <summary>
+    /// A crater made or lost within the window: its heights read again (BareHeight carries the craters). The heightfield's cells are the
+    /// map's 5 m samples, so a crater shows here only as the dip of the few samples inside it, not its bowl (docs/deviations.md).
+    /// </summary>
+    public void CratersChanged(I76.Sim.Terrain.Craters craters, IReadOnlyList<I76.Sim.Terrain.Crater> added, IReadOnlyList<I76.Sim.Terrain.Crater> removed)
+    {
+        if (_hm is null) return;
+        float half = (Size - 1) / 2 * Cell;
+        if (!added.Concat(removed).Any(c => Math.Abs(c.X - Origin.X) < half + c.Reach && Math.Abs(c.Z - Origin.Z) < half + c.Reach)) return;
+        FillWindow();
+    }
+
     public override void _Ready()
     {
+        AddToGroup(ICraterAware.Group);
         _vp = new SubViewport { Name = "ModernPhysicsWorld", OwnWorld3D = true, Size = new Vector2I(2, 2), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, Disable3D = false };
         AddChild(_vp);
         _root = new Node3D { Name = "Root" };
@@ -186,17 +199,24 @@ public partial class ModernPhysics : Node
         var o = new Double3(cx * Cell, oy, cz * Cell);
         var shift = new Vector3((float)(Origin.X - o.X), (float)(Origin.Y - o.Y), (float)(Origin.Z - o.Z));
         Origin = o;
-        int h = (Size - 1) / 2;
-        var data = new float[Size * Size];
-        for (int z = 0; z < Size; z++)
-            for (int x = 0; x < Size; x++)
-                data[z * Size + x] = (float)((Ground.BareHeight((cx - h + x) * (double)Cell, (cz - h + z) * (double)Cell) - oy) / Cell);
-        _hm.MapData = data;
+        FillWindow();
         // HeightMapShape3D is centred on its body; the window's centre sample is the origin
         _terrain.Position = Vector3.Zero;
         if (!_car.Freeze) _car.Position += shift;
         foreach (var (so, (body, _)) in _statics) body.Position = Local(so.Centre);
         SyncStatics();
+    }
+
+    /// <summary>The heightfield window round <see cref="Origin"/> from the ground's heights.</summary>
+    private void FillWindow()
+    {
+        int cx = (int)Math.Round(Origin.X / Cell), cz = (int)Math.Round(Origin.Z / Cell), h = (Size - 1) / 2;
+        double oy = Origin.Y;
+        var data = new float[Size * Size];
+        for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Size; x++)
+                data[z * Size + x] = (float)((Ground.BareHeight((cx - h + x) * (double)Cell, (cz - h + z) * (double)Cell) - oy) / Cell);
+        _hm.MapData = data;
     }
 
     private Vector3 Local(N.Vector3 world) => new((float)(world.X - Origin.X), (float)(world.Y - Origin.Y), (float)(world.Z - Origin.Z));

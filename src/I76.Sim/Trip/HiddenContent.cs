@@ -36,6 +36,12 @@ public static class HiddenContent
     public static readonly string[] RestoredWeapons = ["gsmoke"];
 
     /// <summary>
+    /// The PARTS CATALOG's "Call !" weapons the port makes (<see cref="I76.Formats.Bwd2.CutParts"/>): no shell ever offered them, so
+    /// they are hidden in both games and come back with the setting, as the complete hidden ones do.
+    /// </summary>
+    public static readonly string[] CutWeapons = ["gcrater"];
+
+    /// <summary>
     /// The hidden vehicles that are complete: a model the melee list does not offer, that builds, drives or flies. Those an
     /// install's list does offer (Nitro's tanker and Skeeter's van) or does not have (the balloon, UFO and Phantom on the base
     /// game) drop out by themselves (<see cref="HiddenModels"/>).
@@ -83,7 +89,7 @@ public static class HiddenContent
     /// Hidden Weapons &amp; Cars as the complete hidden ones are.
     /// </summary>
     public static bool IsRestored(string gdf) => RestoredWeapons.Contains(Stem(gdf), StringComparer.OrdinalIgnoreCase)
-        || I76.Formats.Bwd2.RestoredWeapons.Of(gdf) is not null;
+        || CutWeapons.Contains(Stem(gdf), StringComparer.OrdinalIgnoreCase) || I76.Formats.Bwd2.RestoredWeapons.Of(gdf) is not null;
 
     /// <summary>Whether the pickers list a weapon: the stock rule, and with <paramref name="hidden"/> the complete hidden ones too.</summary>
     public static bool Offered(string gdf, bool nitro, bool natk, bool hidden) => !ShellHides(gdf, nitro, natk) || (hidden && IsComplete(gdf));

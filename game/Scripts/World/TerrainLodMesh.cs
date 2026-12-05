@@ -60,12 +60,30 @@ public sealed class TerrainLodMesh
     /// <see cref="Build"/>, kept for the map editor session when the surface is one as built (not edited since): a playtest drops its car where
     /// the last one did, and the coarsest level of every chunk is the same every time. Only for the levels a build asks for up front.
     /// </summary>
-    public static TerrainLodMesh BuildCached(ITerrainSurface surf, int x0, int z0, int level) =>
-        surf is IMapSurface { Key: { } key } && I76.Formats.Vfs.SessionStore.Active
+    public static TerrainLodMesh BuildCached(ITerrainSurface surf, int x0, int z0, int level, I76.Sim.Terrain.Craters? craters = null) =>
+        surf is IMapSurface { Key: { } key } && I76.Formats.Vfs.SessionStore.Active && !Cratered(craters, x0, z0)
             ? I76.Formats.Vfs.SessionStore.GetOrAdd($"lod|{key}|{x0},{z0},{level}", () => Build(surf, x0, z0, level), m => m is null ? 0 : m.Vertices.Length * 72L + m.Indices.Length * 4L)!
-            : Build(surf, x0, z0, level);
+            : Build(surf, x0, z0, level, craters);
 
-    public static TerrainLodMesh Build(ITerrainSurface surf, int x0, int z0, int level)
+    /// <summary>Whether a crater reaches the chunk at sample origin (x0, z0), its border of two vertices included.</summary>
+    public static bool Cratered(I76.Sim.Terrain.Craters? craters, int x0, int z0)
+    {
+        if (craters is null || craters.Count == 0) return false;
+        float s = (float)TerrainSurface.Spacing, lo = -2.5f * s, hi = (TerrainNode.Chunk + 2.5f) * s;
+        foreach (var c in craters.Stamps)
+        {
+            float dx = c.X - x0 * s, dz = c.Z - z0 * s;
+            if (dx + c.Reach > lo && dx - c.Reach < hi && dz + c.Reach > lo && dz - c.Reach < hi) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The chunk's mesh at a level from the surface's points, and with <paramref name="craters"/> the craters on them (the Craterizer's):
+    /// added to the points drawn, their shading and the next level's shape, never to the points handed to the drawn ground's pages
+    /// (those are the surface's, which the simulation shares; it adds the craters itself).
+    /// </summary>
+    public static TerrainLodMesh Build(ITerrainSurface surf, int x0, int z0, int level, I76.Sim.Terrain.Craters? craters = null)
     {
         int n = Quads(level) + 1;
         double stride = (double)TerrainNode.Chunk / Quads(level);   // samples between vertices
@@ -103,13 +121,24 @@ public sealed class TerrainLodMesh
             int a = (int)((fx - pg.X0) / DrawnGround.Step), b = (int)((fz - pg.Z0) / DrawnGround.Step), k = b * (DrawnGround.Quads + 1) + a;
             return (pg.V[k], pg.Shade![k]);
         }
-        System.Numerics.Vector3 P(int i, int j) => p[(j + pad) * m + i + pad];
+        // the craters on what is drawn (pd, qd); the surface's own points (p, q) go to the pages
+        var pd = p; var qd = q;
+        if (Cratered(craters, x0, z0))
+        {
+            pd = (System.Numerics.Vector3[])p.Clone(); qd = (System.Numerics.Vector3[])q.Clone();
+            for (int k = 0; k < pd.Length; k++)
+            {
+                if (craters!.Offset(pd[k].X, pd[k].Z, out float dh, out _, out _)) pd[k].Y += dh;
+                if (craters.Offset(qd[k].X, qd[k].Z, out float sh, out _, out _)) qd[k].Y += sh;
+            }
+        }
+        System.Numerics.Vector3 P(int i, int j) => pd[(j + pad) * m + i + pad];
         var split = new TerrainSplit.Window(surf, x0, z0, TerrainNode.Chunk);
         // the normal at grid point (i, j) from the neighbours `st` points away (game frame)
         System.Numerics.Vector3 N(int i, int j, int st)
         {
-            var tx = q[(j + pad) * m + i + st + pad] - q[(j + pad) * m + i - st + pad];
-            var tz = q[(j + st + pad) * m + i + pad] - q[(j - st + pad) * m + i + pad];
+            var tx = qd[(j + pad) * m + i + st + pad] - qd[(j + pad) * m + i - st + pad];
+            var tz = qd[(j + st + pad) * m + i + pad] - qd[(j - st + pad) * m + i + pad];
             var c = System.Numerics.Vector3.Cross(tz, tx);
             return System.Numerics.Vector3.Normalize(c);
         }
@@ -179,7 +208,7 @@ public sealed class TerrainLodMesh
             var ps = new float[n * n];
             var pm = new bool[c * c];
             for (int j = 0; j < n; j++)
-                for (int i = 0; i < n; i++) { pv[j * n + i] = P(i, j); ps[j * n + i] = q[(j + pad) * m + i + pad].Y; }
+                for (int i = 0; i < n; i++) { pv[j * n + i] = p[(j + pad) * m + i + pad]; ps[j * n + i] = q[(j + pad) * m + i + pad].Y; }
             for (int j = 0; j < c; j++)
                 for (int i = 0; i < c; i++) pm[j * c + i] = split.Main(level, i, j);
             shared.Offer(DrawnGround.Make(x0, z0, level, pv, ps, pm));

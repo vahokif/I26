@@ -190,6 +190,9 @@ public partial class CombatView : Node3D
         _caltrops = new CaltropPatches { Name = "Caltrops", GroundAt = DrawnY, Origin = Origin };
         AddChild(_caltrops);
         yield return null;
+        // the Craterizer's bombs, the craters' scorches and the ground redrawn under them
+        AddChild(new CraterView { Name = "Craters", Combat = Combat, Origin = Origin, GroundAt = DrawnY, Builder = Builder, Modern = () => IsModern });
+        yield return null;
         _chem = new ChemClouds { Name = "ChemClouds", SceneLight = SceneLight, Texture = ImageByStem };
         AddChild(_chem);
         yield return null;
@@ -857,6 +860,17 @@ public partial class CombatView : Node3D
                         continue;
                     }
                     break;
+                // a Craterizer bomb going off (Combat.Craterizer): a car's death explosion grown to the blast's size, and its sound
+                case Impact i when i.Kind == I76.Sim.Weapons.Combat.CraterKind:
+                    Sound(i.Sound, i.At, 0, Ds3d.LoudMinDistance);
+                    if (IsModern && _fx.HasExplosions)
+                    {
+                        _fx.Explode(G(i.At), 13f, 5.0, new Color(0.22f, 0.19f, 0.15f), 1f);
+                        I76.Game.World.BrushImpacts.Blast(G(i.At), 14f, 1f);
+                    }
+                    else if (Combat.Effects(i.Effect) is { } cx && Sprites?.Get(cx) is { } clook) Animate(clook with { Size = clook.Size * 2.5f }, i.At);
+                    else Flash(i.At, 6f, 1.0);
+                    break;
                 case Impact i:
                     // The impact's voice is flagged 0x200, min distance 100
                     Sound(i.Sound, i.At, -2, Ds3d.LoudMinDistance);
@@ -1011,7 +1025,9 @@ public partial class CombatView : Node3D
             // how far it has come from the muzzle by this frame: neither look draws it further back than that
             float flown = I76.Formats.Assembly.TracerLength.Flown(r.Travelled, step.Length(), alpha);
             // the round's own model, posed as the sim has it (mines lie flat once they settle)
-            var model = HasModel(r) ? OrdnanceMesh(LookOf(r)) : null;
+            // (a Craterizer bomb is drawn by CraterView)
+            bool bomb = r.Kind == I76.Sim.Weapons.Combat.CraterKind;
+            var model = HasModel(r) && !bomb ? OrdnanceMesh(LookOf(r)) : null;
             var mi = _models[i];
             mi.Visible = model is not null && !(modern && r.Kind is 0xc or 0xe or 0x11 or 0x15); // the modern look draws the fireball as ModernFx.Fireball, oil as decals (OilSlicks), fire as FireDrops and caltrops as jacks (CaltropPatches)
             if (model is not null)
@@ -1054,7 +1070,7 @@ public partial class CombatView : Node3D
             }
             if (body is null) continue;
             // the round itself: a bar along its flight (in the modern look only rockets keep a body)
-            body.Visible = model is null && (!modern || rocket);
+            body.Visible = model is null && !bomb && (!modern || rocket);
             if (!body.Visible) continue;
             var shellMat = r.Kind == 6 && !rocket ? ShellMaterial() : null;
             body.Mesh = shellMat is not null ? _shell : _box;

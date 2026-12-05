@@ -5,7 +5,8 @@
     <RootNamespace>I76.Game</RootNamespace>
   </PropertyGroup>
   <!-- I26ReadyToRun=true (an environment variable is a property): an export's assemblies compiled ahead (ReadyToRun), so a mission's
-       first shot, hit and death run no JIT (crossgen2 is a generic Linux binary: on NixOS run the export in an FHS shell, steam-run) -->
+       first shot, hit and death run no JIT. tools/release.sh sets it for every export; its crossgen2 is the flake's (I26Crossgen2Dir,
+       Directory.Build.targets), as NuGet's is a generic Linux binary that NixOS cannot run -->
   <PropertyGroup Condition="'$(I26ReadyToRun)' == 'true'">
     <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>

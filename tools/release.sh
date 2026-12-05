@@ -10,6 +10,15 @@
 # .NET data folder (self-contained: the player needs no .NET), the dedicated server (launcher i26-server[.exe]; its few files sit in the data folder, sharing the runtime), README.txt and
 # THIRD-PARTY-NOTICES.txt. No game data.
 #
+# Every export's assemblies, and the dedicated server's, are compiled ahead (ReadyToRun: I26ReadyToRun=true, game/I76.Game.csproj
+# and tools/I76.Server/I76.Server.Tool.csproj), so a mission's first shot, hit and death run no JIT and a load starts a second
+# sooner (about +11 MB a zip). crossgen2 compiles them for each target (win-x64, linux-x64, linux-arm64, osx-x64, osx-arm64,
+# linux-arm) from this Linux x64 host. It is the flake's (nixpkgs' build of Microsoft.NETCore.App.Crossgen2.linux-x64, the
+# SDK's version, from the binary cache): the release shell names its folder in I26Crossgen2Dir and Directory.Build.targets
+# runs it in place of the NuGet package's, a generic Linux binary that NixOS cannot run. The same one runs on NixOS and on the
+# GitHub runners (Ubuntu with Nix): no FHS shell, nothing built. Each data folder is checked to hold ReadyToRun code for its
+# target (r2rcheck below).
+#
 # The arm64 zip (executable i26.arm64, Godot's name for it) is the Linux game and server again, for aarch64 machines
 # (a Pi 4/5, an ARM laptop, Asahi). ARM GPUs generally lack BC7/S3TC, so its pck carries the ETC2/ASTC texture
 # variants (the same project setting as the macOS arm64 half). The runtime pack is NuGet's linux-arm64. The terrain's
@@ -66,6 +75,8 @@ export XDG_DATA_HOME=$cache/xdg
 # patch version than the SDK's makes the publish take the official pack from NuGet (needs glibc 2.16), and
 # the same for win-x64. MSBuild reads this environment variable as a property; Godot's own publish sees it.
 export RuntimeFrameworkVersion=${I26_DOTNET_RUNTIME:-8.0.30}
+# the exports and the server publishes compiled ahead (ReadyToRun, see the top); the dev builds below unset it
+export I26ReadyToRun=true
 
 # 2. stamp the version for this export only: "0.1.0 (3e3e5b5)", "-dirty" after the hash if tracked files have changes
 # (the menu's corner, the log's first line and the README's first line show it, so a tester's build can be told apart)
@@ -106,8 +117,8 @@ logged() {
 logged import run godot-mono --headless --path game --import || echo "(the import's exit status is ignored, going on)" >&2
 # the terrain's material pack, compressed here because an export's engine has no texture compressor (it would fall back to RGBA8,
 # four times the video memory): game/ground/pack.bin, BPTC and ASTC, packed by the include_filter of the presets (World/TerrainMaterials.cs)
-(unset RuntimeFrameworkVersion; cd game && logged dev-build run dotnet build) || { echo "the dev build for the ground pack failed: run dotnet build in game/" >&2; exit 1; }
-(unset RuntimeFrameworkVersion; run godot-mono --headless --path game -- --bake-ground-pack "$here/game/ground/pack.bin") || { echo "baking the ground pack failed" >&2; exit 1; }
+(unset RuntimeFrameworkVersion I26ReadyToRun; cd game && logged dev-build run dotnet build) || { echo "the dev build for the ground pack failed: run dotnet build in game/" >&2; exit 1; }
+(unset RuntimeFrameworkVersion I26ReadyToRun; run godot-mono --headless --path game -- --bake-ground-pack "$here/game/ground/pack.bin") || { echo "baking the ground pack failed" >&2; exit 1; }
 [ -s game/ground/pack.bin ] || { echo "game/ground/pack.bin is missing" >&2; exit 1; }
 run godot-mono --headless --path game --export-release "Windows x64"
 run godot-mono --headless --path game --export-release "Linux x86_64"
@@ -122,10 +133,11 @@ run godot-mono --headless --path game --export-release "Linux arm64"
 # the exports built game/.godot/mono/temp with the release runtime version: drop that and build the dev
 # assemblies again without it, or the next editor or dev run finds no game classes ("Cannot instantiate C# script")
 rm -rf game/.godot/mono/temp/bin game/.godot/mono/temp/obj 2>/dev/null || true
-(unset RuntimeFrameworkVersion; cd game && logged dev-rebuild run dotnet build) || { echo "the dev rebuild failed: run dotnet build in game/" >&2; exit 1; }
+(unset RuntimeFrameworkVersion I26ReadyToRun; cd game && logged dev-rebuild run dotnet build) || { echo "the dev rebuild failed: run dotnet build in game/" >&2; exit 1; }
 
 # the dedicated server (tools/I76.Server) shares the game export's .NET runtime: it is published self-contained (not
-# single-file) against the same RuntimeFrameworkVersion, and only i26-server.dll/.deps.json/.runtimeconfig.json go into
+# single-file) against the same RuntimeFrameworkVersion and compiled ahead as the game is (I26ReadyToRun: its libraries, LiteNetLib,
+# YamlDotNet, ..., are then the same ReadyToRun files as the game's copies, which add_server checks byte for byte), and only i26-server.dll/.deps.json/.runtimeconfig.json go into
 # the game's data folder (step 5); the launcher next to i26.exe is the published apphost with its embedded
 # relative app path patched to that folder. The artifacts go under the cache, so the dev builds' obj/bin are not touched.
 rids=(win-x64 linux-x64 linux-arm64)
@@ -176,6 +188,65 @@ PY
 }
 echo -n "linux arm64 build: "; elfcheck aarch64 "$out/linux-arm64/i26.arm64" "$out"/linux-arm64/data_I76.Game_* "$cache/server-linux-arm64"
 echo -n "linux x86_64 build: "; elfcheck x86_64 "$out/linux/i26.x86_64" "$out"/linux/data_I76.Game_* "$cache/server-linux-x64"
+# every managed assembly of ours (the game's, Godot's and the libraries') holds ReadyToRun code for its target: the CLI header's
+# ManagedNativeHeader points to a READYTORUN_HEADER ("RTR"), and the PE machine is the target's architecture XOR its OS (Windows 0,
+# Linux 0x7b79, macOS 0x4644), so a Windows image in the Linux zip fails too. The runtime pack's own images must match as well.
+r2rcheck() {   # r2rcheck OS-ARCH DIR-OR-FILE...
+python3 - "$@" <<'PY'
+import os, struct, sys
+want, *paths = sys.argv[1:]
+osx = {"windows": 0, "linux": 0x7B79, "osx": 0x4644}
+arch = {"x64": 0x8664, "arm64": 0xAA64, "arm": 0x01C4}
+o, a = want.split("-")
+M = arch[a] ^ osx[o]
+def info(f):   # None if not a managed PE; else (machine, ReadyToRun major.minor or None)
+    b = open(f, "rb").read()
+    if b[:2] != b"MZ": return None
+    pe, = struct.unpack_from("<I", b, 0x3c)
+    if b[pe:pe + 4] != b"PE\0\0": return None
+    mach, nsec = struct.unpack_from("<HH", b, pe + 4)
+    opt = pe + 24; optsz, = struct.unpack_from("<H", b, pe + 20)
+    magic, = struct.unpack_from("<H", b, opt)
+    dd = opt + (112 if magic == 0x20b else 96)
+    clr, _ = struct.unpack_from("<II", b, dd + 14 * 8)
+    if clr == 0: return None
+    secs = [struct.unpack_from("<IIII", b, opt + optsz + 40 * i + 8) for i in range(nsec)]   # vsize, va, rawsize, rawptr
+    def off(rva):
+        for vs, va, rs, rp in secs:
+            if va <= rva < va + max(vs, rs): return rva - va + rp
+        raise ValueError(f"{f}: RVA {rva:#x} in no section")
+    c = off(clr)
+    mnh, = struct.unpack_from("<I", b, c + 64)
+    if mnh == 0: return (mach, None)
+    sig, major, minor = struct.unpack_from("<IHH", b, off(mnh))
+    return (mach, f"{major}.{minor}") if sig == 0x00525452 else (mach, None)
+runtime = lambda n: n.startswith(("System.", "Microsoft.")) or n in ("mscorlib.dll", "netstandard.dll", "WindowsBase.dll")
+ours, rt, bad = [], 0, []
+for p in paths:
+    files = [os.path.join(d, f) for d, _, fs in os.walk(p) for f in fs] if os.path.isdir(p) else [p]
+    for f in sorted(files):
+        if not f.endswith(".dll"): continue
+        i = info(f)
+        if i is None: continue
+        n = os.path.basename(f); mach, r2r = i
+        if runtime(n):
+            if r2r: rt += 1
+            if (r2r and mach != M) or (n == "System.Private.CoreLib.dll" and not r2r): bad.append(f"{n}: machine {mach:#x}, ReadyToRun {r2r}")
+            continue
+        if not r2r or mach != M: bad.append(f"{n}: machine {mach:#x} (wanted {M:#x}), ReadyToRun {r2r}")
+        else: ours.append(n)
+if bad: sys.exit(f"not ReadyToRun for {want}: " + "; ".join(bad[:8]) + (f"; and {len(bad) - 8} more" if len(bad) > 8 else ""))
+if not ours: sys.exit("no assemblies of ours found in " + " ".join(paths))
+print(f"{len(ours)} assemblies ReadyToRun for {want} ({', '.join(sorted(set(ours)))}), runtime's {rt} too")
+PY
+}
+for t in windows-x64:win linux-x64:linux linux-arm64:linux-arm64; do
+    echo -n "${t#*:} export: "; r2rcheck "${t%:*}" "$out"/${t#*:}/data_I76.Game_*
+done
+for rid in "${rids[@]}"; do
+    t=$rid; [ $rid = win-x64 ] && t=windows-x64
+    echo -n "server ($rid): "; r2rcheck "$t" "$cache/server-$rid"
+done
 
 # 4. nothing that must not ship
 # user://log_settings.cfg is only the name of the settings-override file in project.binary, not a packed file
@@ -299,6 +370,12 @@ case $(basename "$(ls -d "$tpl"/* | head -1)") in
     4.[0-7].*) ;;
     *) echo "note: this Godot signs the entitlements correctly (godotengine/godot#124317 is fixed in 4.8): the rcodesign re-sign in release.sh can go" >&2 ;;
 esac
+# (before the re-sign, which seals the bundle as it is)
+for a in arm64:arm64 x86_64:x64; do
+    d=$(find "$stage/I26.app" -maxdepth 3 -type d -name "data_I76.Game_macos_${a%:*}")
+    [ -n "$d" ] || { echo "macOS: no data_I76.Game_macos_${a%:*} in the bundle" >&2; exit 1; }
+    echo -n "macOS ${a%:*}: "; r2rcheck osx-${a#*:} "$d"
+done
 run rcodesign sign "$stage/I26.app" >"$cache/rcodesign.log" 2>&1 || { tail -30 "$cache/rcodesign.log" >&2; echo "rcodesign failed" >&2; exit 1; }
 sed -e "s/@VERSION@/$ver/g" -e "s/@BUILD@/$stamp/g" tools/release/README.txt > "$stage/README.txt"
 cp tools/release/THIRD-PARTY-NOTICES.txt "$stage/"

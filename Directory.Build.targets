@@ -1,0 +1,18 @@
+<Project>
+  <!-- I26Crossgen2Dir (an environment variable is a property; the flake's release shell sets it): a ReadyToRun publish runs the
+       crossgen2 in that folder, and its JIT for the target, instead of the NuGet package's. NuGet's is a generic Linux binary
+       that NixOS cannot run; the flake's is nixpkgs' build of the same version. The target OS and architecture stay the SDK's. -->
+  <Target Name="I26Crossgen2" AfterTargets="ResolveReadyToRunCompilers" Condition="'$(I26Crossgen2Dir)' != '' and '@(Crossgen2Tool)' != ''">
+    <Error Condition="!Exists('$(I26Crossgen2Dir)/crossgen2')" Text="I26Crossgen2Dir: no crossgen2 in $(I26Crossgen2Dir)" />
+    <ItemGroup>
+      <_I26Crossgen2Tool Include="@(Crossgen2Tool->'$(I26Crossgen2Dir)/crossgen2')" DotNetHostPath="" />
+      <!-- (an 8.0 crossgen2 is one executable that loads the JIT for the target from its own folder; JitPath is set only for the older
+           crossgen2.dll form) -->
+      <_I26Crossgen2Tool JitPath="$(I26Crossgen2Dir)/$([System.IO.Path]::GetFileName('%(_I26Crossgen2Tool.JitPath)'))" Condition="'%(_I26Crossgen2Tool.JitPath)' != ''" />
+      <Crossgen2Tool Remove="@(Crossgen2Tool)" />
+      <Crossgen2Tool Include="@(_I26Crossgen2Tool)" />
+    </ItemGroup>
+    <Error Condition="'%(Crossgen2Tool.JitPath)' != '' and !Exists('%(Crossgen2Tool.JitPath)')" Text="I26Crossgen2Dir: no %(Crossgen2Tool.JitPath)" />
+    <Message Importance="high" Text="ReadyToRun for %(Crossgen2Tool.TargetOS)-%(Crossgen2Tool.TargetArch): %(Crossgen2Tool.Identity)" />
+  </Target>
+</Project>

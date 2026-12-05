@@ -175,14 +175,14 @@ public partial class ObjectEditor
     private static string HoverText(CatalogueItem it)
     {
         if (it.Marker is MarkerKind.Spawn or MarkerKind.Regen or MarkerKind.Checkpoint) return it.Label;
-        string use = it.Category == ObjectCategory.Scripted ? "needs a mission script" : it.NotInStockMaps ? "in no stock map" : it.NitroMapsOnly ? "Nitro Pack maps only" : it.InMelee ? "in melee maps" : "campaign only";
+        string use = it.MeleeNote is { } note ? note : it.NotInStockMaps ? "in no stock map" : it.NitroMapsOnly ? "Nitro Pack maps only" : it.InMelee ? "in melee maps" : "campaign only";
         return $"{(it.Description is { } d ? d + "   " : "")}{it.Name.ToUpperInvariant()}   {it.Width:0.#} x {it.Depth:0.#} m, {it.Height:0.#} m high   type {it.Type:x}{(it.NotInStockMaps || it.NitroMapsOnly ? "" : $"   placed {it.Placed}x in {it.Maps} maps")}   {use}";
     }
 
     /// <summary>What the line beside the buttons says when nothing is hovered.</summary>
     private string TabNote() => (_search?.Text.Length ?? 0) > 0 ? "" : _tab switch
     {
-        ObjectCategory.Scripted => "These need a mission script: placed in a melee they just stand there",
+        ObjectCategory.Scripted => "Vehicles attack the player and guns fire at the player in a single-player melee; online they stand idle. Gates need a mission script",
         ObjectCategory.RoadPieces => "Painted into the ground, turned by quarter turns, centred on a road they lie along. Junctions and road ends are the road tool's",
         _ => "",
     };
@@ -207,7 +207,7 @@ public partial class ObjectEditor
         foreach (var it in _shown)
         {
             int idx = _list.AddItem(it.Marker is MarkerKind.Spawn or MarkerKind.Regen or MarkerKind.Checkpoint ? it.Label : WrapLabel(it.Title), _thumbs!.Get(it) ?? Placeholder());
-            _list.SetItemTooltip(idx, it.Tooltip() + (it.NeedsScript ? "\nInert in a melee: only a mission script drives it." : it.InMelee || it.NotInStockMaps || it.NitroMapsOnly ? "" : "\nPlaced by campaign missions only (harmless in a melee)."));
+            _list.SetItemTooltip(idx, it.Tooltip() + (it.NeedsScript ? "" : it.InMelee || it.NotInStockMaps || it.NitroMapsOnly ? "" : "\nPlaced by campaign missions only (harmless in a melee)."));
             if (it == Armed) _list.Select(idx);
             if (!it.InMelee && it.Marker == MarkerKind.None) _list.SetItemCustomFgColor(idx, new Color(HudStyle.ParchmentDim, 0.8f));
             _thumbs.Request(it, true);
@@ -471,7 +471,7 @@ public partial class ObjectEditor
             Row("HEADING", Field((e.Yaw * 180 / MathF.PI).ToString("0", System.Globalization.CultureInfo.InvariantCulture), t => MoveTo(e, e.Position.X, e.Position.Z, ParseF(t, e.Yaw * 180 / MathF.PI) * MathF.PI / 180), true));
             if (item is { Area: > 0 } && e.Role == MapRole.Object)
             {
-                var info = new Label { Text = $"{item.Width:0.#} x {item.Depth:0.#} m, {item.Height:0.#} m high" + (item.NeedsScript ? "\nneeds a mission script" : "") };
+                var info = new Label { Text = $"{item.Width:0.#} x {item.Depth:0.#} m, {item.Height:0.#} m high" + (item.MeleeNote is { } mn ? "\n" + mn : "") };
                 EditorStyle.Body(info, 14 * s, dim: true); _inspectBox.AddChild(info);
             }
         }

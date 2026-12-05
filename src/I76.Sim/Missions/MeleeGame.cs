@@ -178,6 +178,13 @@ public sealed partial class MeleeGame
     /// <summary>The player's car file (the player's vehicle file), for a regen's fresh car.</summary>
     public required string PlayerCar { get; init; }
     public MeleeRules Rules { get; init; } = MeleeRules.SinglePlayer;
+    /// <summary>
+    /// The arena's own cars and helicopters (its placed vehicles, a gun emplacement excepted), on the AI's list from the load as
+    /// the original's object loader makes them. Single player: every frame each is ordered to attack the player like the
+    /// opponents, takes the wave's skill, scores a kill and leaves 10 s after its death, counting toward the wave's end. A
+    /// network melee gives them no order: they stand where the map put them.
+    /// </summary>
+    public IReadOnlyList<Entity> MapCars { get; init; } = [];
 
     /// <summary>The human drivers: the player alone in single player, those added in a network melee.</summary>
     public List<MeleePlayer> Players { get; } = [];
@@ -418,11 +425,17 @@ public sealed partial class MeleeGame
         return e;
     }
 
-    /// <summary>setAllAggression: every opponent's skill n, n and aggression row n − 1.</summary>
+    /// <summary>setAllAggression: every AI car's skill n, n and aggression row n − 1 (the arena's own cars too).</summary>
     private void SetAllAggression(int n)
     {
-        foreach (var e in _opponents) SetAggression(e, n);
+        foreach (var e in AiCars()) if (!e.Removed) SetAggression(e, n);
     }
+
+    /// <summary>
+    /// The AI's vehicle list as the original walks it: by team (0 to 7), and within a team as they were made, so the arena's own
+    /// cars (made by the load) before the opponents (made after it, and again each wave).
+    /// </summary>
+    private IEnumerable<Entity> AiCars() => MapCars.Concat(_opponents).OrderBy(e => e.Team);
 
     private void SetAggression(Entity e, int n)
     {
@@ -443,10 +456,11 @@ public sealed partial class MeleeGame
                 _endAt = Host.Now + 5f;
                 foreach (var p in Players.Where(p => p.Car == pv)) { p.Destroyed = true; p.Deaths++; }
             }
-            foreach (var e in _opponents)
+            foreach (var e in AiCars())
                 if (!e.Dead && !e.Removed) Host.Order(e, player, AiOrder.Attack, null, 0);
         }
-        foreach (var e in _opponents.ToList())
+        // the opponents and the arena's own cars alike: a kill scores, a wreck leaves the world and counts toward the wave
+        foreach (var e in AiCars().ToList())
         {
             if (e.Removed || e.Vehicle is not { } v) continue;
             // the kill credit, on the hit that destroyed it (the host marks the player's kills)
@@ -469,7 +483,7 @@ public sealed partial class MeleeGame
     /// <summary>The whole roster again, one skill step better, the attacker cap one higher.</summary>
     private void NextWave()
     {
-        _credited.Clear();
+        _credited.RemoveWhere(e => !MapCars.Contains(e));   // (an arena car dying as the wave turns is still credited once)
         SpawnRoster();
         Aggression = System.Math.Max(Aggression - 1, 1);
         SetAllAggression(Aggression);

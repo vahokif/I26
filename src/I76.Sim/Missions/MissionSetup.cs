@@ -304,6 +304,23 @@ public sealed partial class MissionSetup
         return n => map.GetValueOrDefault(n);
     }
 
+    /// <summary>
+    /// A placement a melee arena's object loader makes as a vehicle: a .vcf (a car, a helicopter, a gun emplacement) with a class id
+    /// the loader makes, not one of its keywords (spawn, regen and check go into tables). The player's flag (0x10) is left out: the
+    /// melee builds the player at a spawn point, and the original would load such a placement as a second copy of the player's car
+    /// (no stock or community arena has one).
+    /// </summary>
+    public static bool MapVehicle(Placement p) =>
+        p.Definition?.EndsWith(".vcf", StringComparison.OrdinalIgnoreCase) == true && !p.Refused && !p.Object.IsPlayer && !MeleeKeyword(p.Object.Name);
+
+    /// <summary>The object loader's melee names, after a leading '#': "spawn" and "check" (prefixes of 5) and "regen".</summary>
+    internal static bool MeleeKeyword(string name)
+    {
+        var n = name.TrimStart('#');
+        return n.StartsWith("spawn", StringComparison.OrdinalIgnoreCase) || n.StartsWith("check", StringComparison.OrdinalIgnoreCase)
+            || n.Equals("regen", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>A melee's game, when the mission was set up as one.</summary>
     public MeleeGame? Melee { get; init; }
 
@@ -411,7 +428,11 @@ public sealed partial class MissionSetup
         def ??= coop is not null && IsCar(at?.Definition) ? at!.Definition! : "vppirna1.vcf";
         at ??= new Placement(new PlacedObject(def, 0x10, [1, 0, 0, 0, 1, 0, 0, 0, 1], origin, new byte[0x64]), def);
 
-        var order = network ? [] : melee is not null ? [at] : w.Placements.Where(p => IsCar(p.Definition) && p != at).Prepend(at).ToList();
+        // a melee arena's own vehicles (cars, helicopters, gun emplacements) are made by the object loader as a mission's are,
+        // after the player's car (a network melee's players join later): MapVehicle
+        var order = network ? w.Placements.Where(MapVehicle).ToList()
+            : melee is not null ? w.Placements.Where(MapVehicle).Prepend(at).ToList()
+            : w.Placements.Where(p => IsCar(p.Definition) && p != at).Prepend(at).ToList();
         var cars = new List<(Placement, string, Vehicle)>();
         var byPlacement = new Dictionary<Placement, Vehicle>();
         foreach (var p in order)
@@ -506,6 +527,9 @@ public sealed partial class MissionSetup
             game = new MeleeGame
             {
                 World = world, Host = host, Rand = rand, Roster = melee, PlayerCar = def, Rules = meleeRules ?? MeleeRules.SinglePlayer,
+                // the arena's own cars and helicopters, in load order: the AI's list takes them as the object loader makes them (a gun
+                // emplacement is not on it)
+                MapCars = [.. entities.Where(e => e.Vehicle is { ObjectClass: not 8 } v && v != world.Player && byPlacement.ContainsValue(v))],
                 // the load: the car with its damage state; the opponents have no specials (SPEC 0 three times)
                 Build = (vcf, player) =>
                 {
@@ -588,7 +612,7 @@ public sealed partial class MissionSetup
         foreach (var (p, _, v) in cars)
             if (v.ObjectClass == 9)
             {
-                HeliStep.Setup(v, world.IsPlayerSide(v));
+                HeliStep.Setup(v, world.IsPlayerSide(v), network);   // a network session's post-load: in the air, 20 up
             }
         // gun emplacements: the emplacement's creation's block, no car damage state; the
         // placement's static collider is theirs (a type-2-like per-node box collider), and when they die it keeps

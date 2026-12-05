@@ -9,7 +9,8 @@ using I76.Formats.Vfs;
 namespace I76.Editor.Objects;
 
 /// <summary>
-/// The palette's groups. <see cref="Scripted"/> holds what only a mission script drives (vehicles, gun emplacements, helicopters, gates);
+/// The palette's groups. <see cref="Scripted"/> holds the vehicles, gun emplacements and helicopters (in a melee the game's AI drives
+/// them: <see cref="CatalogueItem.MeleeNote"/>) and the gates, which only a mission script opens;
 /// <see cref="RoadPieces"/> the flat road pieces placed by hand (runway, start and finish lines: <see cref="ObjectCatalogue.HandPieces"/>).
 /// </summary>
 public enum ObjectCategory { Buildings, Structures, Roadside, Props, Vegetation, Fences, RoadPieces, Markers, Scripted }
@@ -92,8 +93,19 @@ public sealed class CatalogueItem
     public bool CarriesRoad => Category == ObjectCategory.Structures;
     /// <summary>The road is cut where this structure carries it (a bridge's or ramp's deck is the road there); a tunnel is laid over the road, which runs through it.</summary>
     public bool CutsRoad => CarriesRoad && !IsTunnel;
-    /// <summary>Needs the mission script to do anything: placed, it is inert in a melee.</summary>
+    /// <summary>In the Scripted group: a vehicle, gun or helicopter (<see cref="IsVehicle"/>), or a gate a script opens.</summary>
     public bool NeedsScript => Category == ObjectCategory.Scripted;
+    /// <summary>A car, helicopter or gun emplacement (a .vcf; ODEF type 1, 8 or 9): the melee's AI drives it.</summary>
+    public bool IsVehicle => Definition.EndsWith(".vcf", StringComparison.OrdinalIgnoreCase) || Type is 1 or 8 or 9;
+    /// <summary>
+    /// What a Scripted item does in a map with no mission script (every melee, race and CTF map), as the original plays it: a
+    /// single-player melee orders every car and helicopter to attack the player and its guns fire at the player; a network game
+    /// gives them no orders and its guns hold fire; a gate stays shut. Null for anything else.
+    /// </summary>
+    public string? MeleeNote => !NeedsScript ? null
+        : !IsVehicle ? "stays shut: only a mission script opens it"
+        : Type == 8 ? "single-player melee: fires at the player; online: holds fire"
+        : "single-player melee: attacks the player; online: stands idle";
     /// <summary>Bridges are looked up by the road AI only when they lie along an axis (the engine logs "bridge not orthogonal" for a slanted one).</summary>
     public bool AxisAligned => Type == 0xc;
     /// <summary>The Complete Asset Bible's description of the object, or null.</summary>
@@ -112,7 +124,7 @@ public sealed class CatalogueItem
     public string Tooltip()
     {
         if (Marker != MarkerKind.None) return Label;
-        string kind = Category == ObjectCategory.Scripted ? "needs a mission script" : NotInStockMaps ? "not in any stock map" : NitroMapsOnly ? "placed by the Nitro Pack's maps only" : InMelee ? "used by melee maps" : "campaign missions only";
+        string kind = MeleeNote is { } note ? note : NotInStockMaps ? "not in any stock map" : NitroMapsOnly ? "placed by the Nitro Pack's maps only" : InMelee ? "used by melee maps" : "campaign missions only";
         string placed = NotInStockMaps || NitroMapsOnly ? $"type {Type:x}" : $"type {Type:x}, placed {Placed} times in {Maps} maps";
         return $"{(Description is { } d ? d + "\n" : "")}{Name.ToUpperInvariant()}\n{Width:0.#} x {Depth:0.#} m, {Height:0.#} m high\n{placed}\n{kind}";
     }

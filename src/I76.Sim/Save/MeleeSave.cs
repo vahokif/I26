@@ -17,6 +17,7 @@ public sealed partial class MeleeGame
             .Saved(nameof(Ctf), nameof(_races), nameof(_overAt), nameof(Winner), nameof(WinningTeam), nameof(WinCount), nameof(TimeUp), nameof(_departed), nameof(Players), nameof(Aggression), nameof(AttackCap),
                 nameof(PlayerDestroyed), nameof(_opponents), nameof(_rosterSlot), nameof(_credited), nameof(_alive), nameof(_endAt), nameof(_over), nameof(_started))
             .Structural("the arena's points, from the mission file", nameof(Spawns), nameof(Regens), nameof(TeamSpawns), nameof(Checkpoints))
+            .Structural("the arena's own vehicles, made by the mission build (their state is their entities' and cars')", nameof(MapCars))
             .Structural("the mission build's world, host, rand stream and car factory, and the session's roster and rules",
                 nameof(World), nameof(Host), nameof(Rand), nameof(Build), nameof(Roster), nameof(PlayerCar), nameof(Rules), nameof(Explode))
             .Transient("the host's hooks", nameof(Message), nameof(LapCounted), nameof(Spawned), nameof(Removed), nameof(PlayerRenewed));

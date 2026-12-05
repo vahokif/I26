@@ -370,6 +370,10 @@ public sealed partial class MeleeHost : IModeHost
         };
         if (Setup.World.Ground is IHasStatics hs)
             foreach (var so in hs.World.Objects) _structureSerial[so] = so.NetId & 0xffffff;
+        // a melee arena's own vehicles: one whose file is not in the archive (a map's own variant in addon\) is named by its
+        // content, as a bot's car is, so that a client without the file builds the same car
+        if (Setup.Melee is not null)
+            foreach (var (_, def, v) in Setup.Cars) _defs[v] = ServedOwn(def);
         _spawned.Clear();     // the AI fill is in the roster every join gets
         Mode.Opened();
         _spawned.Clear();     // and so are the bots

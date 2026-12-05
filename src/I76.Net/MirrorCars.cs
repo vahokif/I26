@@ -18,9 +18,22 @@ public interface IMirrorCars
     void Rebuild(Vehicle v, Vehicle fresh, bool human);
 }
 
-/// <summary>The network melee's cars: <see cref="MeleeGame.Build"/> and <see cref="MeleeGame.Rebuild"/>.</summary>
+/// <summary>
+/// The network melee's cars: <see cref="MeleeGame.Build"/> and <see cref="MeleeGame.Rebuild"/>; the arena's own vehicles (its
+/// placed cars, helicopters and gun emplacements) as the mirror's mission build made them, numbered as the server's.
+/// </summary>
 public sealed class MeleeMirrorCars(MeleeGame game) : IMirrorCars
 {
-    public Vehicle Build(int serial, string def, bool human) => game.Build(def, human);
+    private readonly Dictionary<int, Vehicle> _arena = [];
+
+    /// <summary>The arena's own vehicles as built, by serial; the world is emptied of them, to be filled by the server's word.</summary>
+    public void Prepare(SimSession session)
+    {
+        foreach (var v in session.World.Vehicles) _arena[v.NetId & 0xffffff] = v;
+        session.World.Vehicles.Clear();
+    }
+
+    public Vehicle Build(int serial, string def, bool human) =>
+        !human && _arena.TryGetValue(serial, out var v) && string.Equals(v.Definition, def, StringComparison.OrdinalIgnoreCase) ? v : game.Build(def, human);
     public void Rebuild(Vehicle v, Vehicle fresh, bool human) => MeleeGame.Rebuild(v, fresh, game.Rand, human, game.Rules.Network);
 }

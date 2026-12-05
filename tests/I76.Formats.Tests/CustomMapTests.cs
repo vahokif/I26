@@ -166,6 +166,60 @@ public class CustomMapTests(ITestOutputHelper output)
         Assert.Equal("t14.ACT", a.Palette);
     }
 
+    /// <summary>
+    /// The pack's arenas with vehicles of their own (placed cars, helicopters, the UFO, gun emplacements): the original's object
+    /// loader makes them in a melee as in a mission. A single-player melee orders every car and helicopter to attack the player
+    /// (they drive at it) and its guns fire at the player; a network melee makes them and gives them no order.
+    /// </summary>
+    [CustomMapsFact]
+    public void PackArenasMakeTheirOwnVehicles()
+    {
+        using var s = new ScratchInstall(NitroFactAttribute.Dir!, CustomMapsFactAttribute.Dir!);
+        var vfs = new AssetVfs(s.Install);
+        var asm = new ModelAssembler(vfs);
+        // map: (cars and helicopters, gun emplacements) as placed
+        var expect = new Dictionary<string, (int Ai, int Guns)>
+        {
+            ["moonshin.cbt"] = (11, 0), ["clonecyn.cbt"] = (1, 10), ["birdie.cbt"] = (3, 0), ["dojo.cbt"] = (2, 1),
+            ["Coaster.rac"] = (13, 0), ["windtail.rac"] = (3, 0), ["shrooms.rac"] = (4, 0),
+        };
+        foreach (var (file, (ai, guns)) in expect)
+        {
+            var w = new MissionWorld(vfs, asm, s.Install.FindMission(file)!);
+            var setup = MissionSetup.Build(vfs, w, asm, "vppirna1.vcf", rand: new I76.Sim.Rng.CrtRand(1), melee: []);
+            var game = setup.Melee!;
+            var own = setup.World.Vehicles.Where(v => v != setup.World.Player).ToList();
+            int nGuns = own.Count(v => v.IsEmplacement);
+            output.WriteLine($"{file}: {game.MapCars.Count} cars and helicopters ({string.Join(",", game.MapCars.Select(e => e.Name).Distinct())}), {nGuns} guns");
+            Assert.Equal(ai, game.MapCars.Count);
+            Assert.Equal(guns, nGuns);
+            Assert.Equal(ai + guns, own.Count);
+            game.Start();
+            var session = new SimSession(setup, SessionOptions.SinglePlayer, SimRate.FromLabel(28));
+            var player = setup.World.Player!;
+            session.AddDriver(player);
+            var at0 = game.MapCars.ToDictionary(e => e, e => e.Vehicle!.Pos.ToVector3());
+            for (int t = 0; t < 8 * 28; t++)
+            {
+                var i = new CarInput();
+                if (t is >= 10 and <= 20) i.Commands = CarCommands.StartEngine;
+                session.Tick([i]);
+                setup.Damage.Events.Clear();
+            }
+            Assert.All(game.MapCars.Where(e => !e.Dead && !e.Removed), e => Assert.Equal(I76.Sim.Fsm.AiOrder.Attack, e.Order));
+            Assert.Contains(game.MapCars, e => System.Numerics.Vector3.Distance(at0[e], e.Vehicle!.Pos.ToVector3()) > 10);
+
+            // a network melee: the same vehicles, no orders
+            var net = MissionSetup.Build(vfs, new MissionWorld(vfs, asm, s.Install.FindMission(file)!), asm, rand: new I76.Sim.Rng.CrtRand(1), melee: [],
+                meleeRules: new MeleeRules { Network = true });
+            Assert.Equal(ai + guns, net.World.Vehicles.Count);
+            net.Melee!.Start();
+            var ns = new SimSession(net, SessionOptions.Network, SimRate.FromLabel(20));
+            for (int t = 0; t < 2 * 20; t++) ns.Tick([]);
+            Assert.All(net.Melee.MapCars, e => Assert.Null(e.Order));
+        }
+    }
+
     [CustomMapsFact]
     public void TheTerrainIsFoundInAddonOrMiss16AndAShortOneIsPadded()
     {

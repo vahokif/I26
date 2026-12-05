@@ -204,11 +204,11 @@ pole is type 3, breakable, in the campaign and type 2, solid, in a few maps: the
 | Fences | fence and wall pieces | `afence*`, `bcaikwl*` |
 | Road pieces | runway, start and finish lines, forks without a yellow line, the dirt split | `ObjectCatalogue.HandPieces` (below) |
 | Markers | spawn, regen, checkpoint, the four flags | the loaders' keywords |
-| Scripted | vehicles, gun emplacements, helicopters, gates | types 1, 7, 8, 9, `.vcf`: they need a mission script, so placed in a melee they are inert |
+| Scripted | vehicles, gun emplacements, helicopters, gates | types 1, 7, 8, 9, `.vcf`: in a melee the game's AI drives them, as the original's: single player, every car and helicopter attacks the player and every gun fires at the player; online they stand idle and the guns hold fire. A gate only opens for a mission script |
 
 Placed scenery is written with the object flags the stock maps give it, 0 (the flag bits that do occur belong to vehicles: the player's car 0x10, the team and colour bits 0x10000-0x40000); the record's other bytes are zero, as in every stock file. Road pieces (type 0x50-0x5f) are painted into the roads at load: the junctions and road ends are the road tool's (they follow the roads,
 the object tools cannot select them), the rest are the Road pieces tab's; the player's car is left out. A name placed only by campaign missions is shown dimmer ("campaign only"): scenery needs no script, so it is harmless in a melee,
-but only the "Scripted" group is marked as not working there. The palette is a bottom panel with a tab for each group, a search box
+and the "Scripted" items say what they do there (`CatalogueItem.MeleeNote`, the tooltip and the line beside the buttons). The palette is a bottom panel with a tab for each group, a search box
 (names, across all groups), and a picture for each item, drawn once in an off-screen viewport and cached as PNGs in
 `user://cache/editor-thumbs/` (the tab on show first; the modern look's materials). Hovering shows the description, the code name, size, ODEF type and how
 often the stock maps place it.

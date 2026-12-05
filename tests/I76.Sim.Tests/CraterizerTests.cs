@@ -2,8 +2,12 @@ using System.Numerics;
 using I76.Formats.Assembly;
 using I76.Formats.Bwd2;
 using I76.Formats.Vfs;
+using I76.Sim.Missions;
+using I76.Sim.Session;
 using I76.Sim.Terrain;
 using I76.Sim.Trip;
+using I76.Sim.Vehicles;
+using I76.Sim.Weapons;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -133,4 +137,136 @@ public class CraterizerTests(ITestOutputHelper output)
             Assert.Null(HiddenContent.Check(vfs, offered, nitro, true, "vpbug", ["gcrater.gdf"]));
         }
     }
+
+    // ---- in a mission ----
+
+    /// <summary>The Piranha (vppirna1.vcf) with the Craterizer where its Landmines were, in the addon overlay as a saved variant would be.</summary>
+    private static string CraterCar(AssetVfs vfs)
+    {
+        const string name = "zzcrater.vcf";
+        var text = System.Text.Encoding.Latin1.GetString(vfs.Read("vppirna1.vcf"));
+        Assert.Contains("glandmin.gdf", text);
+        AssetVfs.Addon[name] = System.Text.Encoding.Latin1.GetBytes(text.Replace("glandmin.gdf", "gcrater.gdf\0"));
+        return name;
+    }
+
+    /// <summary>Full throttle straight on; the Craterizer's key held on <paramref name="drop"/>'s ticks.</summary>
+    private static CarInput[] Keys(SimSession s, Func<int, bool> drop)
+    {
+        var p = s.World.Player!;
+        int i = p.Armory!.Weapons.FindIndex(w => w.Def.Kind == Combat.CraterKind);
+        var b = CarButtons.ThrottleUp | (drop(s.Ticks) ? (CarButtons)((uint)CarButtons.Hardpoint1 << i) : 0);
+        var inputs = new CarInput[s.Drivers.Max(d => d.Slot) + 1];
+        inputs[0] = new CarInput { Buttons = b };
+        return inputs;
+    }
+
+    private static (SimSession S, MissionSetup Setup) Mission(SnapshotRig.Loaded l, string car) =>
+        SnapshotRig.Make(l, SnapshotRig.BuildOf(l.Dir, "m01", car), SimRate.R20, 7);
+
+    private static void Run(SimSession s, int ticks, Func<int, bool> drop, List<ulong>? hashes = null)
+    {
+        for (int i = 0; i < ticks; i++)
+        {
+            s.Tick(Keys(s, drop));
+            SnapshotRig.TakeEvents(s);
+            hashes?.Add(s.StateHash());
+        }
+    }
+
+    private static bool Drops(int t) => t is 20 or 21;
+
+    /// <summary>
+    /// The player drops a Craterizer bomb and drives on: it settles behind, blows when its fuse (4 s) is out and leaves a crater the
+    /// ground then carries. Two builds fed the same keys agree tick for tick (the same state hash); a snapshot with the bomb ticking,
+    /// and one with the crater made, each restore into a fresh build that goes on exactly as the original did, the crater with it.
+    /// </summary>
+    [Fact]
+    public void TheBombBlowsACraterTheSameEveryTimeAndSnapshotsCarryIt()
+    {
+        if (SnapshotRig.Install is not { } dir) return;
+        var l = new SnapshotRig.Loaded(dir);
+        string car = CraterCar(l.Vfs);
+        var (a, _) = Mission(l, car);
+        var (b, _) = Mission(l, car);
+        Assert.Contains(a.World.Player!.Armory!.Weapons, w => w.Def.Kind == Combat.CraterKind);
+        List<ulong> ha = [], hb = [];
+        Run(a, 50, Drops, ha);
+        var bomb = Assert.Single(a.Combat!.Rounds, r => r.Kind == Combat.CraterKind);
+        Assert.True(bomb.Settled, "the bomb lies on the ground");
+        var ticking = a.Snapshot();
+        Run(a, 80, Drops, ha);
+        Run(b, 130, Drops, hb);
+        Assert.Equal(ha, hb);
+        var craters = a.World.Craters!;
+        var c = Assert.Single(craters.Stamps);
+        Assert.Equal(c, Assert.Single(b.World.Craters!.Stamps));
+        Assert.DoesNotContain(a.Combat.Rounds, r => r.Kind == Combat.CraterKind);
+        output.WriteLine($"crater at {c.X:0.00}, {c.Z:0.00}; the car {Vector3.Distance(a.World.Player!.Pos.ToVector3(), new Vector3(c.X, (float)a.World.Player.Pos.Y, c.Z)):0} m on");
+        // the ground the cars drive on has it
+        float bare = new TerrainGround(SimWorld.TerrainOf(a.World.Ground)!.Tiles, new Surface[8]).Height(c.X, c.Z);
+        Assert.Equal(bare - Combat.CraterDepth, a.World.Ground.Query(c.X, bare + 1, c.Z).Height, 2);
+
+        // the bomb's snapshot, restored into a fresh build, blows the same crater
+        var (f1, _) = Mission(l, car);
+        f1.Restore(ticking);
+        List<ulong> h1 = [];
+        Run(f1, 80, Drops, h1);
+        Assert.Equal(ha.Skip(50), h1);
+        Assert.Equal(craters.Stamps, f1.World.Craters!.Stamps);
+
+        // the crater's snapshot, restored into a fresh build: the crater is there and the play goes on as before
+        var made = a.Snapshot();
+        List<ulong> more = [];
+        Run(a, 40, Drops, more);
+        var (f2, _) = Mission(l, car);
+        Assert.Equal(0, f2.World.Craters!.Count);
+        f2.Restore(made);
+        Assert.Equal(craters.Stamps, f2.World.Craters.Stamps);
+        Assert.Equal(craters.Made, f2.World.Craters.Made);
+        List<ulong> h2 = [];
+        Run(f2, 40, Drops, h2);
+        Assert.Equal(more, h2);
+    }
+
+    /// <summary>
+    /// A car driven straight through a crater (the original's physics, 20 Hz): it drops into the bowl, below the ground it was on, and
+    /// climbs out the far side onto the ground again, right side up and still going.
+    /// </summary>
+    [Fact]
+    public void ACarDrivesIntoACraterAndOutAgain()
+    {
+        if (SnapshotRig.Install is not { } dir) return;
+        var l = new SnapshotRig.Loaded(dir);
+        var (s, _) = SnapshotRig.Make(l, SnapshotRig.BuildOf(dir, "m01"), SimRate.R20, 7);
+        var p = s.World.Player!;
+        var plain = new TerrainGround(SimWorld.TerrainOf(s.World.Ground)!.Tiles, new Surface[8]);
+        CarInput[] Throttle() { var k = new CarInput[s.Drivers.Max(d => d.Slot) + 1]; k[0] = new CarInput { Buttons = CarButtons.ThrottleUp }; return k; }
+        // up to speed, then a crater 30 m ahead on its line
+        for (int i = 0; i < 25; i++) { s.Tick(Throttle()); SnapshotRig.TakeEvents(s); }
+        var fwd = p.Rot.Forward with { Y = 0 };
+        fwd = Vector3.Normalize(fwd);
+        var at = p.Pos.ToVector3() + fwd * 16;
+        s.World.Craters!.Add(at.X, at.Z, Combat.CraterRadius, Combat.CraterDepth, Combat.CraterRim);
+        // how far the car's origin stands under the ground it was on (negative: above it), on the way in
+        float Under() { var q = p.Pos.ToVector3(); return plain.Height(q.X, q.Z) - q.Y; }
+        float ride = Under(), deepest = float.MinValue, speedIn = p.Speed;
+        bool past = false;
+        for (int i = 0; i < 160 && !past; i++)
+        {
+            s.Tick(Throttle()); SnapshotRig.TakeEvents(s);
+            var q = p.Pos.ToVector3();
+            float along = Vector3.Dot(q - at, fwd);
+            if (MathF.Abs(along) < Combat.CraterRadius) deepest = MathF.Max(deepest, Under() - ride);
+            past = along > Combat.CraterRadius * Craters.Outer + 8;
+        }
+        var end = p.Pos.ToVector3();
+        output.WriteLine($"in at {speedIn * 3.6f:0} km/h; {deepest:0.00} m lower than on the ground at the deepest; out at {p.Speed * 3.6f:0} km/h, up {p.Rot.Up.Y:0.00}, {Under() - ride:0.00} m off its ride height");
+        Assert.True(deepest > 0.8f, $"the car went only {deepest:0.00} m down");
+        Assert.True(past, "the car did not come out of the crater");
+        Assert.True(p.Rot.Up.Y > 0.8f, "the car is not upright");
+        Assert.True(p.Speed > 5f, "the car stopped");
+        Assert.True(MathF.Abs(Under() - ride) < 0.5f, "the car is not back on the ground");
+    }
 }
+

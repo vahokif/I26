@@ -1824,15 +1824,18 @@ public sealed class RestrictionsPopup : ShellScreen
             var p = BoxAt(r) + new Vector2I(X, Y);
             if (labelled.Add(r.Row * 2 + (r.Column >= 3 ? 1 : 0)))
             {
+                // a line holding two weapons that are not a gun and its turret (the Car-E-Racer and the port's Craterizer) is named for both
+                var name = string.Join(" / ", List.Rows.Skip(Original).Where(o => o.Row == r.Row && (o.Column >= 3) == (r.Column >= 3)
+                    && (ReferenceEquals(o, r) || !(o.Class == r.Class && Math.Abs(o.Tier - r.Tier) == 100))).Select(o => o.Name).Distinct());
                 if (art is { } sp && Frame.HasHdSprite?.Invoke(sp) != true)
                 {
                     // the art's own face (RestrictionLabels; where an HD Menu Pack replaces the art, the form font in the text layer as before), at the pen the art's names start at: after its last box in the row
                     // (one with a turret box beside it, or a lone turret box: 115 left, 398 right; a lone one: 85.5 left, 367 right), its caps 1 row under the box's top
                     // in the art's upper left, 2 elsewhere
                     bool right = r.Column >= 3, both = List.Rows.Take(end).Any(o => o.Row == r.Row && o.Column == r.Column + 1);
-                    RestrictionLabels.Draw(Frame, sp, X, Y, right ? (both || r.Column == 5 ? 398f : 367f) : (both || r.Column == 2 ? 115f : 85.5f), RowY[r.Row] + (!right && r.Row <= 5 ? 1 : 2), r.Name);
+                    RestrictionLabels.Draw(Frame, sp, X, Y, right ? (both || r.Column == 5 ? 398f : 367f) : (both || r.Column == 2 ? 115f : 85.5f), RowY[r.Row] + (!right && r.Row <= 5 ? 1 : 2), name);
                 }
-                else Frame.Text(Font, X + (r.Column >= 3 ? 398 : 115), p.Y - 1, r.Name);
+                else Frame.Text(Font, X + (r.Column >= 3 ? 398 : 115), p.Y - 1, name);
             }
         }
     }

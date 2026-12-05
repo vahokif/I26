@@ -624,9 +624,9 @@ public partial class TerrainNode : Node3D
     private long _craterTicks;
 
     /// <summary>
-    /// The ground under the rectangle (game metres) changed with the craters: the chunks that draw it are made again, the 1997 mesh at
-    /// once and every level made so far off the main thread (<see cref="PumpCraters"/>), each kept on show as it was until its new one is
-    /// made. Their boxes take in the deepest a crater goes.
+    /// The ground under the rectangle (game metres) changed with the craters: the chunks that draw it are made again off the main thread,
+    /// the 1997 mesh and every level made so far (<see cref="PumpCraters"/>), each kept on show as it was until its new one is made (a
+    /// frame or a few). Their boxes take in the deepest a crater goes.
     /// </summary>
     public void RefreshCraters(float gx0, float gz0, float gx1, float gz1)
     {
@@ -644,7 +644,27 @@ public partial class TerrainNode : Node3D
                 c.Mi.CustomAabb = c.Box;
                 if (c.Caster is not null) c.Caster.CustomAabb = c.Box;
             }
-            var a = FaithfulArrays(_world, c.X0, c.Z0, Craters);
+            var world = _world; var craters = Craters; int x0 = c.X0, z0 = c.Z0;
+            _craterFaithful[c] = (Task.Run(() => FaithfulArrays(world, x0, z0, craters)), c.Ver);
+            CraterRebuilds++;
+            _cratered.Add(c);
+        }
+    }
+
+    private readonly Dictionary<ChunkState, (Task<(Vector3[] V, Vector3[] N, Vector2[] Uv, Vector2[] Uv2, int[] I)> Job, int Ver)> _craterFaithful = [];
+
+    /// <summary>Each frame: the levels of the chunks a crater changed are made again (any made so far), and put on show when done.</summary>
+    private void PumpCraters()
+    {
+        if (_cratered.Count == 0 && _craterJobs.Count == 0 && _craterFaithful.Count == 0) return;
+        // the 1997 meshes, made off the main thread, put in as they come
+        foreach (var (c, (job, ver)) in _craterFaithful.ToList())
+        {
+            if (!job.IsCompleted) continue;
+            _craterFaithful.Remove(c);
+            if (job.IsFaulted) { GD.PrintErr($"terrain crater: chunk {c.X0},{c.Z0}: {job.Exception?.GetBaseException()}"); continue; }
+            if (ver != c.Ver) continue;
+            var a = job.Result;
             using var ar = new Godot.Collections.Array();
             ar.Resize((int)Mesh.ArrayType.Max);
             ar[(int)Mesh.ArrayType.Vertex] = a.V; ar[(int)Mesh.ArrayType.Normal] = a.N; ar[(int)Mesh.ArrayType.TexUV] = a.Uv;
@@ -652,15 +672,7 @@ public partial class TerrainNode : Node3D
             c.FaithfulMesh.ClearSurfaces();
             c.FaithfulMesh.AddSurfaceArrays(Mesh.PrimitiveType.Triangles, ar);
             c.FaithfulStale = false;
-            CraterRebuilds++;
-            _cratered.Add(c);
         }
-    }
-
-    /// <summary>Each frame: the levels of the chunks a crater changed are made again (any made so far), and put on show when done.</summary>
-    private void PumpCraters()
-    {
-        if (_cratered.Count == 0 && _craterJobs.Count == 0) return;
         foreach (var ((c, l), (job, ver)) in _craterJobs.ToList())
         {
             if (!job.IsCompleted) continue;

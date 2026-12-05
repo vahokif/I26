@@ -31,6 +31,10 @@ public partial class CraterView : Node3D
     private readonly Dictionary<int, Crater> _shown = [];
     private readonly Dictionary<int, GroundMark> _scorch = [];
     private static Texture2D? _scorchTex;
+    // the scorch's picture, baked off the main thread when the view is made (it takes a tenth of a second)
+    private static System.Threading.Tasks.Task<Image>? _scorchBake;
+
+    public override void _Ready() => _scorchBake ??= System.Threading.Tasks.Task.Run(BakeScorch);
 
     private Vector3 G(System.Numerics.Vector3 p) => Coords.ToGodot(p - Origin());
 
@@ -50,10 +54,18 @@ public partial class CraterView : Node3D
         foreach (var c in added) _shown[c.Serial] = c;
         foreach (var c in added.Concat(removed))
             Builder?.Terrain?.RefreshCraters(c.X - c.Reach, c.Z - c.Reach, c.X + c.Reach, c.Z + c.Reach);
+        var parts = Log ? new System.Text.StringBuilder($" terrain {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0}") : null;
         foreach (var n in GetTree().GetNodesInGroup(ICraterAware.Group))
-            if (n is ICraterAware a) a.CratersChanged(craters, added, removed);
+            if (n is ICraterAware a)
+            {
+                long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
+                a.CratersChanged(craters, added, removed);
+                parts?.Append($", {n.Name} {System.Diagnostics.Stopwatch.GetElapsedTime(t1).TotalMilliseconds:0.0}");
+            }
+        long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
         foreach (var c in added) Scorch(c);
-        if (Log) GD.Print($"craters: {added.Count} made, {removed.Count} gone, {craters.Count} in all; redrawn in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms on the main thread");
+        parts?.Append($", scorch {System.Diagnostics.Stopwatch.GetElapsedTime(t2).TotalMilliseconds:0.0}");
+        if (Log) GD.Print($"craters: {added.Count} made{string.Concat(added.Select(c => $" at {c.X:0.0},{c.Z:0.0} (ground {Combat.World.Ground.BareHeight(c.X, c.Z):0.00})"))}, {removed.Count} gone, {craters.Count} in all; redrawn in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms on the main thread ({parts})");
     }
 
     /// <summary>I76_CRATER_LOG=1: a line for each change, with what it cost.</summary>
@@ -62,7 +74,7 @@ public partial class CraterView : Node3D
     /// <summary>A charred patch over the bowl and its rim, laid on the drawn ground (a decal, or a draped mesh on Compatibility).</summary>
     private void Scorch(Crater c)
     {
-        _scorchTex ??= BakeScorch();
+        _scorchTex ??= ImageTexture.CreateFromImage((_scorchBake ??= System.Threading.Tasks.Task.Run(BakeScorch)).GetAwaiter().GetResult());
         var m = new GroundMark { GroundAt = GroundAt, FadeBegin = 160, FadeLength = 40, NormalFade = 0f };
         AddChild(m);
         m.TextureAlbedo = _scorchTex;
@@ -90,10 +102,10 @@ public partial class CraterView : Node3D
     }
 
     /// <summary>The scorch: soot-black in the bowl, broken and streaked outward over the rim (blast rays), fading to nothing at the edge.</summary>
-    private static Texture2D BakeScorch()
+    private static Image BakeScorch()
     {
         const int w = 256;
-        var img = Image.CreateEmpty(w, w, true, Image.Format.Rgba8);
+        var px = new byte[w * w * 4];
         for (int y = 0; y < w; y++)
             for (int x = 0; x < w; x++)
             {
@@ -102,11 +114,14 @@ public partial class CraterView : Node3D
                 float edge = 0.62f + 0.32f * rays + (Noise(u * 7 + 3, v * 7 + 3, 5) - 0.5f) * 0.12f;
                 float a = Mathf.SmoothStep(edge, edge * 0.55f, d);
                 float mottle = Noise(u * 11 + 20, v * 11 + 20, 6) * 0.6f + Noise(u * 27, v * 27, 7) * 0.4f;
-                float c = 0.02f + 0.05f * mottle + Mathf.SmoothStep(0.3f, 0.9f, d / edge) * 0.06f;
-                img.SetPixel(x, y, new Color(c * 1.1f, c, c * 0.88f, a * (0.95f - 0.25f * Mathf.SmoothStep(0.5f, 1f, d / edge))));
+                float c = 0.05f + 0.07f * mottle + Mathf.SmoothStep(0.3f, 0.9f, d / edge) * 0.08f;
+                var col = new Color(c * 1.15f, c, c * 0.85f, a * (0.72f - 0.3f * Mathf.SmoothStep(0.4f, 1f, d / edge)) * (0.75f + 0.25f * mottle));
+                int k = (y * w + x) * 4;
+                px[k] = (byte)(col.R8); px[k + 1] = (byte)col.G8; px[k + 2] = (byte)col.B8; px[k + 3] = (byte)col.A8;
             }
+        var img = Image.CreateFromData(w, w, false, Image.Format.Rgba8, px);
         img.GenerateMipmaps();
-        return ImageTexture.CreateFromImage(img);
+        return img;
     }
 
     // ---- the bombs ----

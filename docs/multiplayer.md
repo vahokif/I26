@@ -508,15 +508,16 @@ art, shaded to the paper round it) and "SPECIALS" lettered in its place in the t
 (the art's box and words where the weapons page has NO WEAPONS IN GAME); a box for each special the install's garage offers
 (nine, eleven on the Nitro Pack), by the garage's names in the art's face (`RestrictionLabels`), the first six down the
 left half, the rest down the right (`SpecialChecklist`). Its clicks follow the weapons page's: NO SPECIALS IN GAME stands for
-every special and ticks no other box, a row unchecked clears it. DONE and CANCEL keep or drop both pages' edits. The specials
+every special and ticks no other box, a row unchecked clears it. DONE and CANCEL keep or drop every page's edits. The restored cut weapons have a page of their own between the two (MORE; docs/hidden-content.md §6.2), and the hand-helds a group on SPECIALS. The specials
 are the list's `Specials` (SPEC types 1..11), kept with the weapons for the shell's run. All Weapons does not cover them. The
 base game's host form has the checklist too (the port's; its rows the install's own weapons, `RestrictionChecklist.FromInstall`,
 docs/hidden-content.md §5), its page with it (`i26-server --restrict` restricts specials on either install).
 
 - **Out.** `NetLaunch.Restrictions` and `NetLaunch.Hidden` (the host's Hidden Weapons & Cars, from any host form) become
   `ServerOptions.Restrictions` / `AllowHidden`; `--host-listen --restrict SPEC --hidden` and `i26-server --restrict SPEC
-  --hidden` do the same. SPEC is `all`, a group (`slugs`, `mortars`, `missiles`, `flames`, `droppers`), a `.gdf` stem
-  (`gchades`) or `class:tier`, a special or `specials` (every special the install's garage offers), comma-separated. The
+  --hidden` do the same. SPEC is `all`, a group (`slugs`, `mortars`, `missiles`, `flames`, `droppers`, `handhelds`), a `.gdf` stem
+  (`gchades`; the restored cut weapons' too: `gsmoke`, `gcdevolv`, `gfuds`, `gcrater` ...), a hand-held (`sawedoff`, `ingram`, `m79`,
+  `molotov`) or `class:tier`, a special or `specials` (every special the install's garage offers), comma-separated. The
   specials' names: `jammer` (Radar Jammer), `nitro` (NitrousOxide), `blower`, `exhaust` (X-Aust Brake), `bumper` (Structo
   Bmpr), `curb` (Curb Feelers), `mudflaps`, `seats` (Heated Seats), `cupholders`, `mary` (Dashboard Mary), `covers` (Tire
   Covers); also `radar`, `nitrous`, `xaust`, `structo`, `feelers`, `mud`, `heated`, `cup`, `dashboard`, `tirecovers`, the
@@ -606,7 +607,7 @@ the original; single player stays the base melee. They are here server-side
   car (`SimSession.EndBrake`), and a client's prediction from the end event's server tick (`MeleeClient.EndTick`), so
   the predicted car does not snap back. The original holds its car the same way while a network regen's fresh car is
   pending; here a regen's car comes at once.
-- **Wire.** Protocol version 31 adds the cars burning with the Unhappiness Delivery System's napalm (docs/hidden-content.md §6): the snapshot tail's script byte has bit 8, a count, then each car's id and its time left in sixteenths of a second (`BurnState`); and keeps builds apart whose savestates are format 23 and 24 (the burns). Protocol version 30 carries a co-op seat's poetry key (`CarCommands.Poem`, which a melee's server still drops) and names a
+- **Wire.** Protocol version 31 adds the cars burning with the Unhappiness Delivery System's napalm (docs/hidden-content.md §6.5): the snapshot tail's script byte has bit 8, a count, then each car's id and its time left in sixteenths of a second (`BurnState`); and keeps builds apart whose host migration hands over a savestate of format 22, which has none of the restored cut weapons' state (format 25: the hand-helds by their file, the burns, the craters). Protocol version 30 carries a co-op seat's poetry key (`CarCommands.Poem`, which a melee's server still drops) and names a
   poetry line's seat as its radio line's speaker (`RadioEvent.Seat`, −3 − seat, in the event and the join accept's line on the air), and keeps
   builds apart whose host migration hands over a savestate of format 21, which has no poem mark on the CB's lines (format 22). Protocol version 29 changes nothing in a message: it keeps builds apart whose melee arenas have no vehicles of
   their own (up to 28) from those that build a map's placed cars, helicopters and guns (above, "The arena's own vehicles"),
@@ -2192,7 +2193,7 @@ flames from the snapshot); `I76_NET_DEBUG` adds the shots to its summary. Tested
   throw, the fire's burn) is the server's, which reaches the client through its car's state and the events. Ball
   O'Flame (kind 0x15) is a bullet-like round that leaves nothing behind (the texture animation released
   at its end is not a fire), and 4Get-U-Not (0x14) a guided missile: neither lingers.
-- **The Craterizer** (the port's cut dropper, docs/hidden-content.md §6; kind 0x13) is a round in the snapshot like a mine
+- **The Craterizer** (the port's cut dropper, docs/hidden-content.md §6.6; kind 0x13) is a round in the snapshot like a mine
   (the bomb, drawn with its blinking lamp by `CraterView`; a client's copy is never stepped, so its blink follows the time it
   was first seen). Its blast is the server's: the damage and the push reach the clients through the cars' state, and the
   crater comes with no message of its own: the blast's `ImpactEvent` (round kind 0x13) carries the crater's centre as exact

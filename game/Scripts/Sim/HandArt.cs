@@ -4,7 +4,7 @@ using I76.Sim.Weapons;
 namespace I76.Game.Sim;
 
 /// <summary>
-/// The arm frames of the port's hand-held weapons (docs/deviations.md "Hand-held weapons"), made from the install's own .45 strip when
+/// The arm frames of the port's hand-held weapons (docs/deviations.md "Cut weapons: hand-helds"), made from the install's own .45 strip when
 /// the cockpit loads: the original's arm and hand are kept as they are, the .45 is taken out of each frame and the hand-held drawn in its
 /// place from a small model of boxes and prisms, posed as that frame's .45 lies (its axis, its length foreshortened against the strip's
 /// longest, the end at the hand) and lit flat from above, left and in front as the originals are. The 1997 look's frames are drawn at the

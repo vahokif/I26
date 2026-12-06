@@ -537,7 +537,7 @@ public readonly record struct FlameState(int Owner, byte Weapon, byte Count)
 }
 
 /// <summary>
-/// A car burning with the Unhappiness Delivery System's napalm as the clients see it (protocol 30): its id and the time it has
+/// A car burning with the Unhappiness Delivery System's napalm as the clients see it (protocol 31): its id and the time it has
 /// left, in sixteenths of a second (the views draw its flames; the damage is the server's).
 /// </summary>
 public readonly record struct BurnState(int Car, byte Left)
@@ -593,7 +593,7 @@ public sealed class Snapshot
     public CameraState? Camera { get; set; }
     /// <summary>The seats' own camera scenes (protocol 19): a co-op player's moment of their own, shown to that player alone.</summary>
     public List<(byte Seat, CameraState Camera)> Personal { get; } = [];
-    /// <summary>The cars burning with napalm (protocol 30).</summary>
+    /// <summary>The cars burning with napalm (protocol 31).</summary>
     public List<BurnState> Burns { get; } = [];
 
     /// <summary>The own car's bytes as the codec sends them.</summary>

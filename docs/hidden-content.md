@@ -204,16 +204,53 @@ Not reproduced: the original's other strict-mode checks (armour budget, double t
 covered by the server's own garage check of a player's variant (`CarConfigCheck`). The `natk`/`knat`/`retpocileh`/`hotair`/`thetruthishere` bodies, which the original kept off line by their armour, are accepted when the host allows hidden content (a deviation: testers wanted tank and helicopter games), and refused saying so when not; the flag the original raises on an empty
 ("null") mount under All Weapons (a stale class) is not kept.
 
-## 6. The PARTS CATALOG's cut items
+## 6. The PARTS CATALOG's cut items (the port's)
 
-The shell's PARTS CATALOG (background 4) lists items marked "Call !" that no build ships. The port restores some of them behind
-Hidden Weapons & Cars: inventions or completions on what survives, not the original (docs/deviations.md). Their definitions are
-made in memory from stock files (`CutWeapons`, src/I76.Formats/Bwd2, served by the asset system under their own names, so the
-parts database, the pickers, the restrictions, the server's check and the armoury read them as they read the shipped ones; nothing
-is written to an install). Both front ends' pickers leave them out (`HiddenContent.RestoredWeapons`) and offer them with the
-setting; a server refuses them with the setting off, as it refuses the complete hidden weapons; the A.I. drivers never pick them.
+The garage's PARTS CATALOG (shell background 4) lists parts whose number reads "Call !": planned and never shipped. Some left
+traces in the data (a dash plate, a blueprint drawing, a round kind with code and no weapon, the hand weapons' pictures); none
+has a definition, and some left only a name. The port makes eight of them: inventions or completions on what survives, not the
+original (docs/deviations.md). All of them are offered only with **Hidden Weapons & Cars** (Play Options; in a network game the
+host's), like the complete hidden weapons (§5): hidden by both games' stock pickers, offered with the setting, refused by a
+server whose host has it off, never picked by the A.I. (no stock car carries them; the debug car skips them) and never given
+by salvage.
 
-### The hand-held weapons
+| item | kind | file | class / tier | made from | its section |
+|---|---|---|---|---|---|
+| Sawed-Off Shotgun, Ingram 11, M79 Grenade Launcher, Molotov Slingshot | hand-helds (the Hand slot) | built in code (`HandWeapons`) | 1/1 .. 1/4 | the cockpit's .45 | §6.3 |
+| Smoke Screen | dropper | `gsmoke.gdf` | 6/1 | the Oil Slick | §6.4 |
+| Devolver, Devolver Turret | slug thrower | `gcdevolv.gdf`, `tcdevolv.gdf` | 2/9, 2/109 | the 30mm Cannon | §6.5 |
+| Unhappiness Delivery System, its turret | flamethrower | `gfuds.gdf`, `tfuds.gdf` | 5/4, 5/104 | the Napalm Hose | §6.5 |
+| Craterizer | dropper | `gcrater.gdf` | 6/7 | the Landmines | §6.6 |
+
+### 6.1 The made definitions
+
+The car weapons' `.gdf` files are made in memory (`I76.Formats.Bwd2.CutWeapons`: one table of file name to builder, its parts
+`Smoke`, `Guns` and `Craterizer`), each from a shipped donor of the same kind with the port's numbers written over it. The asset
+system serves them under their own names (`AssetVfs`; made the first time they are asked for, and only where the install has
+the donor; a file of the name on disk or in the archive comes first), so the parts database, the garage, the pickers, the
+restrictions, the server's check, the savestate, the armoury and every client read them as they read the shipped ones. Nothing
+is written to an install. `HiddenContent.IsRestored` is the one test for all six files. Each keeps its own round: the Smoke
+Screen's cloud is the port's kind 0x20, the Craterizer's bomb the original's unused kind 0x13, the guns fire their donors' (the
+Unhappiness Delivery System's puddles are fire drops, kind 0x11). No two of them, and none of them and a shipped weapon, share
+a (class, tier).
+
+### 6.2 WEAPON RESTRICTIONS
+
+The art has no line left for them (§5), so:
+
+- **The made car weapons** are on a page of their own, MORE, between the weapons and the specials (the page button steps
+  WEAPONS → MORE → SPECIALS), on both games: the same blank art as SPECIALS with "WEAPONS" lettered back (or the drawn pop-up),
+  each class under its group's header (`RestrictionChecklist.RestoredRows`): the Devolver (STD, TRT) under slug throwers and the
+  Unhappiness Delivery System (STD, TRT) under flamethrowers down the left half, the Smoke Screen and the Craterizer, a box and
+  a line each, under droppers down the right. The boxes are one list with the weapons page's, so a header on either page covers
+  both, and the server's check is the usual (class, tier) one. The weapons page is as before.
+- **The hand-helds** are a group on the SPECIALS page: HAND-HELDS (All Hand-helds, class 1) and a box for each, clicked as a
+  group of the weapons page. All Weapons covers them; the .45 is the driver's own and never restricted.
+- **On the command line** (`i26-server --restrict`, `--host-listen --restrict`): the files (`gsmoke`, `gcdevolv`, `tcdevolv`,
+  `gfuds`, `tfuds`, `gcrater`), the hand-helds (`handhelds`, `sawedoff`, `ingram`, `m79`, `molotov`), or `class:tier`
+  (`6:1`, `2:9`, `1:-1` ...); the groups (`droppers` ...) and `all` cover them as they cover the stock weapons.
+
+### 6.3 The hand-held weapons
 
 The PARTS CATALOG lists four hand-held weapons as "Call !": the **Sawed-Off Shotgun**, the **Ingram 11**, the **M79 Grenade
 Launcher** and the **Molotov Slingshot**. The game's only hand weapon is the cockpit's .45: glancing out of a side window raises
@@ -231,24 +268,22 @@ What I26 does, with **Hidden Weapons & Cars** on (Play Options; in a network gam
   `hsawoff`, `hingram`, `hm79`, `hmolotov`), before the closing `EXIT`s; a car with the .45 has none, so every stock car and every
   variant saved without a hand-held is the original's file byte for byte. A network game's car carries it to the server and to
   every client with the rest of its file.
-- **The weapons** (docs/deviations.md "Hand-held weapons"): built in code as the .45 is (class 1, the arm's channel as the tier),
+- **The weapons** (docs/deviations.md "Cut weapons: hand-helds"): built in code as the .45 is (class 1, the arm's channel as the tier),
   on both arms, unlimited ammunition, aimed by the raised arm's side arc. The Sawed-Off fires a nine-pellet cone once a second,
   the Ingram ten light rounds a second, the M79 lobs a 40 mm grenade (the HE Mortar's round) every two seconds, and the Molotov
   lobs a bottle that bursts into a patch of fire (the Fire-Dropper's drops) where it lands. Sounds are the install's, pitched: the
   30mm cannon's, the .30 cal's, the HE Mortar's, the Fire-Dropper's whoosh with a crunch for the glass.
 - **The arms.** The cockpit draws each hand-held in the .45's place in the install's own arm strips (made at load; docs/deviations.md
-  "Hand-held weapons' art").
+  "Cut weapons: hand-helds' art").
 - **The server checks it.** A joiner's car with a hand-held is refused while the host's Hidden Weapons & Cars is off ("a hidden
   weapon (Molotov Slingshot) and this game has Hidden Weapons & Cars off ..."), and a key no hand-held has is refused always.
 - **WEAPON RESTRICTIONS.** The hand-helds are class 1 with their kind as the tier (1 Sawed-Off, 2 Ingram, 3 M79, 4 Molotov; the
-  1997 plate table keeps class 1's tiers for hand weapons, and `gh45.gdf` is 1/0). The weapons page has no room left, so they are a
-  group on the SPECIALS page: HAND-HELDS (All Hand-helds) and a box for each, clicked as a group of the weapons page. All Weapons
-  covers them; the .45 is the driver's own and never restricted. A restricted one refuses the join ("Restricted weapons: Ingram 11").
-  On the command line: `handhelds`, `sawedoff`, `ingram`, `m79`, `molotov`, or `1:-1`, `1:2`, ...
+  1997 plate table keeps class 1's tiers for hand weapons, and `gh45.gdf` is 1/0), a group on the SPECIALS page (§6.2). A
+  restricted one refuses the join ("Restricted weapons: Ingram 11").
 - **Network clients** get the driver's handguns as the server does (the car's file decides them on every machine), so the
   glance and the fire key work online with the .45 or a hand-held, the server's shots authoritative.
 
-### Smoke Screen (`gsmoke.gdf`)
+### 6.4 Smoke Screen (`gsmoke.gdf`)
 
 What survives: the SMOKE SCREEN dash plate (`smokescrn_on` / `smokescrn_off` beside the other droppers' plates, every build),
 the blueprint's cloud (shell bank 0x39, `drp02`), the shells' dropper ban `gsmo*`, and the 1997 engine's plate table, which keeps
@@ -259,24 +294,14 @@ dropper tier 1 for SMOKE SCREEN. No definition, round, effect or sound.
 | definition | dropper, class 6 tier 1, made from the Oil Slick's `goilslck.gdf`: weight 55, 200 HP, blueprint `drp02`, plates `3smokescrn_on` / `3smokescrn_off`, 10 charges, one cloud a second while held (bursts of one), no damage, no impacts |
 | the cloud | a round of the port's ordnance kind 0x20 (`Combat.SmokeKind`), laid under the dropper (the car's back) on the ground cars drive on; a sphere centred 1.5 m over that ground, its radius 2.45 m growing to 7 m in 2 s and thinning to nothing over the last 3 s of its 10 s life; it drifts 1.2 m/s along the one wind the port has (the modern look's breeze; the sim has no wind of its own), up and down the ground under it (`Combat.Smoke.cs`) |
 | what it hides | a line from a shooter to a target that passes through a cloud, or starts or ends in one (`Combat.Obscured`). Then a heat-seeker (kind 3) neither picks nor keeps that car (it may pick it again once past the smoke, as it re-acquires any car in its cone); a radar missile (kind 8) lets it go for good, as it lets a jammer go; the 4Get-U-Not's lock-on does not build (in flight it keeps its target, as through a jam); the radar's target list (T, E, Q, prev) skips the car and a selected target is dropped (the scope still shows the dot); an A.I. radar (cars, helicopters, emplacements) holds no target through it, so its turrets fall off; the A.I.'s fire decision fires no guided missile through it and decides the rest at a quarter of its skill and half its accuracy. Mission scripts' sight tests are not touched. All of it is the sim's, the same on every machine; what is drawn never counts |
-| online, savestates | the cloud is a round: the snapshot carries it (its age rides in the distance it travelled, which grows at the drift's speed), the savestate stores it; neither format changed (protocol and snapshot versions as they were). A client's own drop is drawn at once and handed to the server's, as a slick is |
+| online, savestates | the cloud is a round: the snapshot carries it (its age rides in the distance it travelled, which grows at the drift's speed), the savestate stores it; neither format needed a change for it. A client's own drop is drawn at once and handed to the server's, as a slick is |
 | sound | `doil.wav` (the oil dropper's hiss) once a cloud |
 | look | modern: the damage smoke's billows (its modern shader, pale grey) through the smoke layer, which caps a column's opacity and thins puffs by the cockpit camera; 1997: the damage smoke's sprites (`xwp1`, some `xsg1`), point-sampled at its 0.6 alpha, a few metres wide, puffed per tick across the cloud, faded out 2 to 6 m from the camera so a car in it still sees out (`SmokeScreens`) |
-| restrictions | base game: its own line under the droppers (whose header then sits a line higher, so the Car-E-Racer still fits); Nitro Pack: no line of its own (the art's left half is full): All Droppers and All Weapons cover it; `i26-server --restrict gsmoke` (or `6:1`, `droppers`) |
 
-### Devolver and Unhappiness Delivery System
+### 6.5 Devolver and Unhappiness Delivery System
 
-The garage's PARTS CATALOG lists items it marks "Call !": parts the game never shipped. Some left art, plates or code; the
-Devolver and the Unhappiness Delivery System left only their names. I26 builds them as new weapons, in the game's spirit,
-behind **Hidden Weapons & Cars**: offered in CONFIGURE CHASSIS only with it on, refused by a server whose host has it off
-(`HiddenContent.IsRestored`: hidden by both shells' rule, complete for the setting), never in the trip's salvage and never on an
-A.I. car (no stock variant names them; the debug car skips them). Each has a turret twin, as the catalogue's footnote promises
-for flamethrowers and slug throwers.
-
-Their `.gdf` files are made in memory when the install is opened (`I76.Formats.Bwd2.RestoredWeapons`, served by `AssetVfs`
-under their names; a file on disk of that name wins): a shipped donor's file with new GDFC numbers, so the parts database,
-the garage, the car check, WEAPON RESTRICTIONS, the savestate and every client see ordinary weapons. Nothing is written to the
-install.
+Only their names survive. I26 builds them as new weapons in the game's spirit, each with a turret twin, as the catalogue's
+footnote promises for flamethrowers and slug throwers.
 
 | file | name | class / tier | donor | damage | rate, burst, delay | ammo | weight | garage art | plate |
 |---|---|---|---|---|---|---|---|---|---|
@@ -300,18 +325,14 @@ makes a gun a turret. The Unhappiness Delivery System's 4 is free in both games.
   fire drop (kind 0x11) with the weapon's ordnance and the Fire-Dropper's ground-fire model, burning 3 s, 5 a tick on what
   stands in it, and setting it burning. A burning car shows the wreck fire's flames, embers and light (modern) or the
   original's xflht1 bursts over its body (1997).
-- **Network.** The burning cars go to the clients in the snapshot's tail (protocol 30: car and time left, for the views; the
+- **Network.** The burning cars go to the clients in the snapshot's tail (protocol 31: car and time left, for the views; the
   damage is the server's); the puddles are rounds (a client takes a round of the Unhappiness Delivery System for a puddle).
-  The burns and each stream's puddle clock are in the savestate (format 22).
-- **WEAPON RESTRICTIONS.** The art has no line left for them, so they are on a page of their own, MORE, between the weapons
-  and the specials (the page button steps WEAPONS → MORE → SPECIALS): the same blank art as SPECIALS with "WEAPONS" lettered
-  back (or the drawn pop-up), each class under its group's header (`RestrictionChecklist.RestoredRows`). The boxes are one
-  list with the weapons page's, so a header on either page covers both, and the server's check is the usual (class, tier) one.
-- **Plates** (`RestoredPlates`): lettered at run time in the shipped plates' own Dymo lettering: the EMPTY plate's tape with its
+  The burns and each stream's puddle clock are in the savestate (format 24).
+- **Plates** (`RestoredPlates`; the Craterizer's are lettered by `DymoLettering`, §6.6): lettered at run time in the shipped plates' own Dymo lettering: the EMPTY plate's tape with its
   word taken off, each letter cut from a shipped plate whose words are known, lit and unlit from the lit and unlit plates; the
   V, which no plate has, drawn in the U's stroke and colour.
 
-### The Craterizer (`gcrater.gdf`, dropper, class 6 tier 7)
+### 6.6 The Craterizer (`gcrater.gdf`, dropper, class 6 tier 7)
 
 A timed bomb that blows a crater in the ground (the owner's design; the base game's catalogue lists it under DROPPERS, the
 Nitro Pack's catalogue drops it). Made from the Landmines (`glandmin.gdf`: their dropper geometry and drop sound), on both
@@ -323,13 +344,9 @@ installs and with the 1997 CD's shorter definition (grown to the 1998 struct for
 | plate | `craterizer_on`/`_off`, lettered at run time from the shipped plates' Dymo glyphs, lit and unlit, at any sheet scale (`DymoLettering`; no plate of its own in the data) |
 | the bomb | round kind 0x13 (the original's unused settling round, start speed 5): dropped behind, it falls, bounces and settles as a mine does but sets nothing off; two linked canisters with a red lamp that blinks faster as its 4 s fuse runs out |
 | the blast | 900 at its centre on the explosive channel (×the shooter's difficulty factor offline), less by (1 − d/20 m)² with the distance d to a car's or a structure's collider; each car (not a helicopter) is thrown away and up (up to 11 and 7 m/s) and spun by the side it was caught on. A car's death explosion (`xcarx1.xdf`) drawn bigger, and its sound (`vexplode.wav`). Other bombs within 10 m, and a bomb a round hits or another blast reaches, go off 0.15 s later |
-| the crater | 5.5 m to the lip, 1.5 m deep, a 0.35 m rim falling to the ground at 8.25 m: a stamp every ground query of the simulation adds on top of the finished surface (§6.1). None on a drive-on surface (a ramp, a bridge or road deck) or where a drive-on piece's or a building's outline comes within 8.25 m: there the blast leaves its scorch alone. A charred scorch lies over the bowl |
+| the crater | 5.5 m to the lip, 1.5 m deep, a 0.35 m rim falling to the ground at 8.25 m: a stamp every ground query of the simulation adds on top of the finished surface (§6.7). None on a drive-on surface (a ramp, a bridge or road deck) or where a drive-on piece's or a building's outline comes within 8.25 m: there the blast leaves its scorch alone. A charred scorch lies over the bowl |
 
-In WEAPON RESTRICTIONS: on the base game's drawn checklist its line goes on in the right half's free row (the droppers' half is
-full); on the Nitro Pack's art, which has no line left, its box is in the Car-E-Racer's line where a turret's would be, and the
-line is named for both. `i26-server --restrict gcrater` or `6:7` restricts it.
-
-### 6.1 Craters
+### 6.7 Craters
 
 The ground the simulation stands on (`TerrainGround`: the original's bilinear heightfield, or Smooth Terrain's drawn ground)
 keeps a list of crater stamps (`Terrain.Craters`), added after the surface in `Height`, `Normal`, `Query`, `BareHeight` and
@@ -338,7 +355,7 @@ AI's road network, built at the start) leave them out. A crater (a few metres) i
 samples are never edited. The profile is a bowl `0.5·s·(3 − s²)` of the way from the floor to the rim's top (s the distance
 over the radius, squared), level at the lip, then the rim falling smoothly to nothing; overlapping stamps add up, held between
 −2.4 m and +0.5 m. At most 24 are kept a mission; a new one past that takes the oldest one's place. Plain float arithmetic and a
-square root: the same bits on every machine. The stamps are in savestates (format 22) and every network client stamps the
+square root: the same bits on every machine. The stamps are in savestates (format 25) and every network client stamps the
 server's from the blast's event (docs/multiplayer.md).
 
 Redrawn when one is made or lost (`CraterView`): the terrain chunks under it in both looks (`TerrainNode.RefreshCraters`, off

@@ -370,7 +370,7 @@ public static class SnapshotCodec
     /// The tail: the CTF flags, the flame streams, then (protocol 15) a byte of what follows of a mission's script: 1 the
     /// gates it slid that are off their places, 2 its camera while it holds the view (a co-op mission's; a melee's is 0), and
     /// (protocol 19) 4 the personal cameras: the seats whose own camera scene holds their view (docs/multiplayer.md "Personal
-    /// cut-scenes"), each with its camera; every client takes the whole list and shows its own seat's; (protocol 30) 8 the cars
+    /// cut-scenes"), each with its camera; every client takes the whole list and shows its own seat's; (protocol 31) 8 the cars
     /// burning with napalm.
     /// </summary>
     public static void WriteTail(NetWriter w, IReadOnlyList<FlagState>? flags, IReadOnlyList<FlameState>? flames = null,

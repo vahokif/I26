@@ -68,7 +68,7 @@ using I76.Server;
 //                         i26-server --bots-to PORT --bots N [--rate R]: only the players, joining a game on this machine's PORT.
 //   i26-server --coop MISSION [--max 8] [--port 7676] ...   a co-op story mission (t01, s03, p05, ...) for up to eight players instead
 //                         of a melee (docs/multiplayer.md "Co-op over the network"): the server runs the mission's script, each
-//                         joiner takes a seat in the mission's own car, and the game ends with the mission (no rounds).
+//                         joiner takes a seat in the mission's own car, and the game ends with the mission (no rounds; --campaign below).
 //                         The players gather in a lobby first (docs/multiplayer.md "The co-op lobby"): each picks a car and marks ready, and the
 //                         server starts the mission when every player there is ready and at least --start-when N (1) are. The console's
 //                         start forces it. --autostart has no lobby: the first player's first input starts the mission, as before protocol 20.
@@ -87,13 +87,18 @@ using I76.Server;
 //                         port and gives back the server's cookie is sent the game as a spectator sees it, the roster (each player's address
 //                         cut to its /24 or /48 prefix) and the CB everyone hears, read-only and without a seat. Anyone who can reach the port
 //                         can read it. [--spectator-readers 4] readers at once; [--spectator-rate 256] KiB/s at most to each.
+//       [--campaign]      with --coop: a campaign (docs/multiplayer.md "Co-op campaigns"). When the mission is won the players still connected
+//                         go on into the next mission with their seats and cars, when it fails into the same one again, after
+//                         --round-pause seconds; nobody left, the lobby opens again. The missions are the install's story from MISSION on
+//                         (I76's A01 and T01-T17, or its scenarios; the Nitro Pack's campaign), or --rotate's list (which implies --campaign).
+//                         After the last is won the game ends, or with [--loop] starts again from the first.
 
 var a = args.ToList();
 string? Arg(string name) => a.IndexOf(name) is >= 0 and var i && i + 1 < a.Count ? a[i + 1] : null;
 int IntArg(string name, int d) => Arg(name) is { } s ? int.Parse(s, CultureInfo.InvariantCulture) : d;
 if (a.Contains("--help") || a.Contains("-h"))
 {
-    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--map-minutes N] [--max-extend 30] [--no-votes] [--once] [--round-pause 15] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--control-status-on-request|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry] [--spectator-feed] [--spectator-readers 4] [--spectator-rate 256]");
+    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--map-minutes N] [--max-extend 30] [--no-votes] [--once] [--round-pause 15] [--campaign] [--loop] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--control-status-on-request|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry] [--spectator-feed] [--spectator-readers 4] [--spectator-rate 256]");
     return 0;
 }
 if (new[] { "--control-status", "--control-status-on-request", "--no-control-status" }.Count(a.Contains) > 1)
@@ -133,11 +138,14 @@ var coop = Arg("--coop") is { } cm ? RoundPlan.Normalize(cm).ToLowerInvariant() 
 // the default arena: m05, or on an install without it (the Nitro Pack alone) the first Nitro combat arena
 var arena = coop ?? Arg("--arena") ?? DefaultArena(install);
 IReadOnlyList<string> rotation = Arg("--rotate") is { } rot ? RoundPlan.ParseRotation(rot) : [];
-// a rotation without --arena starts on its first entry
-if (Arg("--arena") is null && rotation.Count > 0) arena = rotation[0];
+// a rotation without --arena starts on its first entry (a co-op campaign on its --coop mission)
+if (coop is null && Arg("--arena") is null && rotation.Count > 0) arena = rotation[0];
 var probe = new I76.Formats.Vfs.GameInstall(install);
 foreach (var r in rotation.Append(arena))
     if (probe.FindMission(RoundPlan.Normalize(r)) is null) { Console.Error.WriteLine($"no arena {r} in {install}"); return 2; }
+// a co-op campaign: --rotate's missions, else the install's story from the starting mission's
+bool campaign = coop is not null && (a.Contains("--campaign") || rotation.Count > 0) && !a.Contains("--once");
+if (campaign && rotation.Count == 0) rotation = RoundPlan.Campaign(I76.Formats.Mission.MissionTitles.Coop(probe), coop!);
 var (arenaKind, arenaTeams) = ServerOptions.KindOf(arena);
 var restrictions = I76.Sim.Trip.WeaponRestrictions.None;
 if (Arg("--restrict") is { } spec)
@@ -171,11 +179,12 @@ var o = new ServerOptions
     // a co-op game gathers its players in a lobby and starts when they are all ready (--start-when N players or more); --autostart keeps the first input starting it
     Lobby = coop is not null && !a.Contains("--autostart"),
     LobbyMinPlayers = Math.Clamp(IntArg("--start-when", 1), 1, Protocol.MaxCoopSeats),
-    Rotation = coop is null ? rotation : [],
+    Rotation = coop is null || campaign ? rotation : [],
     MapMinutes = IntArg("--map-minutes", 0),
     ExtendCapMinutes = Math.Clamp(IntArg("--max-extend", 30), 0, 240),
     Votes = !a.Contains("--no-votes"),
-    Rounds = coop is null && !a.Contains("--once"),
+    Rounds = coop is null ? !a.Contains("--once") : campaign,
+    Loop = a.Contains("--loop"),
     RoundPause = Math.Clamp(IntArg("--round-pause", 15), 1, 255),
     Port = IntArg("--port", Protocol.DefaultPort),
     // 32 by default (about 4.5 Mbit/s of upload at 20 Hz), 64 at most (about 15, or --upload's limit): docs/multiplayer.md, "How many players"
@@ -218,7 +227,7 @@ var o = new ServerOptions
     SpectatorReaders = Math.Clamp(IntArg("--spectator-readers", 4), 1, 64),
     SpectatorBytesPerSecond = Math.Clamp(IntArg("--spectator-rate", 256), 16, 100_000) * 1024,
 };
-if (o.MapMinutes is < 0 or > 1440 || o.MapMinutes > 0 && (!o.Rounds || o.Rotation.Count == 0))
+if (o.MapMinutes is < 0 or > 1440 || o.MapMinutes > 0 && (!o.Rounds || o.Rotation.Count == 0 || o.Coop is not null))
 { Console.Error.WriteLine("--map-minutes: 1 to 1440, with a versus --rotate list (and not --once)"); return 2; }
 o = o with { MapTotalBytesPerSecond = Math.Max(o.MapBytesPerSecond, MapTransferLimits.DefaultTotalBytesPerSecond) };
 void Log(string m) => Console.WriteLine($"{DateTime.Now:HH:mm:ss} {m}");
@@ -230,7 +239,8 @@ var control = new I76.ServerTool.ControlChannel(server,
     // off unless asked for: --control-status on from the start, --control-status-on-request once a supervisor's control-status turns it on
     o.Observe ? I76.ServerTool.ControlAvailability.On : a.Contains("--control-status-on-request") ? I76.ServerTool.ControlAvailability.Available : I76.ServerTool.ControlAvailability.Refused,
     a.Contains("--observe-incremental"), a.Contains("--observe-scenery-changes"), Console.Out, Log);
-if (rotation.Count > 0) Log($"rounds rotate through {string.Join(", ", rotation)}{(o.MapMinutes > 0 ? $", every {o.MapMinutes} min" : "")}");
+if (campaign) Log($"co-op campaign: {(rotation.Count > 0 ? string.Join(", ", rotation) : coop)}; a failed mission is played again, and after the last is won {(o.Loop ? "the first follows" : "the game ends")}");
+else if (rotation.Count > 0) Log($"rounds rotate through {string.Join(", ", rotation)}{(o.MapMinutes > 0 ? $", every {o.MapMinutes} min" : "")}");
 if (coop is not null)
     Log($"co-op mission {coop} ready in {sw.ElapsedMilliseconds} ms: {server.Host.Setup.World.Vehicles.Count} cars; listening on UDP {server.Port}, up to {o.MaxPlayers} players" +
         $"{(o.Password.Length > 0 ? ", password-protected" : "")}; " +

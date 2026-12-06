@@ -17,7 +17,7 @@ internal sealed class Bots : IDisposable
         public required string Name;
         public required BotDriver Driver;
         public double Next, ReadyAt;
-        public int Said;
+        public int Said, Watched;
         public int Ticks;
     }
 
@@ -64,6 +64,8 @@ internal sealed class Bots : IDisposable
                 if (b.Client.State == ClientState.InLobby && b.Client.Lobby?.Me is { Ready: false } && now - b.ReadyAt > 0.5) { b.ReadyAt = now; b.Client.SendLobbySet(true); }
                 // and says so to each newcomer
                 if (b.Client.State == ClientState.InLobby && b.Client.Lobby is { } lob && lob.Members.Count > b.Said && now - b.ReadyAt > 0.3) { b.Said = lob.Members.Count; b.Client.SendChat("Ready when you are."); }
+                // a co-op movie (a briefing, T05's): with no screen, a bot's copy is over at once
+                if (b.Client.MovieName is { } movie && b.Watched != b.Client.MovieSeq) { b.Watched = b.Client.MovieSeq; b.Client.SendMovieDone(movie); }
                 while (b.Client.Events.Count > 0) b.Client.Events.Dequeue();
                 // what the cars are (a co-op bot tells friend from foe by it): the server is asked about new ones each second
                 while (b.Client.CarAnswers.Count > 0) b.Driver.Learn(b.Client.CarAnswers.Dequeue());

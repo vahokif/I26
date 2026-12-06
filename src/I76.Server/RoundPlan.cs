@@ -64,6 +64,37 @@ public static class RoundPlan
         };
     }
 
+    /// <summary>
+    /// A co-op campaign's next mission (docs/multiplayer.md "Co-op campaigns"): after a win the one after <paramref name="o"/>'s in
+    /// <see cref="ServerOptions.Rotation"/> (its first when the mission is not in it), after the last the first again with
+    /// <see cref="ServerOptions.Loop"/>, else null (the campaign is over); after a failure, or a mission everyone left, the same
+    /// mission again. Each with a seed of its own, as a melee's round.
+    /// </summary>
+    public static ServerOptions? NextCoop(ServerOptions o, bool? won)
+    {
+        string mission = Normalize(o.Coop ?? o.Arena);
+        if (won == true)
+        {
+            var list = o.Rotation.Count > 0 ? o.Rotation : [mission];
+            int i = list.ToList().FindIndex(a => string.Equals(Normalize(a), mission, StringComparison.OrdinalIgnoreCase));
+            if (i == list.Count - 1 && !o.Loop) return null;
+            mission = Normalize(list[(i + 1) % list.Count]).ToLowerInvariant();
+        }
+        return o with { Coop = mission, Arena = mission, Seed = unchecked(o.Seed + 1) };
+    }
+
+    /// <summary>
+    /// The campaign a co-op game started on <paramref name="start"/> plays when no list is given: the missions of the install's co-op
+    /// list (<c>MissionTitles.Coop</c>, the game's own order) in the same group as the start, from the list's first. I76's story is
+    /// A01 and T01–T17, its scenarios S01–S07 another; the Nitro Pack's is its whole list. Empty when the start is not in the list.
+    /// </summary>
+    public static IReadOnlyList<string> Campaign(IReadOnlyList<I76.Formats.Mission.MapListing> coop, string start)
+    {
+        start = Normalize(start);
+        var at = coop.FirstOrDefault(m => m.Stem.Equals(start, StringComparison.OrdinalIgnoreCase));
+        return at is null ? [] : [.. coop.Where(m => m.Group == at.Group).Select(m => m.Stem.ToLowerInvariant())];
+    }
+
     /// <summary>A limit for a round whose kind changed, when the host had set one (an unlimited game stays unlimited): the Nitro form's defaults.</summary>
     private static int DefaultLimit(I76.Sim.Missions.MeleeKind kind) => kind is I76.Sim.Missions.MeleeKind.Race or I76.Sim.Missions.MeleeKind.Ctf ? 3 : 0;
 }

@@ -1014,7 +1014,8 @@ from the server.
   the snapshots already.
 - **The end** (`MissionEndEvent`): won or failed and the failure's line; each client's game ends as single player's (the
   outro on a win; the end menu with the line, Leave Game and Exit Game, on a failure). The game over follows 5 s later;
-  there are no rounds, and a host leaving after the end does not hand the game on. Everyone leaving ends it too.
+  there are no rounds (a dedicated server's campaign goes on: below, "Co-op campaigns"), and a host leaving after the end does not
+  hand the game on. Everyone leaving ends it too.
 - **Deaths and respawns.** A human's death is a `KillEvent` (the feed's line) and its respawn after `RespawnDelay` a
   `RenewedEvent` (the car rebuilt in place); being put back from the map's edge is a `***` line. The HUD's death card
   counts down to the car beside a teammate (no keys: it comes by itself). The scoreboard (Tab) lists the players with their
@@ -1128,6 +1129,53 @@ original, whose NET MELEE·ENTRY ROSTER is the list of games to join), so the lo
   message (and a later join turned away); a guest leaving; the host's boot; a full lobby; a dedicated server starting when enough are all ready
   (`--start-when 2`) and the console's forced start; and a game with no lobby seating at once.
 
+### Co-op campaigns
+
+A dedicated server's co-op game can go on from mission to mission (`i26-server --coop MISSION --campaign`; `ServerOptions.Rounds` with
+`Coop`). The original has no co-op, and its story is one player's mission after another; here the players still connected when a mission
+ends go on together, on the connections they have, with no lobby in between. It is the melee's rounds ("Rounds", below) for a mission:
+the same messages, so a stock game of the same version plays it and the protocol version is unchanged.
+
+- **What comes next** (`RoundPlan.NextCoop`, decided by the server): a won mission is followed by the next of the campaign, a failed one by
+  the same mission again, and so is a mission everyone left. The campaign is `--rotate a,b,c` (which implies `--campaign`), else the install's
+  co-op list (`MissionTitles.Coop`, the host form's order) from the group the starting mission is in (`RoundPlan.Campaign`): I76's story
+  (A01, T01–T17) or its scenarios (S01–S07), the Nitro Pack's whole list (SCENARIO.DAT's campaign, then B01 and the P missions it does not
+  list). A mission not in the list goes on to the list's first when won. After the last mission is won the game ends as a single mission
+  does (the end event, the outro, the server exits), or with `--loop` the first follows. `--once` turns the campaign off.
+- **The end.** A mission that will be followed does not send `MissionEndEvent` (a game takes it to its own end flow, the outro and the
+  shell on a win, the end menu on a failure, which would leave the network game): the end is the server's line instead ("*** Mission won.
+  Next: T02 in 20 s", "*** Mission failed: the failure's line. Again: T01 in 20 s"), and a late accept carries no end. The game over comes
+  5 s later with the pause in it (`GameOverEvent.NextRoundSeconds`, `--round-pause`, 15 s), which keeps each game in the network scene,
+  the standings up, as between a melee's rounds.
+- **The carry.** At the pause's end the next mission is built (a new `MeleeHost`; if it cannot be built, the mission just played again) and
+  every player still connected is told (`NextRound`) and seated in it as they joined (name, car or "the mission's own", which is the new
+  mission's, paint), in slot order, so the lowest takes seat 0, **every seat dealt before any accept is written**, as a lobby's start does,
+  so each accept names every seat's car. The games reload into the new mission as into a melee's next round.
+- **The start.** A carried mission waits for every game to build it and send an input, or `LoadSeconds` (as a lobby's start: "Loading
+  together", with the scoreboard's wait, #196), then plays the mission's **briefing** (WRLD +0x04) for everyone as a movie the game stands
+  still for (`MovieEvent`, "Movies" above): a game coming from the last mission has no briefing of its own before the new one. A game the
+  load wait left behind does not hold the briefing up; the host's copy ending it (the lowest slot's on a dedicated server), or everyone's,
+  ends it, and the mission runs.
+- **The last round's inputs.** A game sends inputs until its scene reloads, and the input clock starts again with the accept, with nothing on
+  the wire saying which round an input is of. An input still on its way when the connection was carried, whose tick is further on than this
+  round's accept allows (4% fast, plus a full queue) or that acknowledges a snapshot this round has not sent, is refused
+  (`NetMeleeServer.OldRoundInput`, logged once a seat): taken, it would count as the new mission loaded before it was built and put an old
+  tick's input ahead of the new ones. Any carried connection's, a melee's next round too.
+- **Nobody left.** A mission everyone left ends (also while a carried mission waits for its players to load), and after the pause the same
+  mission is built with its lobby open again (`--autostart`: waiting for its first player's input), as the server first started.
+- **The listing.** A campaign's game is listed as in its lobby throughout (`SessionInfo.Lobby`, the anet tag's lobby bit), so the roster
+  says "co-op lobby". A game keeps the roster's flag for the whole session, and one that joined a mission in progress plays the briefing of
+  the mission it joined, over the loading card, before each next mission it is carried into; flagged, it leaves the briefing to the server.
+  A player who joins a campaign mid-mission sees no briefing.
+- **Joins** during the pause are refused ("between rounds: try again in a few seconds"); a later join is a late joiner's, as always. The
+  console's headless players (`--bots`) answer a movie at once.
+- **Tests** (`CoopCampaignTests`): the plan (a win goes on, a failure and a game everyone left again, a mission not in the list to the
+  list's first, the last won ending or looping, the install's campaign by the start's group); and on T01: two players carried into T02 in
+  their slots, seats and cars (the server's end line, no end event, the pause in the game over, each accept naming the other's car, the
+  listing's flag, the start waiting for both, the briefing everyone's and the mission on after it); a failed T01 played again, with the last
+  round's input refused and the new round's taken; the last mission won ending the game, or with `--loop` starting again; and everyone
+  leaving reopening the lobby on the same mission.
+
 ### Hosting and joining from the shell
 
 MELEE → MULTI MELEE → HOST (IPX or INTERNET) opens the host form (mode 3 or 4, above) with a way to make it a co-op game:
@@ -1221,6 +1269,9 @@ nix develop -c dotnet run --project tools/I76.Server -- [--install DIR] [--game 
 ```
 
 - `--coop MISSION [--max 4] [--autostart] [--start-when N]` serves a co-op story mission instead of a melee (above, "Co-op over the network"): the players gather in its lobby and the server starts the mission when everyone there is ready and N (1) or more are; `--autostart` skips the lobby (the first input starts it); the console's `start` forces the start (above, "The co-op lobby").
+  `[--campaign] [--rotate a,b,c] [--loop] [--round-pause 15]` make it a campaign (above, "Co-op campaigns"): a won mission carries the
+  players on into the next (of the list, else the install's story from MISSION), a failed one into the same one again, after the pause;
+  the game ends after the last is won unless `--loop`.
 
 - The server needs its own install. `--install` or `I76_INSTALL` names it;
   with neither it finds the game as I26 does (`GameDiscovery.Places`: the

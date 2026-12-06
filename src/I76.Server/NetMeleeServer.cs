@@ -57,8 +57,12 @@ public sealed partial class NetMeleeServer : IDisposable
     public double? OverAt { get; private set; }
     /// <summary>Rounds played before the current one (0 in the first). Each is a new <see cref="Host"/>.</summary>
     public int Round { get; private set; }
-    /// <summary>The melee carries on after its end (<see cref="ServerOptions.Rounds"/>) and has not failed to: the console server stays.</summary>
-    public bool CarriesOn => Options.Rounds && Options.Coop is null && !_roundsFailed;
+    /// <summary>
+    /// The game carries on after its end (<see cref="ServerOptions.Rounds"/>) and has not failed to: the console server stays. A co-op
+    /// campaign carries on unless its last mission was won (<see cref="RoundPlan.NextCoop"/>).
+    /// </summary>
+    public bool CarriesOn => Options.Rounds && !_roundsFailed && (Options.Coop is null || NextCoop() is not null);
+    private ServerOptions? NextCoop() => RoundPlan.NextCoop(Options, (Host.Mode as CoopMode)?.Won);
     private bool _roundsFailed, _skipPause;
     /// <summary>Seconds left of the standings pause, or null when a round is being played.</summary>
     public double? NextRoundIn { get { lock (_lock) return OverAt is { } o && CarriesOn ? Math.Max(0, Options.RoundPause - (Now - o)) : null; } }
@@ -621,7 +625,8 @@ public sealed partial class NetMeleeServer : IDisposable
             // a server that carries on holds its round while nobody is there (and nobody is on the way in): the clock and
             // the AI stand still, so an idle server does not play rounds out to nobody and the first joiner gets a whole one
             // a game taken over waits a moment for its players to come back (host migration)
-            if (!(Options.Rounds && !Host.Over && Host.Seats.Count == 0 && _waiting.Count == 0) && !HoldForRejoins()) Host.Step();
+            // (a co-op mission holds by itself until its players come, and must step to end once everyone has left)
+            if (!(Options.Rounds && Options.Coop is null && !Host.Over && Host.Seats.Count == 0 && _waiting.Count == 0) && !HoldForRejoins()) Host.Step();
             ExpireInvites();
             LobbyTick();
             UpdateRaceCountdown();
@@ -652,7 +657,7 @@ public sealed partial class NetMeleeServer : IDisposable
     {
         var old = Host.Options;
         int seed = unchecked(old.Seed + 1);
-        var o = to is null ? again ? old with { Seed = seed } : RoundPlan.Next(old)
+        var o = to is null ? again ? old with { Seed = seed } : old.Coop is null ? RoundPlan.Next(old) : NextCoop()!
             : old.Coop is not null ? old with { Coop = to, Arena = to, Seed = seed }
             // the voted arena as the rotation's next (its kind, its goal), the rotation itself kept
             : RoundPlan.Next(old with { Rotation = [to] }) with { Rotation = old.Rotation };
@@ -707,6 +712,10 @@ public sealed partial class NetMeleeServer : IDisposable
         bool changed = !RoundPlan.Normalize(next.Arena).Equals(RoundPlan.Normalize(old.Arena), StringComparison.OrdinalIgnoreCase);
         if (changed || !again) MapChanged();
         Log?.Invoke($"round {Round + 1}: {next.Arena}, {carried.Count} players carry on");
+        // a co-op campaign's next mission (or a vote's) waits for its carried players to load, then plays its briefing
+        if (next.Mode is CoopMode coop && carried.Count > 0) coop.CarriedOver();
+        // a co-op game nobody is left in gathers its players in the lobby again
+        if (next.Mode is CoopMode && carried.Count == 0 && Options.Lobby) _lobbyOpen = true;
         // every seat is dealt before any accept is written (each accept names every seat's car), as the co-op lobby's start
         var seated = new List<(NetPeer Peer, Seat Seat)>();
         foreach (var s in carried)
@@ -748,7 +757,8 @@ public sealed partial class NetMeleeServer : IDisposable
     /// <summary>
     /// An input on a connection carried out of a round cut short that cannot be the new round's: the client restarts its input
     /// clock at the new accept, but an input sent before it got there names a tick of the old round. One ahead of what the time
-    /// since the accept allows (with the queue's slack), or acking a snapshot not sent yet, is dropped rather than queued.
+    /// since the accept allows (with the queue's slack), or acking a snapshot not sent yet, is dropped rather than queued (taken, it
+    /// would also start a carried co-op mission's load wait as if the game had loaded).
     /// </summary>
     private bool OldRoundInput(Seat s, InputMessage m, double acceptedAt)
     {

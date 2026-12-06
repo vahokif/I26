@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using I76.Server;
+using I76.ServerTool;
 using I76.Sim.Session;
 using I76.Sim.Vehicles;
 using Xunit;
@@ -229,5 +230,101 @@ public class ControlChannelTests
         Assert.Equal(120f, server.Host.Game.Rules.TimeLimit);
         Assert.Null(server.ExtensionAt);
         Assert.Equal(0, server.ExtensionMinutes);
+    }
+
+    private static string[] Lines(StringWriter output)
+    {
+        var lines = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        output.GetStringBuilder().Clear();
+        return lines;
+    }
+
+    private static bool Whole(string observeLine) =>
+        System.Text.Json.JsonDocument.Parse(observeLine["@i26-observe ".Length..]).RootElement.TryGetProperty("delta", out var d) is false || d.ValueKind == System.Text.Json.JsonValueKind.Null;
+
+    [Fact]
+    public void ADefaultServerSaysNothingUntilTheHandshake()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m01", Port = 0, Ai = 0 });
+        server.Host.Join("Ann", "vppirna1.vcf", 0);
+        var output = new StringWriter();
+        var log = new List<string>();
+        var channel = new ControlChannel(server, ControlAvailability.Available, incremental: true, sceneryChanges: false, output, log.Add);
+        long now = 0;
+        for (int i = 0; i < 20; i++) { server.Step(); channel.Sample(now += 100); }
+        Assert.False(channel.On);
+        Assert.False(server.Options.Observe);
+        Assert.False(server.ObserveCb);
+        // the commands wait for the handshake: logged, not answered, not done
+        string id = Guid.NewGuid().ToString("N");
+        Assert.True(channel.Command("playlist-map", $"{id} m01"));
+        Assert.True(channel.Command("extend", $"{id} 5"));
+        Assert.Equal(0, server.Round);
+        Assert.Equal(2, log.Count);
+        // a line that is not the handshake is the console's
+        Assert.False(channel.Command("control-status", "now"));
+        Assert.Empty(Lines(output));
+
+        Assert.True(channel.Command("control-status", ""));
+        Assert.Equal(["@i26-control-status on"], Lines(output));
+        Assert.True(channel.On);
+        Assert.True(server.Options.Observe);
+        Assert.True(server.ObserveCb);
+        server.Step();
+        channel.Sample(now += 100);
+        var first = Lines(output);
+        // the first observation is whole: a reader joining now needs no earlier line
+        Assert.True(Whole(Assert.Single(first, l => l.StartsWith("@i26-observe ", StringComparison.Ordinal))));
+        Assert.Single(first, l => l.StartsWith("@i26-control ", StringComparison.Ordinal));
+        server.Step();
+        channel.Sample(now += 100);
+        Assert.False(Whole(Assert.Single(Lines(output), l => l.StartsWith("@i26-observe ", StringComparison.Ordinal))));
+        Assert.True(channel.Command("playlist-map", $"{id} m01"));
+        Assert.Equal([$"@i26-reset {id} 1"], Lines(output));
+        // the new round keeps the observation
+        Assert.True(server.Options.Observe);
+        Assert.True(channel.Command("control-status", ""));
+        Assert.Equal(["@i26-control-status on"], Lines(output));
+    }
+
+    [Fact]
+    public void NoControlStatusRefusesTheHandshake()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m01", Port = 0, Ai = 0 });
+        server.Host.Join("Ann", "vppirna1.vcf", 0);
+        var output = new StringWriter();
+        var channel = new ControlChannel(server, ControlAvailability.Refused, incremental: false, sceneryChanges: false, output, _ => { });
+        Assert.True(channel.Command("control-status", ""));
+        Assert.Equal(["@i26-control-status refused"], Lines(output));
+        // the commands are the console's lines, as without the channel
+        Assert.False(channel.Command("playlist-map", $"{Guid.NewGuid():N} m01"));
+        Assert.False(channel.Command("extend", $"{Guid.NewGuid():N} 5"));
+        for (int i = 0; i < 20; i++) { server.Step(); channel.Sample(i * 100); }
+        Assert.False(channel.On);
+        Assert.False(server.Options.Observe);
+        Assert.False(server.ObserveCb);
+        Assert.Empty(Lines(output));
+    }
+
+    [Fact]
+    public void ControlStatusStreamsFromTheStart()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var server = new NetMeleeServer(new ServerOptions { Observe = true, Install = install, Arena = "m01", Port = 0, Ai = 0, TimeLimit = 120 });
+        server.Host.Join("Ann", "vppirna1.vcf", 0);
+        var output = new StringWriter();
+        var channel = new ControlChannel(server, ControlAvailability.On, incremental: false, sceneryChanges: false, output, _ => { });
+        Assert.True(channel.On);
+        Assert.True(server.ObserveCb);
+        server.Step();
+        channel.Sample(100);
+        var lines = Lines(output);
+        Assert.Single(lines, l => l.StartsWith("@i26-observe ", StringComparison.Ordinal));
+        Assert.Single(lines, l => l.StartsWith("@i26-control ", StringComparison.Ordinal));
+        string id = Guid.NewGuid().ToString("N");
+        Assert.True(channel.Command("extend", $"{id} 2"));
+        Assert.Equal([$"@i26-command {id} ok"], Lines(output));
     }
 }

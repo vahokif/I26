@@ -1171,9 +1171,11 @@ MELEE → MULTI MELEE → HOST (IPX or INTERNET) opens the host form (mode 3 or 
 
 ## The dedicated server's control channel
 
-`i26-server --control-status` reports the game on its stdout for a program supervising it (the roster once a second, what a
-spectator would see ten times a second, the CB everyone hears) and takes a map change and a time limit's extension on stdin.
-It changes nothing on the wire or in the simulation; without the flag nothing is written or kept. See docs/server-control.md.
+i26-server reports the game on its stdout for a program supervising it (the roster once a second, what a spectator would
+see ten times a second, the CB everyone hears) and takes a map change and a time limit's extension on stdin, once the
+supervisor turns it on with a `control-status` line on stdin (or `--control-status` from the start; `--no-control-status`
+refuses it). It changes nothing on the wire or in the simulation; until it is on nothing is written or kept. See
+docs/server-control.md.
 
 ## Tests
 

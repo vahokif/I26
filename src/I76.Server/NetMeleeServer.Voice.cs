@@ -20,7 +20,7 @@ public sealed partial class NetMeleeServer
     /// The control channel's copy of the CB (docs/server-control.md): the frames everyone hears (a free-for-all's or co-op's, never a
     /// team's), after the mutes and the rate limit, kept until <see cref="TakeSpectatorCb"/> (at most 512).
     /// </summary>
-    public bool ObserveCb { get; init; }
+    public bool ObserveCb { get; set; }
     private readonly Queue<ObservedCbFrame> _spectatorCb = [];
     private long _cbFrameId;
 

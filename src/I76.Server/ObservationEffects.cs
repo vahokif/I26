@@ -183,6 +183,17 @@ public sealed partial class MeleeHost
     private bool Telemetry => Options.Observe && Options.VehicleTelemetry;
 
     /// <summary>
+    /// <see cref="ServerOptions.Observe"/> from now on, in a game under way (the control channel's control-status): the hooks are
+    /// set between two ticks, and what they count starts here; the damaged scenery is read whole from the world. Once only.
+    /// </summary>
+    internal void StartObserving()
+    {
+        if (Options.Observe) return;
+        Options = Options with { Observe = true };
+        ObserveFrom();
+    }
+
+    /// <summary>
     /// <see cref="ServerOptions.Observe"/>: the host listens to the simulation's observer hooks. They change nothing; without
     /// the option none is set and nothing below runs.
     /// </summary>

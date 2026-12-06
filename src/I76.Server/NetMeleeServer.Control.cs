@@ -6,10 +6,24 @@ namespace I76.Server;
 /// <summary>
 /// What the control channel (docs/server-control.md) reads and asks of the server besides the observation: the drivers' order of
 /// arrival, the time limit's extension, and a map change or restart that keeps the connected drivers. Only i26-server's
-/// --control-status uses it; the joins are kept only with <see cref="ServerOptions.Observe"/>.
+/// control channel uses it; the joins are kept only with <see cref="ServerOptions.Observe"/>.
 /// </summary>
 public sealed partial class NetMeleeServer
 {
+    /// <summary>
+    /// The observation from now on (<see cref="ServerOptions.Observe"/>, and the CB's copy), in a game under way: what the host
+    /// counts and keeps (the tallies, the arrivals, the console's and the lobby chat's copies) starts here, the damaged scenery
+    /// is read whole. The rounds after keep it; it is not turned off again.
+    /// </summary>
+    public void StartObserving()
+    {
+        lock (_lock)
+        {
+            Host.StartObserving();
+            ObserveCb = true;
+        }
+    }
+
     /// <summary>A player's arrival: its order on this server, the name it came in with and its address.</summary>
     public sealed record HumanJoin(long Sequence, string Name, string? Ip = null);
     private readonly Queue<HumanJoin> _recentJoins = new();

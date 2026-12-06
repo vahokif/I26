@@ -327,9 +327,9 @@ public static class HandArt
         {
             case HandKind.SawedOff:
                 // a side-by-side cut to a pistol grip: two barrels, the action, a walnut forend and grip
-                Cyl(o, Mat.Metal, -0.0115f, 0, 0.0115f, 0.05f, 0.32f); Cyl(o, Mat.Metal, 0.0115f, 0, 0.0115f, 0.05f, 0.32f);
+                Cyl(o, Mat.Metal, -0.0115f, 0, 0.0115f, 0.05f, 0.25f); Cyl(o, Mat.Metal, 0.0115f, 0, 0.0115f, 0.05f, 0.25f);
                 Box(o, Mat.Metal, -0.025f, 0.025f, -0.024f, 0.014f, -0.01f, 0.07f);
-                Box(o, Mat.Wood, -0.021f, 0.021f, -0.03f, -0.008f, 0.08f, 0.2f);
+                Box(o, Mat.Wood, -0.021f, 0.021f, -0.03f, -0.008f, 0.08f, 0.17f);
                 Box(o, Mat.Wood, -0.016f, 0.016f, -0.12f, -0.018f, -0.05f, 0.0f);
                 Box(o, Mat.Metal, -0.003f, 0.003f, -0.05f, -0.024f, 0.02f, 0.05f);
                 break;
@@ -342,25 +342,26 @@ public static class HandArt
                 break;
             case HandKind.M79:
                 // the "pirate" M79: the fat 40 mm tube, its break-open action, a walnut pistol grip, the leaf sight up
-                Cyl(o, Mat.Olive, 0, 0, 0.026f, -0.01f, 0.3f, 12);
+                Cyl(o, Mat.Olive, 0, 0, 0.026f, -0.01f, 0.24f, 12);
                 Cyl(o, Mat.Metal, 0, 0, 0.012f, -0.012f, 0.0f, 10);
                 Box(o, Mat.Olive, -0.016f, 0.016f, -0.04f, -0.012f, -0.03f, 0.05f);
                 Box(o, Mat.Wood, -0.016f, 0.016f, -0.13f, -0.025f, -0.08f, -0.02f);
-                Box(o, Mat.Metal, -0.012f, 0.012f, 0.024f, 0.06f, 0.06f, 0.075f);
+                Box(o, Mat.Metal, -0.01f, 0.01f, 0.024f, 0.036f, 0.06f, 0.075f);
                 break;
             case HandKind.Molotov:
-                // a wrist-rocket: the handle, the fork, its bands, and the bottle in them, its rag alight
+                // a wrist-rocket: the handle, a low fork, its bands, and the bottle laid in them, its rag alight, all kept low over the
+                // hand (the strips' frames end not far past the .45's top: Fit)
                 Box(o, Mat.Metal, -0.012f, 0.012f, -0.11f, 0.0f, -0.01f, 0.02f);
-                Box(o, Mat.Metal, -0.05f, 0.05f, -0.006f, 0.008f, 0.0f, 0.02f);
-                Box(o, Mat.Metal, -0.05f, -0.038f, 0.0f, 0.075f, 0.0f, 0.02f);
-                Box(o, Mat.Metal, 0.038f, 0.05f, 0.0f, 0.075f, 0.0f, 0.02f);
-                Box(o, Mat.Rubber, -0.046f, -0.04f, 0.066f, 0.074f, -0.06f, 0.02f);
-                Box(o, Mat.Rubber, 0.04f, 0.046f, 0.066f, 0.074f, -0.06f, 0.02f);
-                Cyl(o, Mat.Glass, 0, 0.07f, 0.03f, -0.07f, 0.08f, 10);
-                Cyl(o, Mat.Glass, 0, 0.07f, 0.012f, 0.08f, 0.12f, 8);
-                Box(o, Mat.Rag, -0.014f, 0.014f, 0.056f, 0.084f, 0.12f, 0.15f);
-                Box(o, Mat.Flame, -0.01f, 0.01f, 0.08f, 0.125f, 0.13f, 0.15f);
-                Box(o, Mat.Flame, -0.006f, 0.006f, 0.12f, 0.15f, 0.135f, 0.145f);
+                Box(o, Mat.Metal, -0.036f, 0.036f, -0.006f, 0.006f, 0.0f, 0.02f);
+                Box(o, Mat.Metal, -0.036f, -0.027f, 0.0f, 0.036f, 0.0f, 0.02f);
+                Box(o, Mat.Metal, 0.027f, 0.036f, 0.0f, 0.036f, 0.0f, 0.02f);
+                Box(o, Mat.Rubber, -0.034f, -0.029f, 0.03f, 0.035f, -0.05f, 0.02f);
+                Box(o, Mat.Rubber, 0.029f, 0.034f, 0.03f, 0.035f, -0.05f, 0.02f);
+                Cyl(o, Mat.Glass, 0, 0.016f, 0.02f, -0.05f, 0.08f, 10);
+                Cyl(o, Mat.Glass, 0, 0.016f, 0.009f, 0.08f, 0.11f, 8);
+                Box(o, Mat.Rag, -0.011f, 0.011f, 0.005f, 0.027f, 0.11f, 0.13f);
+                Box(o, Mat.Flame, -0.008f, 0.008f, 0.018f, 0.036f, 0.115f, 0.13f);
+                Box(o, Mat.Flame, -0.004f, 0.004f, 0.03f, 0.039f, 0.118f, 0.126f);
                 break;
         }
         return o;
@@ -374,12 +375,43 @@ public static class HandArt
     /// pixels); the frame as it is for the .45 or one without a gun. <paramref name="left"/> mirrors the model; <paramref name="retro"/> is
     /// the 1997 look's drawing.
     /// </summary>
-    public static Img Compose(Img f, Pose? pose, HandKind kind, float length, bool left, bool retro)
+    public static Img Compose(Img f, Pose? pose, HandKind kind, float length, bool left, bool retro, float fit = 1f)
     {
         if (kind == HandKind.Pistol || pose is null || length <= 0) return f;
         int w = f.W, h = f.H;
         var o = f.Clone();
         for (int i = 0; i < w * h; i++) if (pose.Mask[i]) { o.Px[i * 4 + 3] = 0; }
+        var toPic = Placement(pose, length, left, fit);
+        // the metal in the .45's own colours (the 1997 look): its darkest to its lightest by brightness
+        var metal = pose.Colours.OrderBy(Luma).ToList();
+        int ss = retro ? 1 : 3;
+        int sw = w * ss, sh = h * ss;
+        var col = new (int R, int G, int B)[sw * sh];
+        var zb = new float[sw * sh];
+        Array.Fill(zb, float.MaxValue);
+        var cover = new bool[sw * sh];
+        foreach (var t in Model(kind))
+        {
+            var a = toPic(left ? t.A with { X = -t.A.X } : t.A);
+            var b = toPic(left ? t.B with { X = -t.B.X } : t.B);
+            var cc = toPic(left ? t.C with { X = -t.C.X } : t.C);
+            var n = Vector3.Cross(b - a, cc - a);
+            if (n.LengthSquared() < 1e-12f) continue;
+            n = Vector3.Normalize(n);
+            if (n.Z > 0) n = -n;   // both sides lit as the side that faces the eye
+            var shade = Shade(t.M, n, metal, retro);
+            Raster(a * ss, b * ss, cc * ss, sw, sh, zb, cover, col, shade);
+        }
+        return Finish(o, f, pose, ss, sw, col, cover);
+    }
+
+    /// <summary>
+    /// Where a point of the model (metres) lands on the frame: the pose in 3D (the axis foreshortened by the length the .45 shows,
+    /// less its thickness, against the strip's longest), the .45's middle where its pixels' middle is, the model scaled by
+    /// <paramref name="fit"/> about that place (<see cref="Fit"/>).
+    /// </summary>
+    private static Func<Vector3, Vector3> Placement(Pose pose, float length, bool left, float fit)
+    {
         // the pose in 3D: the axis foreshortened by the length it shows (less its thickness) against the strip's longest
         float c = Math.Clamp((pose.Extent - pose.Width) / MathF.Max(1, length - pose.Width), 0f, 1f);
         var axis = Vector3.Normalize(new Vector3(pose.Dir.X * c, pose.Dir.Y * c, MathF.Sqrt(MathF.Max(0, 1 - c * c))));
@@ -393,27 +425,51 @@ public static class HandArt
         // the .45's middle where its pixels' middle is (seen end-on, the gun's back; from the side, half way along)
         var half = axis * (k * PistolLength * 0.5f);
         var origin = new Vector3(pose.Centre.X - half.X, pose.Centre.Y - half.Y, 0);
-        Vector3 ToPic(Vector3 p) => origin + (right * p.X + up * p.Y + axis * p.Z) * k;
-        // the metal in the .45's own colours (the 1997 look): its darkest to its lightest by brightness
-        var metal = pose.Colours.OrderBy(Luma).ToList();
-        int ss = retro ? 1 : 3;
-        int sw = w * ss, sh = h * ss;
-        var col = new (int R, int G, int B)[sw * sh];
-        var zb = new float[sw * sh];
-        Array.Fill(zb, float.MaxValue);
-        var cover = new bool[sw * sh];
-        foreach (var t in Model(kind))
+        float ks = k * fit;
+        return p => origin + (right * p.X + up * p.Y + axis * p.Z) * ks;
+    }
+
+    /// <summary>
+    /// How much the model is drawn smaller than life on this strip so that it stays inside the frame (a texture of its own size on the
+    /// card: what reaches past its edge is cut off): the largest scale, at most 1, at which every corner of the model stays inside the
+    /// frame's sides and its foot (the strips are stored upside down: the foot is the top of the picture on screen, beyond the gun) on
+    /// every frame but the raise's first two (the arm coming in over the frame's edge, the .45 cut by it too) and the shot's kick, with
+    /// a pixel to spare. The left arm's strip is half as tall as the right's, its gun near the foot; the models are sized to fit (1 on
+    /// every strip of the install's), this a guard for a pack's or another install's strips.
+    /// </summary>
+    public static float Fit(Img?[] frames, Pose?[] poses, HandKind kind, float length, bool left)
+    {
+        var points = Model(kind).SelectMany(t => (Vector3[])[t.A, t.B, t.C]).Select(p => left ? p with { X = -p.X } : p).ToList();
+        float s = 1f;
+        for (int i = 0; i < frames.Length; i++)
         {
-            var a = ToPic(left ? t.A with { X = -t.A.X } : t.A);
-            var b = ToPic(left ? t.B with { X = -t.B.X } : t.B);
-            var cc = ToPic(left ? t.C with { X = -t.C.X } : t.C);
-            var n = Vector3.Cross(b - a, cc - a);
-            if (n.LengthSquared() < 1e-12f) continue;
-            n = Vector3.Normalize(n);
-            if (n.Z > 0) n = -n;   // both sides lit as the side that faces the eye
-            var shade = Shade(t.M, n, metal, retro);
-            Raster(a * ss, b * ss, cc * ss, sw, sh, zb, cover, col, shade);
+            // the shot's middle frame (the kick, a tenth of a second) may lose a tip: held to it, the strip's gun would be half size;
+            // and the first two of the raise bring the arm in over the frame's edge, the .45 cut by it too
+            if (i < 2 || i == Kick || frames[i] is not { } f || poses[i] is not { } pose) continue;
+            var at = Placement(pose, length, left, 1f);
+            var o = at(Vector3.Zero);
+            float x0 = 1, y0 = 1, x1 = f.W - 2, y1 = f.H - 2;
+            if (o.X < x0 || o.X > x1 || o.Y < y0 || o.Y > y1) continue;
+            foreach (var p in points)
+            {
+                var d = at(p) - o;
+                if (d.X > 0) s = MathF.Min(s, (x1 - o.X) / d.X); else if (d.X < 0) s = MathF.Min(s, (x0 - o.X) / d.X);
+                // not the frame's top: the arm comes in over it, and what reaches past it there is behind the sleeve
+                if (d.Y > 0) s = MathF.Min(s, (y1 - o.Y) / d.Y);
+            }
         }
+        return Math.Clamp(s, 0.4f, 1f);
+    }
+
+    /// <summary>The strip's frames from which the arm is wholly in view: the last of the raise (the arm up) and the shot's.</summary>
+    public const int RaisedFrom = 5;
+    /// <summary>The shot's middle frame: the gun kicked up toward the eye.</summary>
+    public const int Kick = 7;
+
+    /// <summary>The model's pixels over the frame behind the arm and hand, each the mean of its samples; the gap the .45 leaves closed.</summary>
+    private static Img Finish(Img o, Img f, Pose pose, int ss, int sw, (int R, int G, int B)[] col, bool[] cover)
+    {
+        int w = f.W, h = f.H;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
@@ -511,12 +567,21 @@ public static class HandArt
     public static Img?[] Strip(Img?[] frames, HandKind kind, bool left, bool retro, IReadOnlyList<Img?[]>? others = null)
     {
         if (kind == HandKind.Pistol) return frames;
+        var (poses, length) = Poses(frames, others);
+        float fit = Fit(frames, poses, kind, length, left);
+        return [.. frames.Select((f, i) => f is null ? null : Compose(f, poses[i], kind, length, left, retro, fit))];
+    }
+
+    /// <summary>
+    /// Each frame's .45 (<see cref="FindGun"/>, the other drivers' same frame telling it apart), and the strip's scale: the .45's length
+    /// in pixels, from its thickness, about the same seen from any side (its length depends on how it is turned), the median frame's
+    /// taken as the .45's 34 mm.
+    /// </summary>
+    public static (Pose?[] Poses, float Length) Poses(Img?[] frames, IReadOnlyList<Img?[]>? others = null)
+    {
         var poses = frames.Select((f, i) => f is null ? null
             : FindGun(f, others?.Select(o => i < o.Length ? o[i] : null).OfType<Img>().ToList())).ToArray();
-        // the scale from the gun's thickness, about the same seen from any side (its length depends on how it is turned): the
-        // median frame's, the .45's 34 mm
         var widths = poses.Where(p => p is not null).Select(p => p!.Width).Order().ToList();
-        float length = widths.Count == 0 ? 0 : widths[widths.Count / 2] / PistolThickness * PistolLength;
-        return [.. frames.Select((f, i) => f is null ? null : Compose(f, poses[i], kind, length, left, retro))];
+        return (poses, widths.Count == 0 ? 0 : widths[widths.Count / 2] / PistolThickness * PistolLength);
     }
 }

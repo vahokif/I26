@@ -1,5 +1,6 @@
 using I76.Formats.Assembly;
 using I76.Net;
+using I76.Sim.Damage;
 using I76.Sim.Rng;
 using I76.Sim.Missions;
 using I76.Sim.Save;
@@ -24,7 +25,7 @@ public sealed class MeleeMode : IHostMode
     private IModeHost _host = null!;
     private readonly List<BotSeat> _bots = [];
     private readonly List<(Vehicle Car, bool Respawn)> _renewed = [];
-    private readonly List<(Vehicle Victim, object? Attacker)> _kills = [];
+    private readonly List<(Vehicle Victim, object? Attacker, DeathCause Cause)> _kills = [];
     private readonly HashSet<Vehicle> _destroyed = [];
     private bool _endTold;
 
@@ -57,7 +58,7 @@ public sealed class MeleeMode : IHostMode
         Game.Spawned += (v, def) => host.Spawned(v, def);
         Game.Removed += v => { host.Removed(v); };
         Game.PlayerRenewed += v => _renewed.Add((v, _destroyed.Contains(v)));
-        Setup.Damage.KilledBy += (victim, attacker) => _kills.Add((victim, attacker));
+        Setup.Damage.KillReported += (victim, attacker, cause) => _kills.Add((victim, attacker, cause));
         Game.Message += text => { host.Emit(new ChatEvent(-1, text)); host.Log(text); };
         Game.Start();
     }
@@ -197,7 +198,7 @@ public sealed class MeleeMode : IHostMode
 
     public void Collect()
     {
-        foreach (var (victim, attacker) in _kills)
+        foreach (var (victim, attacker, cause) in _kills)
         {
             // a leaver's car blown up as it went: no kill line (the player is gone, nothing is booked)
             if (Game.Departed.Contains(victim)) continue;
@@ -208,6 +209,7 @@ public sealed class MeleeMode : IHostMode
                 && !(Game.Rules.TeamPlay && dead is not null && dead.Team == killer.Team))
                 points = (int)(1000f * victim.P.Mass / av0.P.Mass);
             _host.Emit(new KillEvent(Id(victim), attacker is Vehicle av ? Id(av) : 0, points));
+            if (dead is not null) _host.ObserveDriverLifecycle(victim, respawn: false, cause: cause);
             if (dead is not null)
                 _host.Log($"kill: {dead.Name} destroyed by {(attacker is Vehicle k ? killer?.Name ?? Setup.Script!.Host.Of(k)?.Name : "nobody")}{(points > 0 ? $", {points} points" : "")}");
         }
@@ -241,6 +243,7 @@ public sealed class MeleeMode : IHostMode
                 _host.Emit(new CarChangedEvent(_host.Info(v), (byte)cs.Actor.CarEpoch));
             }
             _host.Emit(new RenewedEvent(Id(v), respawn));
+            _host.ObserveDriverLifecycle(v, respawn, regen: !respawn);
             if (PlayerOf(v) is { } rs) _host.Log($"{(respawn ? "respawn" : "regen")}: {rs.Name}");
         }
         _renewed.Clear();

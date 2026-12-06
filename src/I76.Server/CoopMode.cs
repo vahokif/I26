@@ -1,4 +1,5 @@
 using I76.Net;
+using I76.Sim.Damage;
 using I76.Sim.Missions;
 using I76.Sim.Rng;
 using I76.Sim.Save;
@@ -52,7 +53,7 @@ public sealed class CoopMode : IHostMode
     private float _endAt;
     private readonly List<NetEvent> _radio = [];
     private readonly List<CoopEvent> _happened = [];
-    private readonly List<(Vehicle Victim, object? Attacker)> _kills = [];
+    private readonly List<(Vehicle Victim, object? Attacker, DeathCause Cause)> _kills = [];
     private int[] _toldObjectives;
     private readonly Dictionary<Entity, bool> _toldSirens = [];
 
@@ -74,6 +75,8 @@ public sealed class CoopMode : IHostMode
     }
 
     public bool Ended => _endTold is not null;
+    /// <summary>The mission's result as the control channel reports it: victory, failure, abandonment (everyone left), or null while it is played.</summary>
+    public string? Outcome => _endTold is true ? "victory" : _endTold is false ? "failure" : _deserted ? "abandonment" : null;
     public bool Over => _deserted || (_endTold is not null && Script.Now - _endAt >= EndSeconds);
     public ModeRules Rules => new(false, MeleeKind.Combat, MeleeGoal.None, 0, 2);
     public IReadOnlyList<BotSeat> Bots => [];
@@ -93,7 +96,7 @@ public sealed class CoopMode : IHostMode
         Script.Cb.Cut += _ => _radio.Add(new RadioCutEvent());
         Script.Movie += BeginMovie;
         Script.Logged += m => { if (m.StartsWith("co-op:", StringComparison.Ordinal)) host.Log(m); };
-        Setup.Damage.KilledBy += (victim, attacker) => _kills.Add((victim, attacker));
+        Setup.Damage.KillReported += (victim, attacker, cause) => _kills.Add((victim, attacker, cause));
     }
 
     /// <summary>The seats nobody holds yet are out of the world (the first player is seat 0); the mission waits for its first player.</summary>
@@ -266,12 +269,18 @@ public sealed class CoopMode : IHostMode
 
     /// <summary>The movie everyone is watching, or null.</summary>
     public string? Movie => _movie;
+    private DateTime _movieStarted;
+    /// <summary>The movie as the observation reports it: its name and when it began here.</summary>
+    internal ObservedMovie? SpectatorMovie => _movie is not null ? new(_movie, _movieStarted) : null;
+    /// <summary>What the players' screens are between scenes, for the observation: black after the end, loading while a lobby's start waits.</summary>
+    internal string? SpectatorTransition => Ended && Over ? "black" : !_started && _held.Any(held => held) ? "loading" : null;
 
     /// <summary>The script asked for a movie: every client plays it and the game stands still (<see cref="Holding"/>) until the host's copy is over.</summary>
     private void BeginMovie(string name)
     {
         if (_movie is not null) return;
         _movie = name;
+        _movieStarted = DateTime.UtcNow;
         _movieAt = System.Diagnostics.Stopwatch.GetTimestamp();
         _movieDone.Clear();
         _host.Emit(new MovieEvent(name));
@@ -283,6 +292,7 @@ public sealed class CoopMode : IHostMode
     {
         if (_movie is not null) return;
         _movie = name;
+        _movieStarted = DateTime.UtcNow;
         _movieAt = System.Diagnostics.Stopwatch.GetTimestamp();
         _movieDone.Clear();
         _host.Log($"movie: {name}: goes on under the new host");
@@ -315,10 +325,11 @@ public sealed class CoopMode : IHostMode
         Skipper();
         foreach (var e in _radio) _host.Emit(e);
         _radio.Clear();
-        foreach (var (victim, attacker) in _kills)
+        foreach (var (victim, attacker, cause) in _kills)
         {
             if (Group.SeatOf(victim) is not { } vs || SlotOf(vs.Index) is not { } slot) continue;
             _host.Emit(new KillEvent(Id(victim), attacker is Vehicle av ? Id(av) : 0, 0));
+            _host.ObserveDriverLifecycle(victim, respawn: false, cause: cause);
             string by = attacker is Vehicle k && Script.Of(k) is { } ke ? " by " + (Group.SeatOf(k) is { } ks && SlotOf(ks.Index) is { } kslot ? Name(kslot) : ke.Name) : "";
             _host.Log($"kill: {Name(slot)} destroyed{by}");
         }
@@ -331,6 +342,7 @@ public sealed class CoopMode : IHostMode
                     break;
                 case CoopRespawned r when r.Why is CoopReturn.Died or CoopReturn.Joined:
                     _host.Emit(new RenewedEvent(Id(Group.Seats[r.Seat].Car), true));
+                    if (r.Why == CoopReturn.Died) _host.ObserveDriverLifecycle(Group.Seats[r.Seat].Car, respawn: true);
                     break;
                 case CoopRespawned r when SlotOf(r.Seat) is { } slot:
                     string mate = SlotOf(r.Beside) is { } ms ? Name(ms) : $"seat {r.Beside}";

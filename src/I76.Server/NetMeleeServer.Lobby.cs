@@ -23,6 +23,9 @@ public sealed partial class NetMeleeServer
     }
 
     private readonly List<LobbyPeer> _lobby = [];
+    // the lobby's chat as its screen shows it, kept for the observation (ServerOptions.Observe)
+    private readonly Queue<ObservedLobbyChat> _rosterChat = [];
+    private const int RosterChatKeep = 24;
     /// <summary>Players are gathering and the mission has not started.</summary>
     private bool _lobbyOpen;
     /// <summary>The listen host left the lobby: it was closed, and nobody joins it now.</summary>
@@ -33,6 +36,21 @@ public sealed partial class NetMeleeServer
     public bool InLobby { get { lock (_lock) return _lobbyOpen; } }
     /// <summary>The players in the lobby by name, with their ready marks.</summary>
     public IReadOnlyList<(string Name, string Car, bool Ready)> LobbyPlayers { get { lock (_lock) return [.. _lobby.Select(m => (m.Request.Name, m.Request.Car, m.Ready))]; } }
+    /// <summary>The players in the lobby as its screen lists them (id, name, car, ready).</summary>
+    public IReadOnlyList<LobbyMember> LobbyRoster { get { lock (_lock) return [.. _lobby.Select(m => new LobbyMember(m.Id, m.Request.Name, m.Request.Car, m.Ready))]; } }
+
+    /// <summary>The address of the lobby player with this id, for the control channel's roster; null when there is none.</summary>
+    public System.Net.IPAddress? LobbyPlayerAddress(int id)
+    {
+        lock (_lock) return _lobby.FirstOrDefault(m => m.Id == id)?.Peer.Address;
+    }
+
+    /// <summary>The lobby as the observation reports it (the screen's state and chat); null once the mission has started. Under the lock.</summary>
+    internal ObservedLobby? ObserveLobby() => !_lobbyOpen ? null : new(
+        Options.MaxPlayers, _lobby.FirstOrDefault(m => m.Peer.Id == _hostPeer)?.Id,
+        Options.ListenHost ? 0 : Math.Clamp(Options.LobbyMinPlayers, 1, Protocol.MaxCoopSeats),
+        (Host.Mode as CoopMode)?.OwnCar ?? "", [.. _lobby.Select(m => new LobbyMember(m.Id, m.Request.Name, m.Request.Car, m.Ready))],
+        [.. _rosterChat], _lobby.Count > 0);
 
     /// <summary>The game as a session list shows it: in its lobby the players waiting in it, flagged as in the lobby.</summary>
     private SessionInfo Info()
@@ -65,6 +83,7 @@ public sealed partial class NetMeleeServer
     private void StartNow(IReadOnlyList<string> notReady)
     {
         _lobbyOpen = false;
+        _rosterChat.Clear();
         // the host takes seat 0, the script's player, then the others in the order they came
         var members = _lobby.OrderBy(m => m.Peer.Id == _hostPeer ? 0 : 1).ToList();
         _lobby.Clear();
@@ -74,7 +93,7 @@ public sealed partial class NetMeleeServer
         foreach (var (peer, seat) in seated) SendAccept(peer, seat);
     }
 
-    private void LobbyJoin(NetPeer peer, JoinRequest j)
+    private string LobbyJoin(NetPeer peer, JoinRequest j)
     {
         string name = CleanName(j.Name);
         if (name.Length == 0) name = $"Player {_lobby.Count + 1}";
@@ -82,6 +101,7 @@ public sealed partial class NetMeleeServer
         _lobby.Add(new LobbyPeer((byte)id, peer, j with { Name = name }));
         Log?.Invoke($"lobby: {name} comes in ({_lobby.Count} of {Options.MaxPlayers}), {j.Car}");
         SendLobby();
+        return name;
     }
 
     /// <summary>A player's name as the lobby takes it: no control characters, trimmed, at most <see cref="Protocol.MaxName"/>.</summary>
@@ -186,6 +206,11 @@ public sealed partial class NetMeleeServer
 
     private void LobbySay(string who, string text)
     {
+        if (Options.Observe)
+        {
+            if (_rosterChat.Count == RosterChatKeep) _rosterChat.Dequeue();
+            _rosterChat.Enqueue(new(who, text));
+        }
         foreach (var to in _lobby)
         {
             _msg.Clear();

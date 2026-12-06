@@ -152,7 +152,42 @@ public static class HandArt
                 mask = more;
             }
         }
-        return Measure(f, Gun(mask, w, h), sn > 0 ? new Vector2(sx / sn, sy / sn) : new Vector2(w / 2f, 0));
+        var gun = Gun(mask, w, h);
+        GlowOnGun(f, gun);
+        return Measure(f, gun, sn > 0 ? new Vector2(sx / sn, sy / sn) : new Vector2(w / 2f, 0));
+    }
+
+    /// <summary>
+    /// The shot's flash as the .45's strip draws it, its light on the gun's tip (the shot frames' cream at the muzzle): a glow pixel
+    /// that touches the gun and no skin (or lies in among the gun's pixels) is the gun's, taken out with it, so it is not left lying over the hand-held drawn there (the
+    /// hand-held draws its own at its muzzle). The glow on the sleeve's and hand's edges stays.
+    /// </summary>
+    private static void GlowOnGun(Img f, bool[] gun)
+    {
+        int w = f.W, h = f.H;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            var add = new List<int>();
+            for (int y = 1; y < h - 1; y++)
+                for (int x = 1; x < w - 1; x++)
+                {
+                    int i = y * w + x;
+                    if (gun[i] || !f.Opaque(x, y) || !(Glow(f.At(x, y).R, f.At(x, y).G, f.At(x, y).B) || Grey(f.At(x, y).R, f.At(x, y).G, f.At(x, y).B))) continue;
+                    int byGun = 0; bool bySkin = false;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int q = i + dy * w + dx;
+                            if (gun[q]) byGun++;
+                            var (r, g, b) = f.At(x + dx, y + dy);
+                            bySkin |= f.Opaque(x + dx, y + dy) && Skin(r, g, b);
+                        }
+                    // beside the gun and not the hand's edge; or in among the gun's pixels (its sights' cream, on the hand's side)
+                    if (byGun > 0 && !bySkin || byGun >= 4) add.Add(i);
+                }
+            if (add.Count == 0) break;
+            foreach (int i in add) gun[i] = true;
+        }
     }
 
     /// <summary>
@@ -281,7 +316,7 @@ public static class HandArt
 
     // ---- the models: boxes and prisms in metres, x right, y up, z along the bore from the hand ----
 
-    private enum Mat { Metal, Wood, Olive, Rubber, Glass, Rag, Flame }
+    private enum Mat { Metal, Wood, Olive, Rubber, Glass, Rag, Flame, Flash, FlashCore }
 
     private readonly record struct Tri(Vector3 A, Vector3 B, Vector3 C, Mat M);
 
@@ -294,6 +329,8 @@ public static class HandArt
         (46, 120, 66),     // green glass
         (226, 214, 180),   // a rag
         (255, 170, 40),    // flame
+        (255, 196, 64),    // the shot's flash
+        (255, 246, 200),   // its core
     ];
 
     private static void Box(List<Tri> o, Mat m, float x0, float x1, float y0, float y1, float z0, float z1)
@@ -312,6 +349,39 @@ public static class HandArt
         {
             o.Add(new(Q(k, z0), Q(k + 1, z0), Q(k + 1, z1), m)); o.Add(new(Q(k, z0), Q(k + 1, z1), Q(k, z1), m));
             o.Add(new(c0, Q(k + 1, z0), Q(k, z0), m)); o.Add(new(c1, Q(k, z1), Q(k + 1, z1), m));
+        }
+    }
+
+    /// <summary>Where a hand-held's shots leave it (model metres): the Sawed-Off's two barrels, the Ingram's one; the lobbed two have no flash.</summary>
+    private static Vector3[] Muzzles(HandKind kind) => kind switch
+    {
+        HandKind.SawedOff => [new(-0.0115f, 0, 0.25f), new(0.0115f, 0, 0.25f)],
+        HandKind.Ingram => [new(0, 0, 0.2f)],
+        _ => [],
+    };
+
+    /// <summary>The shot frame the flash is drawn on: the shot's first (the .45's strip lights the arm on it).</summary>
+    public const int FlashFrame = 6;
+
+    /// <summary>
+    /// The shot's flash at each muzzle, a little past it along the bore: a star of spikes facing the eye at the muzzle's depth, so the
+    /// gun's own body hides what lies behind it (seen from behind, the flash shows round the gun's back, never over it).
+    /// </summary>
+    private static IEnumerable<(Vector3 A, Vector3 B, Vector3 C, Mat M)> Flash(HandKind kind, Func<Vector3, Vector3> toPic, float px)
+    {
+        foreach (var m in Muzzles(kind))
+        {
+            var c = toPic(m + new Vector3(0, 0, 0.012f));
+            float r = (kind == HandKind.SawedOff ? 0.032f : 0.042f) * px, core = r * 0.4f;
+            const int spikes = 7;
+            for (int k = 0; k < spikes; k++)
+            {
+                float a0 = 2 * MathF.PI * k / spikes, a1 = a0 + MathF.PI / spikes, a2 = a0 + 2 * MathF.PI / spikes;
+                float len = k % 2 == 0 ? r : r * 0.7f;
+                Vector3 P(float a, float d) => new(c.X + d * MathF.Cos(a), c.Y + d * MathF.Sin(a), c.Z);
+                yield return (P(a0, core), P(a1, len), P(a2, core), Mat.Flash);
+                yield return (c, P(a0, core), P(a2, core), Mat.FlashCore);
+            }
         }
     }
 
@@ -375,7 +445,7 @@ public static class HandArt
     /// pixels); the frame as it is for the .45 or one without a gun. <paramref name="left"/> mirrors the model; <paramref name="retro"/> is
     /// the 1997 look's drawing.
     /// </summary>
-    public static Img Compose(Img f, Pose? pose, HandKind kind, float length, bool left, bool retro, float fit = 1f)
+    public static Img Compose(Img f, Pose? pose, HandKind kind, float length, bool left, bool retro, float fit = 1f, bool flash = false)
     {
         if (kind == HandKind.Pistol || pose is null || length <= 0) return f;
         int w = f.W, h = f.H;
@@ -402,6 +472,9 @@ public static class HandArt
             var shade = Shade(t.M, n, metal, retro);
             Raster(a * ss, b * ss, cc * ss, sw, sh, zb, cover, col, shade);
         }
+        if (flash)
+            foreach (var (a, b, cc, m) in Flash(kind, toPic, length / PistolLength * fit))
+                Raster(a * ss, b * ss, cc * ss, sw, sh, zb, cover, col, Shade(m, default, metal, retro));
         return Finish(o, f, pose, ss, sw, col, cover);
     }
 
@@ -495,7 +568,7 @@ public static class HandArt
     private static (int R, int G, int B) Shade(Mat m, Vector3 n, List<(int R, int G, int B)> metal, bool retro)
     {
         var b = Base[(int)m];
-        if (m == Mat.Flame) return Q(b, retro);
+        if (m is Mat.Flame or Mat.Flash or Mat.FlashCore) return Q(b, retro);
         float lit = MathF.Max(0, Vector3.Dot(n, Light));
         float k = 0.3f + 0.8f * lit;
         var h = Vector3.Normalize(Light + new Vector3(0, 0, -1));
@@ -569,7 +642,7 @@ public static class HandArt
         if (kind == HandKind.Pistol) return frames;
         var (poses, length) = Poses(frames, others);
         float fit = Fit(frames, poses, kind, length, left);
-        return [.. frames.Select((f, i) => f is null ? null : Compose(f, poses[i], kind, length, left, retro, fit))];
+        return [.. frames.Select((f, i) => f is null ? null : Compose(f, poses[i], kind, length, left, retro, fit, flash: i == FlashFrame))];
     }
 
     /// <summary>

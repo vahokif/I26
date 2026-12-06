@@ -22,12 +22,14 @@ public sealed partial class Combat
             .Structural("the install's rules, set by the mission build", nameof(NitroRules))
             .Structural("a rule of the session: Play Options' Turrets at each mission start, resume and restore, a network game's host option at its build", nameof(TurretSlew1997))
             .Transient("the host's hook", nameof(HandgunShot))
+            .Transient("a dedicated server's observers, set again by the host that builds the session", nameof(BulletStat), nameof(MountStat), nameof(FlightEnded), nameof(LaunchFlight), nameof(OilContact))
             .Transient("a per-frame output for the sounds, rebuilt by every frame's aims", nameof(LockTone), nameof(LockedOn))
             .Transient("the Fuzz-Buster's per-frame output for the driver's warning, rebuilt from the saved radars and rounds every frame", nameof(Fuzz))
             .Transient("a network client's own predicted rounds and their hook: drawn only, never in a server's or a single player's state", nameof(PredictedRounds), nameof(PredictedShot))
             .Transient("set only inside PredictFrame and BuildFlameView, false between ticks", nameof(_cosmetic), nameof(_silent))
             .Transient("worked out from the rounds at the start of each flight pass", nameof(_bombsOut));
         a.For<Round>()
+            .Transient("a dedicated server's shot counts only; the simulation never reads it", nameof(Round.FiringMount))
             .Saved(nameof(Round.Kind), nameof(Round.Shooter), nameof(Round.Def), nameof(Round.Pos), nameof(Round.Rot), nameof(Round.LocalVel), nameof(Round.Life),
                 nameof(Round.Age), nameof(Round.Travelled), nameof(Round.Count), nameof(Round.Damage), nameof(Round.Target), nameof(Round.PrevPos), nameof(Round.Vel),
                 nameof(Round.Launched), nameof(Round.Settled), nameof(Round.NetId))
@@ -41,7 +43,8 @@ public sealed partial class Combat
         a.For<ShotFired>().Saved(nameof(ShotFired.Shooter), nameof(ShotFired.Weapon), nameof(ShotFired.Muzzle), nameof(ShotFired.Forward));
         a.For<Impact>().Saved(nameof(Impact.Effect), nameof(Impact.Sound), nameof(Impact.At), nameof(Impact.Victim), nameof(Impact.Kind), nameof(Impact.Hit),
             nameof(Impact.N), nameof(Impact.Dir));
-        a.For<Explosion>().Saved(nameof(Explosion.Effect), nameof(Explosion.At));
+        a.For<Explosion>().Saved(nameof(Explosion.Effect), nameof(Explosion.At))
+            .Transient("for observers only: which dying vehicle's blast it is", nameof(Explosion.WreckSource));
         a.For<WeaponClick>().Saved(nameof(WeaponClick.Shooter), nameof(WeaponClick.Sound));
     }
 

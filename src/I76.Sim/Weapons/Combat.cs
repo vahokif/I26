@@ -46,6 +46,8 @@ public sealed class Round
     /// <summary>Velocity in the round's own frame.</summary>
     public Vector3 LocalVel;
     public float Life, Age, Travelled;
+    /// <summary>The mount that fired a direct-hit round, for a dedicated server's hit counts; never read by the simulation.</summary>
+    public Weapon? FiringMount;
     public int Count = 1;
     public int Damage;
     public object? Target;
@@ -61,7 +63,13 @@ public abstract record CombatEvent;
 public sealed record ShotFired(Vehicle Shooter, Weapon Weapon, Vector3 Muzzle, Vector3 Forward) : CombatEvent;
 /// <summary>A round's hit: At is the effect's place (bullets back off 2 m), Hit the struck point, N its normal, Dir the flight.</summary>
 public sealed record Impact(string Effect, string Sound, Vector3 At, object? Victim, uint Kind = 0, Vector3 Hit = default, Vector3 N = default, Vector3 Dir = default) : CombatEvent;
-public sealed record Explosion(EffectDef Effect, Vector3 At) : CombatEvent;
+/// <summary>Where a dying vehicle's own blast went off: its serial, generation, and the offset in its frame (for observers).</summary>
+public sealed record WreckBlastSource(int Car, int Generation, Vector3 Offset);
+public sealed record Explosion(EffectDef Effect, Vector3 At) : CombatEvent
+{
+    /// <summary>The vehicle whose death set it off (<see cref="Combat.Explode"/>'s wreck); null for any other blast. For observers.</summary>
+    public WreckBlastSource? WreckSource { get; init; }
+}
 public sealed record WeaponClick(Vehicle Shooter, string Sound) : CombatEvent;
 
 /// <summary>
@@ -78,6 +86,15 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
     public SimWorld World { get; } = world;
     private CrtRand Rand => World.Rand;
     public IDamageSink? Damage { get; set; }
+    // A dedicated server's observers (read only; null elsewhere): bullets fired and their direct vehicle hits, by shooter and by
+    // mount; a round's flight ending (expired: it last flew in the previous tick); a new round (dt 0) and its first steps.
+    public Action<Vehicle, int, bool>? BulletStat { get; set; }
+    public Action<Weapon, int, bool>? MountStat { get; set; }
+    public Action<Round, Vector3, bool>? FlightEnded { get; set; }
+    public Action<Round, Vector3, float, float>? LaunchFlight { get; set; }
+    /// <summary>The round kinds that hit what they meet directly (guns, rockets, missiles, mortars), not droppers or clouds.</summary>
+    public static bool TracksDirectHits(uint kind) => kind is >= 1 and <= 8 or 0x12 or 0x14 or 0x15 or 0x16;
+    private static bool IsBullet(uint kind) => kind is 1 or 6 or 0x12 or 0x15;
     public List<Round> Rounds { get; } = [];
     public List<CombatEvent> Events { get; } = [];
     /// <summary>A vehicle's side ((obj.flags >> 16) &amp; 7); same-side vehicles are not radar targets.</summary>
@@ -1200,12 +1217,19 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         float v0 = k is 0xf or 0x10 or 0x13 ? 5f : def.Speed;
         var r = new Round
         {
+            FiringMount = !_cosmetic && MountStat != null && TracksDirectHits(k) ? w : null,
             Kind = k, Shooter = shooter, Def = def, Ord = ord, Pos = pos, PrevPos = pos, Rot = rot,
             LocalVel = new Vector3(0, 0, v0), Life = def.Life == 0 ? 5f : def.Life, Count = count, Damage = w.Damage, Target = target,
         };
         (_cosmetic ? PredictedRounds : Rounds).Add(r);
+        if (!_cosmetic)
+        {
+            LaunchFlight?.Invoke(r, pos, 0, 1);
+            if (IsBullet(k)) BulletStat?.Invoke(shooter, count, false);
+            if (r.FiringMount != null) MountStat?.Invoke(w, count, false);
+        }
         // the catch-up step moves the round by the sub-frame time but eases a rocket by the whole frame, as the original does
-        if (dtPre != 0) { r.Life -= dtPre; Step(r, dtPre, frameDt); }
+        if (dtPre != 0) { r.Life -= dtPre; Step(r, dtPre, frameDt, launch: _cosmetic ? null : LaunchFlight); }
     }
 
     /// <summary>
@@ -1323,6 +1347,8 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
     private void FlyRounds(List<Round> rounds, float dt)
     {
         _bombsOut = Rounds.Exists(r => r.Kind == CraterKind);
+        var ended = rounds == Rounds ? FlightEnded : null;
+        var launched = rounds == Rounds ? LaunchFlight : null;
         for (int i = 0; i < rounds.Count; i++)
         {
             var r = rounds[i];
@@ -1331,10 +1357,13 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             {
                 // a Craterizer bomb's fuse has run out (a client's own copy of one only shows: the server's goes off)
                 if (r.Kind == CraterKind && !_cosmetic && ReferenceEquals(rounds, Rounds)) Craterize(r);
+                ended?.Invoke(r, r.Pos, true);
                 rounds.RemoveAt(i--);
                 continue;
             }
-            if (Step(r, dt)) rounds.RemoveAt(i--);
+            // the observers want a round's first half second (or 18 m) of flight only
+            var launch = launched != null && r.Age < .55f && r.Travelled < 18f && !r.Settled ? launched : null;
+            if (Step(r, dt, ended: ended, launch: launch)) rounds.RemoveAt(i--);
         }
     }
 
@@ -1427,7 +1456,14 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         v.Flags |= VehicleFlags.Airborne;
     }
 
-    private bool Step(Round r, float dt, float easeDt = 0)
+    private bool Step(Round r, float dt, float easeDt = 0, Action<Round, Vector3, bool>? ended = null, Action<Round, Vector3, float, float>? launch = null)
+    {
+        bool spent = StepFlight(r, dt, easeDt, ended, launch);
+        if (!spent) launch?.Invoke(r, r.Pos, dt, 1);
+        return spent;
+    }
+
+    private bool StepFlight(Round r, float dt, float easeDt, Action<Round, Vector3, bool>? ended, Action<Round, Vector3, float, float>? launch)
     {
         if (r.Kind is 0xf or 0x10) return StepMine(r, dt);
         if (r.Kind == CraterKind) { MineFall(r, dt); return false; }
@@ -1444,7 +1480,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             Approach(r, kf);
             r.Pos += r.Rot.ToWorld(r.LocalVel) * dt;
             r.Travelled += Vector3.Distance(r.PrevPos, r.Pos);
-            if (HitTest(r)) return true;
+            if (HitTest(r, ended, launch, dt)) return true;
             HeatSteer(r);
             return false;
         }
@@ -1476,7 +1512,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             }
         }
         r.Travelled += Vector3.Distance(r.PrevPos, r.Pos);
-        return HitTest(r);
+        return HitTest(r, ended, launch, dt);
     }
 
     /// <summary>
@@ -1588,7 +1624,7 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
     };
 
     /// <summary>The path against the colliders (earliest wins), else the terrain (1 m march, 9 bisections).</summary>
-    private bool HitTest(Round r)
+    private bool HitTest(Round r, Action<Round, Vector3, bool>? ended, Action<Round, Vector3, float, float>? launch, float dt)
     {
         var p0 = r.PrevPos; var d = r.Pos - p0;
         float len = d.Length();
@@ -1634,6 +1670,8 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         }
         else at = p0 + d * best;
         OnHit(r, victim, at, normal, d / len, victim is StaticObject ? node : -1);
+        ended?.Invoke(r, at, false);
+        launch?.Invoke(r, at, dt, System.Math.Clamp(Vector3.Dot(at - p0, d) / (len * len), 0, 1));
         return true;
     }
 
@@ -1744,6 +1782,12 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
     private void OnHit(Round r, object? victim, Vector3 at, Vector3 n, Vector3 dir, int node = -1, bool bomblet = false)
     {
         if (_cosmetic) return;   // a client's own round: the server's impact is the one drawn
+        if ((victim as Vehicle ?? (victim as StaticObject)?.Vehicle) is { } struck && struck != r.Shooter)
+        {
+            if (IsBullet(r.Kind)) BulletStat?.Invoke(r.Shooter, r.Count, true);
+            if (r.FiringMount != null) MountStat?.Invoke(r.FiringMount, r.Count, true);
+        }
+        r.FiringMount = null;   // a cloud's, a splash's or a bomblet's later contacts are not the round's direct hits
         if (victim is not null && Damage is { } sink)
             for (int i = 0; i < r.Count; i++)
                 sink.Apply(victim, RoundPacket(r), Local(victim, at), node);
@@ -1785,10 +1829,13 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
     /// An explosion by its effect node name (x1_carx1 → xcarx1.xdf),
     /// drawn, and its splash applied at once.
     /// </summary>
-    public void Explode(string node, Vector3 at, object? owner)
+    public void Explode(string node, Vector3 at, object? owner, Vehicle? wreck = null)
     {
         if (effects(ExplosionFile(node)) is not { } e) return;
-        Events.Add(new Explosion(e, at));
+        Events.Add(new Explosion(e, at)
+        {
+            WreckSource = wreck is null ? null : new(wreck.NetId, wreck.NetGeneration, wreck.Rot.ToLocal(at - wreck.Pos.ToVector3())),
+        });
         if (e.SplashDamage != 0) Splash(at, e.SplashRadius, e.SplashDamage, owner);
     }
 

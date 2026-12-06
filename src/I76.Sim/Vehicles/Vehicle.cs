@@ -242,6 +242,8 @@ public interface IStepDamage
     void Landing(Vehicle v, Vector3 impactVel, Vector3 n);
     /// <summary>When the car lands more than 35 below where it was last grounded.</summary>
     void FallKill(Vehicle v);
+    /// <summary>When the car settles on its roof in a network game (the rollover's destroy; a fall's by default).</summary>
+    void RolloverKill(Vehicle v) => FallKill(v);
     /// <summary>Rough terrain on a fast grounded substep.</summary>
     void Rough(Vehicle v, float dt);
     /// <summary>A car met a scenery collider this frame.</summary>

@@ -167,7 +167,7 @@ namespace I76.Sim.Damage
                 .Structural("the mission build's co-op damage factor (the snapshot's SessionBuild.Coop)", nameof(CoopDamageFactor))
                 .Structural("the co-op escorts' damage rule, set by the mission build from the mission's key cars", nameof(Spared))
                 .Transient("the hooks of the script host, the melee, the salvage and the views (set again by whoever builds the session)",
-                    nameof(Recorded), nameof(Killed), nameof(Salvageable), nameof(KilledBy), nameof(Damaging));
+                    nameof(Recorded), nameof(Killed), nameof(Salvageable), nameof(KilledBy), nameof(KillReported), nameof(Damaging), nameof(ChassisStruck), nameof(IgnitionTimerSet));
             a.For<VehicleKilled>().Saved(nameof(VehicleKilled.Vehicle), nameof(VehicleKilled.DriverKilled));
             a.For<VehicleWrecked>().Saved(nameof(VehicleWrecked.Vehicle));
             a.For<TyreBlown>().Saved(nameof(TyreBlown.Vehicle), nameof(TyreBlown.Slot));

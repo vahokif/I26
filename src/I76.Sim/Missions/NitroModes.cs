@@ -171,6 +171,9 @@ public sealed class CtfGame
     public event Action<string>? Message;
     /// <summary>A capture happened: the capturing team and the flag's.</summary>
     public event Action<int, int>? Captured;
+    /// <summary>A player took an enemy flag, and a player brought one home. For observers.</summary>
+    public event Action<MeleePlayer>? FlagPickedUp;
+    public event Action<MeleePlayer>? FlagScored;
 
     public static string TeamName(int team) => TeamNames[System.Math.Clamp(team - 1, 0, 3)];
 
@@ -269,6 +272,7 @@ public sealed class CtfGame
             {
                 stub.State = CtfFlag.Carried;
                 stub.Carrier = p;
+                FlagPickedUp?.Invoke(p);
                 Message?.Invoke($"*** {TeamName(stub.Team)}'s flag has been taken!");
             }
         }
@@ -284,6 +288,7 @@ public sealed class CtfGame
             }
             Message?.Invoke($"*** Team {TeamName(p.Team)} has captured {TeamName(flag.Team)}'s flag!");
             Captured?.Invoke(p.Team, flag.Team);
+            FlagScored?.Invoke(p);
         }
         // else: one's own flag, nothing carried: never a return by touch
     }

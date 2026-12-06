@@ -64,9 +64,11 @@ using I76.Server;
 //                         The players gather in a lobby first (docs/multiplayer.md "The co-op lobby"): each picks a car and marks ready, and the
 //                         server starts the mission when every player there is ready and at least --start-when N (1) are. The console's
 //                         start forces it. --autostart has no lobby: the first player's first input starts the mission, as before protocol 20.
-//       [--control-status]  the control channel for a supervising program (docs/server-control.md): stdout carries, besides the log,
+//   The control channel for a supervising program (docs/server-control.md; ControlChannel.cs) is off until a line "control-status" on
+//                         stdin turns it on (answered "@i26-control-status on"), or from the start with [--control-status]; [--no-control-status]
+//                         refuses it ("@i26-control-status refused"). Off, nothing of it is printed or kept. On, stdout carries besides the log
 //                         "@i26-control JSON" (the roster, once a second), "@i26-observe JSON" (the game as a spectator sees it, ten
-//                         times a second) and "@i26-cb JSON" (the CB frames everyone hears); stdin takes its commands, each answered:
+//                         times a second; the first whole) and "@i26-cb JSON" (the CB frames everyone hears); stdin takes its commands, each answered:
 //                         custom-map|playlist-map|playlist-reset|playlist-reset-at ID ARENA (a new map now, the drivers carried; "@i26-reset
 //                         ID ROUND", -1 when refused) and extend ID MINUTES (1-15 more of the time limit; "@i26-command ID ok|REASON").
 //                         ID is 32 hex digits the supervisor picks. A report that fails is dropped and logged; the game goes on.
@@ -78,9 +80,10 @@ string? Arg(string name) => a.IndexOf(name) is >= 0 and var i && i + 1 < a.Count
 int IntArg(string name, int d) => Arg(name) is { } s ? int.Parse(s, CultureInfo.InvariantCulture) : d;
 if (a.Contains("--help") || a.Contains("-h"))
 {
-    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--once] [--round-pause 15] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry]]");
+    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--once] [--round-pause 15] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry]");
     return 0;
 }
+if (a.Contains("--control-status") && a.Contains("--no-control-status")) { Console.Error.WriteLine("--control-status or --no-control-status, not both"); return 2; }
 // testing: only the headless players, joining a game on this machine (a listen server's: --bots-to PORT --bots N)
 if (Arg("--bots-to") is { } botsTo)
 {
@@ -187,7 +190,7 @@ var o = new ServerOptions
     ShareMaps = !a.Contains("--no-share-maps"),
     MapMaxBytes = (long)Math.Clamp(IntArg("--map-max-mb", 16), 1, 256) << 20,
     MapBytesPerSecond = Math.Clamp(IntArg("--map-rate", MapTransferLimits.DefaultBytesPerSecond / 1024), 8, 100_000) * 1024,
-    // the control channel's observation (docs/server-control.md); without --control-status the host keeps none
+    // the control channel's observation (docs/server-control.md) from the start; otherwise the host keeps none until control-status
     Observe = a.Contains("--control-status"),
     VehicleTelemetry = !a.Contains("--no-vehicle-telemetry"),
 };
@@ -195,8 +198,11 @@ o = o with { MapTotalBytesPerSecond = Math.Max(o.MapBytesPerSecond, MapTransferL
 void Log(string m) => Console.WriteLine($"{DateTime.Now:HH:mm:ss} {m}");
 Log($"{o.Name}: building {o.Arena} from {o.Install}, seed {o.Seed}");
 var sw = System.Diagnostics.Stopwatch.StartNew();
-using var server = new NetMeleeServer(o) { ObserveCb = o.Observe };
+using var server = new NetMeleeServer(o);
 server.Log += Log;
+var control = new I76.ServerTool.ControlChannel(server,
+    o.Observe ? I76.ServerTool.ControlAvailability.On : a.Contains("--no-control-status") ? I76.ServerTool.ControlAvailability.Refused : I76.ServerTool.ControlAvailability.Available,
+    a.Contains("--observe-incremental"), a.Contains("--observe-scenery-changes"), Console.Out, Log);
 if (rotation.Count > 0) Log($"rounds rotate through {string.Join(", ", rotation)}");
 if (coop is not null)
     Log($"co-op mission {coop} ready in {sw.ElapsedMilliseconds} ms: {server.Host.Setup.World.Vehicles.Count} cars; listening on UDP {server.Port}, up to {o.MaxPlayers} players" +
@@ -244,29 +250,10 @@ bool Command(string t)
 {
     var parts = t.TrimStart('/').Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
     string cmd = parts.Length > 0 ? parts[0].ToLowerInvariant() : "", arg = parts.Length > 1 ? parts[1].Trim() : "";
+    // the control channel's: control-status, and its commands once it is on
+    if (control.Command(cmd, arg)) return true;
     switch (cmd)
     {
-        // the control channel's commands (--control-status): ID ARGUMENT, each answered on stdout with its ID
-        case "custom-map" or "playlist-map" or "playlist-reset" or "playlist-reset-at" when o.Observe:
-        {
-            var request = arg.Split(' ', 2, StringSplitOptions.TrimEntries);
-            if (request.Length != 2 || !Guid.TryParseExact(request[0], "N", out _)) { Log($"{cmd}: ID ARENA"); return true; }
-            int round;
-            try { round = server.ResetPlaylist(request[1], sameArena: cmd == "playlist-reset", carryTime: cmd == "custom-map"); }
-            catch (Exception e) { Log($"{cmd} {request[1]} failed: {e}"); round = -1; }
-            Log(round >= 0 ? $"{cmd}: round {round + 1} on {request[1]}" : $"{cmd}: {request[1]} refused");
-            Console.WriteLine($"@i26-reset {request[0]} {round}");
-            return true;
-        }
-        case "extend" when o.Observe:
-        {
-            var request = arg.Split(' ', 2, StringSplitOptions.TrimEntries);
-            if (!Guid.TryParseExact(request[0], "N", out _)) { Log("extend: ID MINUTES"); return true; }
-            string? error = request.Length == 2 && int.TryParse(request[1], NumberStyles.None, CultureInfo.InvariantCulture, out int minutes)
-                ? server.AdminExtend(minutes) : "Choose 1–15 minutes.";
-            Console.WriteLine($"@i26-command {request[0]} {error ?? "ok"}");
-            return true;
-        }
         case "kick" or "boot" when arg.Length > 0:
             Log(server.Kick(arg) ?? $"booted {arg}");
             return true;
@@ -306,113 +293,15 @@ bool Command(string t)
     if (t.StartsWith('/')) { Log($"unknown command {t}; /help lists them"); return true; }
     return false;
 }
-// the control channel's reports: each its own boundary (ReportChannel), so that one failing drops its sample alone
-var observationReport = new I76.ServerTool.ReportChannel("spectator");
-var cbReport = new I76.ServerTool.ReportChannel("CB");
-var rosterReport = new I76.ServerTool.ReportChannel("roster");
-var rankingReport = new I76.ServerTool.ReportChannel("rank");
-var vitalsReport = new I76.ServerTool.ReportChannel("vitals");
-var reportJson = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
-var observationPipe = a.Contains("--observe-incremental") ? new ObservationPipe() : null;
-bool sceneryChanges = a.Contains("--observe-scenery-changes");
-ObservedScenery[]? previousScenery = null;
-ObservedResources? resources = null;
-long nextResource = 0, nextIdle = 0, nextBaseline = 0;
-int controlSample = 0;
-while (!done.Wait(o.Observe ? 100 : 1000))
+while (!done.Wait(control.On ? 100 : 1000))
 {
     if (server.Fault is not null) { Log("the server stopped on an error (above)"); return 1; }
     if (server.AnetStatus is { } st && st != lastAnet) { Log($"anet: {st}"); lastAnet = st; }
-    if (o.Observe)
-    {
-        long nowMs = Environment.TickCount64;
-        cbReport.Try(() =>
-        {
-            var cb = server.TakeSpectatorCb();
-            if (cb.Length > 0) Console.WriteLine("@i26-cb " + System.Text.Json.JsonSerializer.Serialize(cb, reportJson));
-        });
-        // a sample lost (or half written) is never the base of a delta: the next one is whole
-        if (!observationReport.Try(() => WriteObservation(nowMs))) nextBaseline = 0;
-        if (controlSample++ % 10 == 0) rosterReport.Try(WriteRoster);
-    }
+    control.Sample(Environment.TickCount64);
     if (!server.CarriesOn && server.OverAt is { } over && System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency - over > 20) break;
 }
 Log("stopping");
 return 0;
-
-// @i26-observe: the game as a spectator sees it (Observation), once a second while nobody plays
-void WriteObservation(long nowMs)
-{
-    if (nowMs < nextIdle && server.Players == 0 && !server.Invoke(h => h.Bots.Count > 0 || h.Departing)) return;
-    nextIdle = nowMs + 1000;
-    if (nowMs >= nextResource || resources is null) { resources = ObservationCapture.ProcessResources(); nextResource = nowMs + 1000; }
-    var observation = ObservationCapture.Capture(server, resources);
-    bool baseline = nowMs >= nextBaseline;
-    if (baseline) nextBaseline = nowMs + 5000;
-    if (observationPipe is not null) observation = observationPipe.Encode(observation, baseline);
-    else if (sceneryChanges)
-    {
-        // the damaged scenery only when it changed (null: as before; empty: none), whole at each baseline
-        var scenery = observation.Scenery;
-        observation = observation with { Scenery = !baseline && ReferenceEquals(scenery, previousScenery) ? null : scenery ?? [] };
-        previousScenery = scenery;
-    }
-    Console.WriteLine("@i26-observe " + System.Text.Json.JsonSerializer.Serialize(observation, reportJson));
-}
-
-// @i26-control: the roster, the round and its clock. A driver whose optional reading fails stays, without it.
-void WriteRoster()
-{
-    var state = server.Invoke(h =>
-    {
-        var game = (h.Mode as MeleeMode)?.Game;
-        var standings = o.VehicleTelemetry && game?.Rules.Kind == I76.Sim.Missions.MeleeKind.Race
-            ? rankingReport.Optional(() => ObservationCapture.RaceCards(game)) : null;
-        var ctf = o.VehicleTelemetry ? game?.Ctf : null;
-        // a race's position, or a CTF flag carrier's (the latest pickup first); none otherwise
-        int? SortOrder(I76.Sim.Missions.MeleePlayer player, DriverTally tally) =>
-            ctf is null && standings is null ? null : rankingReport.OptionalValue(() =>
-                ObservationCapture.FlagCarrierSortOrder(ctf, player, tally.LastFlagPickup) ?? standings?.GetValueOrDefault(player)?.Position);
-        return new
-        {
-            at = DateTime.UtcNow, round = server.Round, arena = h.Arena, over = h.Over, botTarget = (h.Mode as MeleeMode)?.BotLimit,
-            remainingSeconds = server.RemainingSeconds, extensionAt = server.ExtensionAt, extensionMinutes = server.ExtensionMinutes,
-            outcome = (h.Mode as CoopMode)?.Outcome,
-            lobby = server.InLobby,
-            recentJoins = server.RecentJoins,
-            // the address is the seat's (or lobby place's) own connection's; this goes only to the local control pipe
-            players = server.InLobby
-                ? server.LobbyRoster.Select(p => new
-                {
-                    name = p.Name, car = o.VehicleTelemetry ? p.Car : "", vitals = (DriverVitals?)null,
-                    alive = (bool?)null, deaths = 0, kills = 0, bot = false, ready = p.Ready,
-                    ip = server.LobbyPlayerAddress(p.Id)?.ToString(),
-                    team = 0, carSerial = 0, sortOrder = (int?)null, joinSequence = server.LobbyHumanJoinSequence(p.Id),
-                }).ToArray()
-                : h.Seats.Select(s => new
-                {
-                    name = s.Name, car = o.VehicleTelemetry ? s.Actor.CarFile : "",
-                    vitals = o.VehicleTelemetry ? vitalsReport.Optional(() => h.Vitals(s.Actor.Car, s.Actor.CarFile)) : null,
-                    alive = o.VehicleTelemetry ? (bool?)!s.Actor.Destroyed : null,
-                    deaths = s.Tally.Deaths, kills = s.Tally.Kills, bot = false, ready = true,
-                    ip = (s.Connection as LiteNetLib.NetPeer)?.Address.ToString(),
-                    team = s.Actor.Team, carSerial = s.CarSerial,
-                    // only a melee seat has a melee player: a co-op seat is never read as one
-                    sortOrder = s.Actor is MeleeActor melee ? SortOrder(melee.Player, s.Tally) : null,
-                    joinSequence = server.HumanJoinSequence(s),
-                }).Concat(h.Bots.Select(b => new
-                {
-                    name = b.Name, car = o.VehicleTelemetry ? b.Player.CarFile : "",
-                    vitals = o.VehicleTelemetry ? vitalsReport.Optional(() => h.Vitals(b.Player.Car, b.Player.CarFile)) : null,
-                    alive = o.VehicleTelemetry ? (bool?)!b.Player.Destroyed : null,
-                    deaths = b.Tally.Deaths, kills = b.Tally.Kills, bot = true, ready = true,
-                    ip = (string?)null, team = b.Player.Team, carSerial = b.CarSerial,
-                    sortOrder = SortOrder(b.Player, b.Tally), joinSequence = 0L,
-                })).ToArray(),
-        };
-    });
-    Console.WriteLine("@i26-control " + System.Text.Json.JsonSerializer.Serialize(state, reportJson));
-}
 
 static string? FindGame(I76.Formats.Installers.GogGame? want)
 {

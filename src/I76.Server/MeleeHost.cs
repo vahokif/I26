@@ -158,8 +158,9 @@ public sealed record ServerOptions
     /// </summary>
     public bool AllowCrosshair { get; init; }
     /// <summary>
-    /// The control channel's observation (i26-server's --control-status; docs/server-control.md): the host keeps the read-only
+    /// The control channel's observation (i26-server's control-status; docs/server-control.md): the host keeps the read-only
     /// records its reports read (the drivers' tallies, effects, contacts, scenery damage, overlays). Off by default: nothing is kept.
+    /// <see cref="NetMeleeServer.StartObserving"/> turns it on in a game under way; the rounds after keep it.
     /// </summary>
     public bool Observe { get; init; }
     /// <summary>The observation's vehicle telemetry (cars, positions, damage, loadouts); off with --no-vehicle-telemetry.</summary>
@@ -303,7 +304,7 @@ public sealed class BotSeat
 /// </summary>
 public sealed partial class MeleeHost : IModeHost
 {
-    public ServerOptions Options { get; }
+    public ServerOptions Options { get; private set; }
     public AssetVfs Vfs { get; }
     public MissionSetup Setup { get; }
     public SimSession Session { get; }

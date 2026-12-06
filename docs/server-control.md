@@ -1,16 +1,35 @@
 # The dedicated server's control channel
 
-`i26-server --control-status` lets another program on the same machine (a supervisor: a dashboard that starts one server
+i26-server's control channel lets another program on the same machine (a supervisor: a dashboard that starts one server
 process per room, a recorder, a spectator page) read the game as it goes and ask for a few things, over the process's own
 stdout and stdin. Nothing goes over the network and nothing changes for the players: no wire message, snapshot or
-simulation rule is touched (protocol and savestate versions are unchanged). Without the flag the server writes, keeps and
-accepts none of it.
+simulation rule is touched (protocol and savestate versions are unchanged).
+
+The channel is there unless `--no-control-status`, but off until a supervisor turns it on: a server run by hand prints
+nothing new. Off, the server writes, keeps and accepts none of it.
+
+## Turning it on
+
+| How | What happens |
+|---|---|
+| (nothing) | Off. A line `control-status` (exactly that; a leading `/` optional) on stdin turns it on in the game under way and is answered `@i26-control-status on`; the reports follow it, the first `@i26-observe` whole. Sent again, it is answered the same and changes nothing. |
+| `--control-status` | On from the start (as if the line were the first): what the host keeps for the reports starts with the first round. `control-status` is still answered `on`. |
+| `--no-control-status` | Never on: `control-status` is answered `@i26-control-status refused`, the commands below are the console's lines (chat) and the server is as without the channel. |
+
+The channel stays on until the server stops, through the rounds after. Turned on in a game under way
+(`NetMeleeServer.StartObserving`, between two ticks), the reports read what the game holds then (the cars, their damage,
+the scores, the clock, the damaged scenery, read whole from the world) and count from then on what only the host keeps for
+them: a driver's `kills`, `deaths`, hits by zone, chassis hits, shots, distances and the other driving statistics, the
+effects and contacts, the overlays' cues, `recentJoins` and `joinSequence` (0 for a player already there, as for a bot), the
+console's (`feed`) and the co-op lobby chat's copies, and the CB. A supervisor that starts the server and sends
+`control-status` at once, or passes `--control-status`, misses nothing of a round.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `--control-status` | Turns the channel on: the reports below, the commands, and what the host keeps for them (`ServerOptions.Observe`; `NetMeleeServer.ObserveCb`). |
+| `--control-status` | The channel on from the start: the reports below, the commands, and what the host keeps for them (`ServerOptions.Observe`; `NetMeleeServer.ObserveCb`). |
+| `--no-control-status` | The channel refused (above). Not with `--control-status`. |
 | `--observe-incremental` | `@i26-observe` lines leave out what the previous line carried (below, "Deltas"). |
 | `--observe-scenery-changes` | Without `--observe-incremental`: the damaged scenery only when it changed. |
 | `--no-vehicle-telemetry` | No cars, positions, loadouts or vitals in the reports, and no car in the session listing either (`ServerOptions.VehicleTelemetry`). |
@@ -90,8 +109,8 @@ the rate limit.
 
 ## Commands on stdin
 
-A line on stdin is still the console's (docs/multiplayer.md); with `--control-status` it also takes these, a leading `/`
-optional. `ID` is 32 hexadecimal digits the supervisor chooses; the answer names it, so a reply can be matched to its
+A line on stdin is still the console's (docs/multiplayer.md); with the channel on it also takes these, a leading `/`
+optional. Before `control-status` each is logged as waiting for it, neither answered nor done. `ID` is 32 hexadecimal digits the supervisor chooses; the answer names it, so a reply can be matched to its
 request. A command with a malformed `ID` is logged and not answered.
 
 | Command | What it does | Answer |
@@ -110,7 +129,7 @@ input from the round before, with a tick the new round cannot have reached, is d
 
 ## Failures
 
-Each report is a boundary of its own (`tools/I76.Server/ReportChannel.cs`): the roster, the observation, the CB, and the
+Each report is a boundary of its own (`tools/I76.Server/ReportChannel.cs`; the reports and commands are `ControlChannel.cs`): the roster, the observation, the CB, and the
 roster's optional readings (a race position, a driver's vitals). An exception thrown while one is collected, serialized or
 written drops that sample (or that field: the driver stays, without it); the first is logged with its stack as
 `Reporting error [NAME]; retrying on the next sample: ...`, then at most one line a minute per report. The next sample is
@@ -123,4 +142,5 @@ its actor (`ISeatActor`), never by casting it to a melee player.
 `tests/I76.Net.Tests`: `ObservationTests` (the console copy, cars, rounds and flights, scenery, effects, co-op mission
 state, nothing kept without the option), `EventOverlayTests` (each overlay against the sim), `ControlChannelTests` (the
 driver tally, the co-op outcome, the delta pipe, arrival numbers, the CB copy, map changes and the old round's inputs, the
-co-op lobby's mission change, `extend`).
+co-op lobby's mission change, `extend`; a server that says nothing until `control-status` and then streams, a whole
+observation first, and takes the commands only after it; `--no-control-status`'s refusal; `--control-status` from the start).

@@ -107,6 +107,12 @@ public sealed partial class NetMeleeServer : IDisposable
             _net.SendUnconnectedMessage(_msg.Span, ep);
         };
         _listener.ConnectionRequestEvent += OnRequest;
+        _listener.DeliveryEvent += (peer, token) =>
+        {
+            // a batch with a teammate's respawn has reached this game: its view is put right once its acks show it has drawn on
+            if (token is not RespawnDelivery d || !_byPeer.TryGetValue(peer.Id, out var viewer) || viewer != d.Viewer) return;
+            foreach (var driver in d.Drivers) viewer.RespawnViews[driver.Slot] = (driver, Host.Tick + 1, false);
+        };
         _listener.PeerConnectedEvent += OnConnected;
         _listener.PeerDisconnectedEvent += (p, info) =>
         {
@@ -427,6 +433,14 @@ public sealed partial class NetMeleeServer : IDisposable
         _msg.Clear();
         Host.AcceptFor(s).Write(_msg);
         peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
+        // a co-op joiner's mirror builds the mission's cars whole and draws a burnt hull only on a kill event: the AI cars already
+        // destroyed are told to this game alone (one whose driver was killed, 0x4000, stands whole and is no explosion)
+        if (Host.Tick > 0 && Host.Mode is CoopMode coop)
+        {
+            var wrecks = Host.Setup.World.Vehicles.Where(v => ((uint)v.Flags & 0x4020) == 0x20 && coop.Group.SeatOf(v) is null)
+                .Select(v => (I76.Net.NetEvent)new KilledEvent(v.NetId & 0xffffff, false)).ToList();
+            if (wrecks.Count > 0) SendPrivate(s, wrecks);
+        }
         Log?.Invoke($"{s.Name} connected from {peer}");
         if (Host.CbMuted.Contains(s.Name)) TellMuted(s, true);
     }
@@ -523,6 +537,7 @@ public sealed partial class NetMeleeServer : IDisposable
                 if (s.CarriedAt is { } at && OldRound(s, m, at)) break;
                 s.Inputs.Add(m);
                 Host.AckSnapshot(s, m.SnapshotAck);
+                if (s.RespawnViews.Count > 0 && m.SnapshotAck <= Host.Tick) RestoreRespawnViews(s, m.SnapshotAck);
                 break;
             }
             case MsgType.Chat:
@@ -689,7 +704,11 @@ public sealed partial class NetMeleeServer : IDisposable
                 _msg.Names = s.Names;
                 new EventBatch(Host.Tick, mine).Write(_msg, _sized);
                 _msg.Names = null;
-                ((NetPeer)s.Connection!).Send(_msg.Span, DeliveryMethod.ReliableOrdered);
+                // a co-op teammate's respawn: told when this game has it (RestoreRespawnViews)
+                var respawns = Host.Mode is CoopMode && mine.Any(e => e is RenewedEvent { Respawn: true })
+                    ? Host.Seats.Where(d => d != s && mine.Any(e => e is RenewedEvent { Respawn: true } r && r.Car == d.CarSerial)).ToArray() : [];
+                if (respawns.Length > 0) ((NetPeer)s.Connection!).SendWithDeliveryEvent(_msg.Span, 0, DeliveryMethod.ReliableOrdered, new RespawnDelivery(s, respawns));
+                else ((NetPeer)s.Connection!).Send(_msg.Span, DeliveryMethod.ReliableOrdered);
                 EventBytes += sent = _msg.Length;
             }
             s.EventRate += (sent / ts - s.EventRate) * ema;
@@ -715,6 +734,46 @@ public sealed partial class NetMeleeServer : IDisposable
                 ((NetPeer)s.Connection!).Send(_msg.Span, DeliveryMethod.ReliableOrdered);
                 ScoreBytes += _msg.Length;
             }
+        }
+    }
+
+    private sealed record RespawnDelivery(Seat Viewer, Seat[] Drivers);
+
+    /// <summary>Events for one game alone, on its connection, as the tick's batch is sent.</summary>
+    private void SendPrivate(Seat to, IReadOnlyList<I76.Net.NetEvent> events)
+    {
+        _msg.Clear();
+        _msg.Names = to.Names;
+        new EventBatch(Host.Tick, events).Write(_msg, _sized);
+        _msg.Names = null;
+        ((NetPeer)to.Connection!).Send(_msg.Span, DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>
+    /// A teammate's respawned car as this game draws it. A game that takes a teammate's kill and respawn in one frame (its packets polled
+    /// at once after a stall: a load, a hitch) renews the car and then draws the kill over it, so the teammate drives on as a wreck. Once
+    /// its acks have passed the respawn's batch and then half a second more (a stalled game's queued acks do not count), the car's
+    /// renewal is sent again, not as a respawn, with its damage zones and the parts it has lost, which draws it as it is.
+    /// </summary>
+    private void RestoreRespawnViews(Seat viewer, uint ack)
+    {
+        foreach (var (slot, view) in viewer.RespawnViews.ToArray())
+        {
+            if (ack < view.After) continue;
+            if (!view.Waiting) { viewer.RespawnViews[slot] = (view.Driver, Host.Tick + (uint)Options.Rate.TicksFor(0.5f), true); continue; }
+            viewer.RespawnViews.Remove(slot);
+            var d = view.Driver;
+            if (!Host.Seats.Contains(d) || d.Actor.Destroyed) continue;
+            List<I76.Net.NetEvent> events = [new RenewedEvent(d.CarSerial, false)];
+            if (d.Actor.Car.Health is { } health)
+            {
+                for (int zone = 0; zone < 5; zone++)
+                    if (health.ZoneLevel(zone) is var level and > 0) events.Add(new ZoneEvent(d.CarSerial, (byte)zone, (byte)level));
+                // (a blown tyre is in the snapshots; a part thrown off only in its event)
+                for (int i = 0; i < health.Slots.Length; i++)
+                    if (health.Slots[i] is { Detached: true }) events.Add(new FlungEvent(d.CarSerial, (byte)i, default));
+            }
+            SendPrivate(viewer, events);
         }
     }
 

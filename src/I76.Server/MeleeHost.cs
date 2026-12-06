@@ -233,6 +233,8 @@ public sealed class Seat
     /// <summary>When a connection carried over from the last round got this round's accept (null: a fresh join); its older inputs are refused.</summary>
     internal double? CarriedAt;
     internal bool ToldOldInput;
+    /// <summary>Co-op: the teammates whose respawn this seat's game was sent (by slot), the tick its acks must pass, and whether the wait has begun (<see cref="NetMeleeServer"/>'s respawn views).</summary>
+    internal readonly Dictionary<int, (Seat Driver, uint After, bool Waiting)> RespawnViews = [];
     /// <summary>The connection's id (the transport's), and its round trip time (the low of <see cref="Ping"/>), shown in the score window.</summary>
     public object? Connection { get; init; }
     public int Rtt { get; set; }

@@ -14,7 +14,8 @@ namespace I76.Sim.Weapons;
 /// and never depends on what is drawn: a line from a shooter to a target that passes through a cloud, or ends in one, is
 /// <see cref="Obscured"/>, and then
 /// <list type="bullet">
-/// <item>heat-seekers (kind 3) neither pick nor keep that target, radar missiles (kind 8) let it go as they let a jammer go;</item>
+/// <item>heat-seekers (kind 3) neither pick nor keep that target (past the smoke they may pick it again, as they pick any car in
+/// their cone), radar missiles (kind 8) let it go for good, as they let a jammer go;</item>
 /// <item>the 4Get-U-Not's lock does not build (in flight it keeps its target, as it keeps one through a jam);</item>
 /// <item>a radar's target list (T, E, Q, prev) skips the car and drops a selected one, so turrets and guided weapons have none
 /// (the radar's scope still shows the dot);</item>

@@ -10,6 +10,8 @@ namespace I76.Formats.Assembly;
 /// </summary>
 public sealed record Placement(PlacedObject Object, string? Definition, bool OnLine = false, int Line = -1, int Link = -1)
 {
+    /// <summary>Its index among the mission's placements, the line objects' links numbered after them (-1: not from the mission).</summary>
+    public int MapIndex { get; init; } = -1;
     /// <summary>
     /// The class ids the original's placement loader creates an object for: the vehicles (1, 8, 9), the structures (2, 3, 4,
     /// 7, 10, 0xb, 0xc) and the Intersection pieces (0x50, 0x52, 0x53). Any other falls through its switch and nothing is made.
@@ -74,7 +76,7 @@ public sealed class MissionWorld
         PaletteName = ResolvePalette(vfs, Mission);
         WdefRefs = Mission.WdefRefs();
         Placements = Mission.PlacedObjects()
-            .Select(o => new Placement(o, o.IsKeyword || o.Name.Length == 0 ? null : asm.ResolveDefinition(o.Name)))
+            .Select((o, i) => new Placement(o, o.IsKeyword || o.Name.Length == 0 ? null : asm.ResolveDefinition(o.Name)) { MapIndex = i })
             .ToList();
         int lineNo = 0;
         foreach (var line in LineObjects.Read(Mission))
@@ -86,7 +88,8 @@ public sealed class MissionWorld
                 ? (part.ToModel.T, -part.Mesh.Vertices.Min(v => v.Y)) : (Vector3.Zero, 0f);
             int link = 0;
             foreach (var (rot, pos) in LineObjects.Placements(line, PlacedHeight, offset, lift))
-                LinePlacements.Add(new Placement(new PlacedObject(line.Name, 0, rot, pos, line.Header), def, OnLine: true, Line: lineNo, Link: link++));
+                LinePlacements.Add(new Placement(new PlacedObject(line.Name, 0, rot, pos, line.Header), def, OnLine: true, Line: lineNo, Link: link++)
+                    { MapIndex = Placements.Count + LinePlacements.Count });
             lineNo++;
         }
     }

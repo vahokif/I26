@@ -311,7 +311,7 @@ public sealed partial class Combat
             if (Probe(r, r.Pos, up) is { } h) { met = true; victim = h.Victim; at = h.At; node = h.Node; }
             if (!met) continue;
             if (_cosmetic) return false;
-            if (victim is Vehicle v && r.Kind == 0xc) Oil(v);
+            if (victim is Vehicle v && r.Kind == 0xc) Oil(v, OilContact);
             if (victim is Vehicle cv && r.Kind == 0xe) Damage?.CaltropTyreHit(cv, r.Pos);
             if (victim is Vehicle bv && r.Kind == 0x11 && CutWeapons.IsUds(r.Def)) Ignite(bv, r.Shooter, r.Shooter.Armory?.Weapons.FirstOrDefault(w => w.Def == r.Def)?.Damage ?? (int)r.Def.Damage, at);
             OnHitOnce(r, victim, at, up, node);
@@ -319,12 +319,18 @@ public sealed partial class Combat
         return false;
     }
 
+    /// <summary>A car met an oil slick (its timer just set). For observers.</summary>
+    public event Action<Vehicle>? OilContact;
+
+    public const float OilSeconds = 2f;
+
     /// <summary>2 s of no grip on any surface gripping above 0.2, on the car's shared timer.</summary>
-    public static void Oil(Vehicle v)
+    public static void Oil(Vehicle v, Action<Vehicle>? applied = null)
     {
         if (v.IsHeli || v.IsEmplacement) return;
-        v.Timer = 2f;
+        v.Timer = OilSeconds;
         v.Flags |= VehicleFlags.NoGripOnLowSurface | (VehicleFlags)0x80000000;
+        applied?.Invoke(v);
     }
 
     /// <summary>

@@ -10,6 +10,8 @@ namespace I76.Sim.Damage;
 
 /// <summary>What a damage event was, for the mission script's recorder.</summary>
 public enum DamageKind { Collision, Round, Explosion, Flame, Terrain }
+/// <summary>Why a vehicle was destroyed without a hit, as a kill report names it (observers only).</summary>
+public enum DeathCause { Unspecified, Fall, Rollover }
 
 public abstract record DamageEvent;
 public sealed record VehicleKilled(Vehicle Vehicle, bool DriverKilled) : DamageEvent;
@@ -68,11 +70,24 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
     /// one on a wreck already dead).
     /// </summary>
     public event Action<Vehicle, object?>? KilledBy;
+    /// <summary>The same kill report with its cause where the physics names one (a fall, a rollover). For observers.</summary>
+    public event Action<Vehicle, object?, DeathCause>? KillReported;
+
+    private void ReportKill(Vehicle victim, object? attacker, DeathCause cause = DeathCause.Unspecified)
+    {
+        KilledBy?.Invoke(victim, attacker);
+        KillReported?.Invoke(victim, attacker, cause);
+    }
+
     /// <summary>
     /// A packet reaching a vehicle's slot, before anything is taken from it: where the original queues the player's
     /// channels for the force-feedback DLL. For observers; it changes nothing.
     /// </summary>
     public event Action<Vehicle, DamagePacket>? Damaging;
+    /// <summary>A vehicle-slot hit took chassis points from a side (0..3). The rough-ground wear does not come here. For observers.</summary>
+    public event Action<Vehicle, int>? ChassisStruck;
+    /// <summary>The ignition timer was set (a start begins cranking). For observers.</summary>
+    public event Action<Vehicle>? IgnitionTimerSet;
     /// <summary>Whether an object counts as a vehicle for attribution (types 1, 7, 9) and its mass.</summary>
     public static float MassOf(object? o) => o is Vehicle v ? v.P.Mass : 0;
 
@@ -173,7 +188,9 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
         {
             var (zone, sub) = VehicleDamage.Zones(hitLocal);
             if ((p.Flags & 1) != 0 && d.HealthPercent() > 33f) { p.Mask = 1; p.Ch[0] = p.HandValue; }
+            int chassisBefore = zone < 4 ? d.Chassis[zone] : 0;   // the roof has no chassis of its own
             int rem = (p.Flags & 0x10) == 0 ? ArmourStep(d, zone, p) : VehicleDamage.Remaining(p);
+            if (zone < 4 && d.Chassis[zone] < chassisBefore) ChassisStruck?.Invoke(v, zone);
             bool killed = false, driver = false;
             while (rem != 0 && !killed)
             {
@@ -186,7 +203,7 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
             }
             if (killed) v.Flags |= driver ? (VehicleFlags)0x4020 : VehicleFlags.Dead;
             if (!deadAtEntry) Events.Add(new ZoneDamaged(v, zone, d.ZoneLevel(zone)));
-            if (!deadAtEntry && IsDead(v)) KilledBy?.Invoke(v, p.Attacker);
+            if (!deadAtEntry && IsDead(v)) ReportKill(v, p.Attacker);
         }
         if (!IsDead(v) || deadAtEntry && p is not null) return;
         if (((uint)v.Flags & 0x4000) == 0) Die(v, true);
@@ -228,7 +245,7 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
             World.Ai.Remove(v);
             Events.Add(new VehicleKilled(v, false));
             Killed?.Invoke(v);
-            Combat.Explode("x1_carx1", pos, v);
+            Combat.Explode("x1_carx1", pos, v, wreck: v);
             float a = (U() - -1f) * 2f, b = U() - -1f;
             int q = Rand.Next() & 3;
             v.AngVel = KickTable[q] * a;
@@ -296,22 +313,24 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
                 float x = pos.X - ((Rand.Next() - 0x7fff) >> 1) * r * -6.103888e-5f;
                 float y = pos.Y - ((Rand.Next() - 0x7fff) >> 1) * r * -1.5259255e-5f;
                 float z = pos.Z - ((Rand.Next() - 0x7fff) >> 1) * r * -6.103888e-5f;
-                Combat.Explode("x1_cars1", new Vector3(x, y, z), v);
+                Combat.Explode("x1_cars1", new Vector3(x, y, z), v, wreck: v);
                 break;
             }
         }
     }
 
     /// <summary>The FSM's destroy, the 35 m fall, the rollover. A helicopter: the helicopter's kill.</summary>
-    public void Destroy(Vehicle v)
+    public void Destroy(Vehicle v) => Destroy(v, DeathCause.Unspecified);
+
+    private void Destroy(Vehicle v, DeathCause cause)
     {
         if (((uint)v.Flags & 0x8020) != 0) return;
-        if (v.IsHeli) { ShootDown(v); if (IsDead(v)) KilledBy?.Invoke(v, null); return; }
+        if (v.IsHeli) { ShootDown(v); if (IsDead(v)) ReportKill(v, null, cause); return; }
         if (v.IsEmplacement) return;   // handles types 1 and 9 only: destroy does nothing to a gun
         v.Flags |= VehicleFlags.Dead;
         VehicleSlot(v, null, Vector3.Zero);
         // a destruction with no killer: the network game books it ("*** %s has been killed", −500)
-        KilledBy?.Invoke(v, null);
+        ReportKill(v, null, cause);
     }
 
     /// <summary>
@@ -375,7 +394,7 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
             if (e.Hp < p.Ch[i])
             {
                 KillEmplacement(v);
-                KilledBy?.Invoke(v, p.Attacker);
+                ReportKill(v, p.Attacker);
                 return;
             }
             e.Hp -= p.Ch[i];
@@ -397,7 +416,7 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
         World.Ai.Remove(v);
         e.Collider?.Collapse();
         var pos = v.Pos.ToVector3();
-        Combat.Explode("x1_bldx1", pos, v);
+        Combat.Explode("x1_bldx1", pos, v, wreck: v);
         Events.Add(new VehicleKilled(v, false));
         Killed?.Invoke(v);
         for (int i = 0; i < 10; i++) { Rand.Next(); Events.Add(new Debris(pos, Vector3.Zero)); }
@@ -416,7 +435,7 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
             {
                 h.Hp = 0;
                 ShootDown(v);
-                KilledBy?.Invoke(v, p.Attacker);
+                ReportKill(v, p.Attacker);
                 return;
             }
             h.Hp -= p.Ch[i];
@@ -429,7 +448,7 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
         v.Flags |= HeliStep.Falling;
         v.AngVel = new Vector3(0.2f, 0, -0.5f);
         World.Ai.Remove(v);
-        Combat.Explode("x1_bldx1", v.Pos.ToVector3(), null);
+        Combat.Explode("x1_bldx1", v.Pos.ToVector3(), null, wreck: v);
     }
 
     /// <summary>
@@ -441,8 +460,8 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
         var pos = v.Pos.ToVector3();
         v.Throttle = 0; v.Steer = 0;
         World.Ai.Remove(v);
-        Combat.Explode("x1_bldx1", pos, null);
-        Combat.Explode("x1_bldx1", pos, v);
+        Combat.Explode("x1_bldx1", pos, null, wreck: v);
+        Combat.Explode("x1_bldx1", pos, v, wreck: v);
         Events.Add(new VehicleKilled(v, false));
         Killed?.Invoke(v);
         for (int i = 0; i < 10; i++) { Rand.Next(); Events.Add(new Debris(pos, Vector3.Zero)); }
@@ -511,6 +530,7 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
         var (sound, length) = Ignition(v);
         v.Timer = length;
         v.Flags |= VehicleFlags.Started | (VehicleFlags)0x80000000;
+        IgnitionTimerSet?.Invoke(v);
         if (sound is not null) Events.Add(new IgnitionStarted(v, sound));
     }
 
@@ -549,7 +569,8 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
     public void Landing(Vehicle v, Vector3 impactVel, Vector3 n) =>
         VehicleSlot(v, Impact(null, v.P.Mass, KOther, n, impactVel), new Vector3(0, -0.2f, 0));
 
-    public void FallKill(Vehicle v) => Destroy(v);
+    public void FallKill(Vehicle v) => Destroy(v, DeathCause.Fall);
+    public void RolloverKill(Vehicle v) => Destroy(v, DeathCause.Rollover);
 
     /// <summary>The surface's damage per second, carried fractionally, one rand() per call for the zone.</summary>
     public void Rough(Vehicle v, float dt)

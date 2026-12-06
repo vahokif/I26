@@ -287,7 +287,7 @@ makes a gun a turret. The Unhappiness Delivery System's 4 is free in both games.
 
 - **Devolver.** A revolver cannon: six heavy shells 0.25 s apart (the burst runs on once started, so a tap empties the
   cylinder), then 3 s to reload it; each shell hits as a cannon's (130, between the 25mm's 60 and the 30mm's 150). A fluted
-  drum is drawn on the gun (`CarNode.AddDrum`, in the gun's own material), its shot is the 30mm's sample pitched down and the
+  drum of blued steel is drawn round the gun's breech (`CarNode.AddDrum`), its shot is the 30mm's sample pitched down and the
   cylinder clunks home (the gear lever's sound) when the reload ends. Its plate shows the rounds left in the cylinder only
   through the counter (the plate system has one picture a weapon); `Combat.CylinderRounds` is the count.
 - **Unhappiness Delivery System.** Sticky napalm: the heavy stream (the Napalm Hose's frames and sounds, tinted crimson in both

@@ -353,7 +353,7 @@ public class PredictionTests(Xunit.Abstractions.ITestOutputHelper output)
         var w = new NetWriter();
         var (cars, rounds) = host.Capture();
         Snapshot.WriteHeader(w, host.Tick, seat.Inputs.LastApplied, host.CaptureOwn(seat), seat.Inputs.Slack, host.CaptureMotion(seat), host.CaptureFire(seat));
-        Snapshot.WriteBody(w, cars, rounds, host.CaptureFlags(), host.CaptureFlames());
+        Snapshot.WriteBody(w, cars, rounds, host.CaptureFlags(), host.CaptureFlames(), burns: host.CaptureBurns());
         var r = new NetReader(w.Span);
         r.U8();
         return Snapshot.Read(ref r);

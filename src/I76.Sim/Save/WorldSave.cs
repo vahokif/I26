@@ -17,7 +17,7 @@ namespace I76.Sim
                 .Structural("the damage model's and the game layer's hooks, set again by the build and the host", nameof(CarContact), nameof(External),
                     nameof(HeliDamage), nameof(ExternalFrame))
                 .Structural("the script host's camera, saved with the host", nameof(Scene));
-            Terrain.Craters.AuditFields(a);
+            // (the craters hang off the ground, which the build makes: they are written in WRLD below, their round trip tested in CraterizerTests)
             a.For<VehicleStep>()
                 .Saved(nameof(VehicleStep.FrameDelta), nameof(VehicleStep.Wrecked))
                 .Structural("the mission build's ground, rand stream and damage model", "ground", "rand", nameof(VehicleStep.Damage), nameof(VehicleStep.ExternalContacts))

@@ -617,6 +617,7 @@ public partial class TerrainNode : Node3D
     public I76.Sim.Terrain.Craters? Craters { get; set; }
 
     private readonly HashSet<ChunkState> _cratered = [];
+    private static readonly bool CraterLog = OS.GetEnvironment("I76_CRATER_LOG") == "1";
     private readonly Dictionary<(ChunkState C, int L), (Task<TerrainLodMesh> Job, int Ver)> _craterJobs = [];
     /// <summary>The 1997 meshes and levels made again for craters, and the time the levels took off the main thread (ms).</summary>
     public int CraterRebuilds { get; private set; }
@@ -704,6 +705,9 @@ public partial class TerrainNode : Node3D
             }
             if (done && !_craterJobs.Keys.Any(k => k.C == c)) _cratered.Remove(c);
         }
+        // I76_CRATER_LOG=1: what the craters' chunks cost, once they are all made
+        if (CraterLog && _cratered.Count == 0 && _craterJobs.Count == 0 && _craterFaithful.Count == 0)
+            GD.Print($"terrain craters: {CraterRebuilds} chunk redraws so far, the levels {CraterMs:0} ms of building off the main thread in all");
     }
 
     // ---- the map editor: chunks redrawn after their samples changed ------------------------------------------------

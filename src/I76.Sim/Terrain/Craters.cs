@@ -134,9 +134,6 @@ public sealed class Craters : I76.Formats.Assembly.IGroundStamps
         return new System.Numerics.Vector3(x * inv, inv, z * inv);
     }
 
-    internal static void AuditFields(SaveAudit a) =>
-        a.For<Craters>().Saved(nameof(_stamps), nameof(Made)).Derived("moves on with each change and load (the drawing redraws)", nameof(Version));
-
     internal void Save(SaveWriter w)
     {
         w.Int(Made);

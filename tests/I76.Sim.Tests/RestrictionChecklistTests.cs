@@ -36,8 +36,9 @@ public class RestrictionChecklistTests
         if (Vfs("I76_INSTALL") is not { } vfs) return;
         var rows = RestrictionChecklist.FromInstall(vfs, nitro: false);
         OnTheGrid(rows);
-        // the five groups, missiles, flamethrowers and droppers on the left from rows 0, 6 and 12, slugs from the right's top
-        Assert.Equal([(4, 0, 0), (5, 0, 6), (6, 0, 12), (2, 3, 0)], rows.Where(r => r.IsHeader && r.Class >= 2 && r.Class != 3).Select(r => (r.Class, r.Column, r.Row)));
+        // the five groups, missiles, flamethrowers and droppers on the left from rows 0, 6 and 11 (the droppers, six with the
+        // restored Smoke Screen, take the blank line above their header to fit), slugs from the right's top
+        Assert.Equal([(4, 0, 0), (5, 0, 6), (6, 0, 11), (2, 3, 0)], rows.Where(r => r.IsHeader && r.Class >= 2 && r.Class != 3).Select(r => (r.Class, r.Column, r.Row)));
         // slug throwers run long (HADES and the tank cannon): the arc-fire launchers move down past the row after them
         var arc = rows.Single(r => r.IsHeader && r.Class == 3);
         Assert.True(arc.Row > rows.Where(r => r.Class == 2).Max(r => r.Row));

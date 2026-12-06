@@ -64,6 +64,7 @@ public sealed partial class NetMeleeServer
 
     private void StartNow(IReadOnlyList<string> notReady)
     {
+        ReleaseRaceChat();
         _lobbyOpen = false;
         // the host takes seat 0, the script's player, then the others in the order they came
         var members = _lobby.OrderBy(m => m.Peer.Id == _hostPeer ? 0 : 1).ToList();
@@ -113,6 +114,7 @@ public sealed partial class NetMeleeServer
         {
             // there is no host to hand the lobby to: the listen host's game is the server (no mission has begun, so no savestate to
             // migrate), so the lobby closes with a word to the others
+            ReleaseRaceChat();
             _lobbyOpen = false;
             _lobbyClosed = true;
             foreach (var o in _lobby.ToList()) Turn(o.Peer, LobbyClosedText);
@@ -134,8 +136,16 @@ public sealed partial class NetMeleeServer
             {
                 string text = new string(r.Str().Where(c => !char.IsControl(c)).ToArray()).Trim();
                 if (text.Length > Protocol.MaxChat) text = text[..Protocol.MaxChat];
-                if (text.Length == 0 || !m.Chat.Allow(Now, out _)) break;
+                if (text.Length == 0) break;
+                var words = ServerCommands ? CommandWords(text) : null;
+                if (!m.Chat.Allow(Now, out bool first))
+                {
+                    if (first && words is not null) LobbyReply(m, "Too many chat lines. Wait a moment and try again.");
+                    break;
+                }
                 Log?.Invoke($"chat: {m.Request.Name}: {text}");
+                // a command is the server's (NetMeleeServer.Votes.cs): answered to its sender alone
+                if (words is not null) { Command(words, m.Peer, m.Request.Name, null, t => LobbyReply(m, t)); break; }
                 LobbySay(m.Request.Name, text);
                 break;
             }
@@ -160,7 +170,7 @@ public sealed partial class NetMeleeServer
             {
                 // the player's new name, cleaned as a join's; the seat the start deals takes it from the request
                 string name = CleanName(LobbyName.Read(ref r).Name), was = m.Request.Name;
-                if (name.Length > 0 && name != was && m.Chat.Allow(Now, out _))
+                if (name.Length > 0 && name != was && !(ServerCommands && ServerChat.Reserved(name)) && m.Chat.Allow(Now, out _))
                 {
                     m.Request = m.Request with { Name = name };
                     Log?.Invoke($"lobby: {was} is now {name}");
@@ -186,12 +196,35 @@ public sealed partial class NetMeleeServer
 
     private void LobbySay(string who, string text)
     {
-        foreach (var to in _lobby)
+        // a race countdown holds the chat (NetMeleeServer.Countdown.cs): for the players here now, still here when it goes
+        if (Host.HoldChat is not null)
+        {
+            var here = _lobby.ToArray();
+            _heldChat.Enqueue(() => DeliverLobbyChat(who, text, here.Where(_lobby.Contains)));
+            return;
+        }
+        DeliverLobbyChat(who, text, _lobby);
+    }
+
+    private void DeliverLobbyChat(string who, string text, IEnumerable<LobbyPeer> to)
+    {
+        foreach (var m in to)
         {
             _msg.Clear();
             new LobbyChat(who, text).Write(_msg);
-            to.Peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
+            m.Peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
         }
+    }
+
+    /// <summary>A server line to one lobby player alone.</summary>
+    private void LobbyReply(LobbyPeer m, string text)
+    {
+        if (Host.HoldChat is not null)
+        {
+            _heldChat.Enqueue(() => { if (_lobby.Contains(m)) LobbyReply(m, text); });
+            return;
+        }
+        DeliverLobbyChat("Server", ServerChat.Label(text), [m]);
     }
 
     /// <summary>The host boots a lobby player (by their number in the lobby's list, or name); false when there is none by that name.</summary>

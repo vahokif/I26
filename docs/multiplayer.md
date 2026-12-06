@@ -1195,7 +1195,7 @@ every other car is drawn as the server sent it.
 ```
 nix develop -c dotnet run --project tools/I76.Server -- [--install DIR] [--game i76|nitro] --arena m05 --port 7676 \
     [--max 32] [--ai N] [--bots-ai N] [--bot-skill easy|normal|hard] [--bot-car N=MODEL[:VARIANT]]... [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--seed N] [--upload MBIT] \
-    [--share-maps | --no-share-maps] [--map-max-mb 16] [--map-rate 256] [--rotate a,b,c] [--once] [--round-pause 15] [--password WORD]
+    [--share-maps | --no-share-maps] [--map-max-mb 16] [--map-rate 256] [--rotate a,b,c] [--map-minutes N] [--once] [--round-pause 15] [--password WORD]
 ```
 
 - `--coop MISSION [--max 4] [--autostart] [--start-when N]` serves a co-op story mission instead of a melee (above, "Co-op over the network"): the players gather in its lobby and the server starts the mission when everyone there is ready and N (1) or more are; `--autostart` skips the lobby (the first input starts it); the console's `start` forces the start (above, "The co-op lobby").
@@ -1266,7 +1266,62 @@ server unless `--once`, and the listen server always) goes on like this:
 - **An empty server holds its round**: with nobody seated or arriving, a carrying-on server does not step the game (no clock, no AI), so an idle server neither plays rounds to nobody nor rebuilds arenas, and the first joiner gets a whole round.
 - **Joins during the pause** are refused ("between rounds: try again in a few seconds"); the next round is joinable
   from its start, by the usual mid-game join.
-- Not done: a vote on the next arena, per-round settings.
+- **A timed rotation.** With `--map-minutes N` (1–1440; it needs `--rotate` and not `--once`) the rotation moves on every N
+  minutes of play, by the wall clock, whatever the rounds: a round that ends before then is played again on the same arena
+  (the pause as above), and when the time is up the next arena starts at once, mid-round or not. The clock stands still
+  while nobody is seated or arriving, as the round does. Players may vote more time (`/extend`, below).
+- Not done: per-round settings.
+
+### Chat commands and votes
+
+A dedicated server answers its players' chat commands (`NetMeleeServer.Votes.cs`); a listen host's game has none (its host picks
+the maps), and none of this changes the wire: the answers and announcements are chat events and lobby chat a stock client
+already shows. A chat line starting with `/` is the server's: it is not relayed, and the answer goes to its sender alone. The
+server's own lines start with `*** `, which the game shows as a console notice (as the flags' and the time limit's) rather
+than as "From Server:"; a join or a lobby name that reads as the server's (`Server`, `Server:...`, anything with `***`,
+compared without spaces or invisible characters, fullwidth letters as ASCII; `ServerChat.Reserved`) is refused. A burst of
+commands is held to the chat's own rate (5 lines in 5 s).
+
+| Command | What it does |
+|---|---|
+| `/help` | lists the commands |
+| `/map` | "Now playing Slick Track (M05)." (the title and code as the editor's list gives them) |
+| `/maps [words]` | a list of the room's maps (those whose title holds every word), paged through with the car's controls while parked (below) |
+| `/go` | a ten second countdown to a race start agreed in chat (below) |
+| `/next`, `/previous`, `/random` | proposes the rotation's next or previous arena, or another at random; with no rotation there is none |
+| `/extend N` | proposes N more minutes (1–15) of a timed rotation (`--map-minutes`) |
+| `/yes`, `/no` | votes on the open proposal |
+
+- **Votes.** One proposal is open at a time. It passes when more than half of the players connected (seated, or in the co-op
+  lobby; server bots are not players) have said yes, the proposer's yes counted, so a player alone passes it at once; it is
+  rejected as soon as the no votes leave no majority possible, and closes unchanged after 30 s, when the map ends, or with no
+  yes left (the proposer gone). A map voted for is the next round at once (`StartNextRound` with the map: everyone carried as
+  between rounds, `NextRound` then the accept, no pause), its kind and goal as the rotation's would bring; the rotation carries
+  on from it. If it cannot be built the game goes on unchanged. Proposals are announced to everyone with the count to pass.
+  Every seat is dealt before any accept is written, so each accept names every player's car. The new round's seats ignore
+  an input from the old round still on its way (the client counts its inputs from its accept again, and an input names no
+  round: one that runs ahead of the time since the round began, or acks a snapshot not yet sent, is dropped), so the late
+  inputs of the old car do not hold back the new one's.
+- **Co-op.** The list is the missions a co-op game can play, in the game's order (`MissionTitles.Coop`), not wrapping at the
+  end. In the lobby (above, "The co-op lobby") the commands work as lobby chat: a mission voted there becomes the lobby's
+  (a new `LobbyState`; everyone's ready mark is taken off). During a mission the crew is carried into the voted one as a
+  round: `NextRound`, then every seat dealt, then the accepts.
+- **`/maps`.** A parked player (not moving, not wrecked, the round on) gets a private list, a console line each: steering
+  moves along it (held, it repeats every quarter second after half a second), gas marks the map shown ("Propose? Gas: yes |
+  Brake: back") and gas again proposes it, brake backs out of the question and then out of the list. While it is open the
+  car's input steers the list and the car coasts as a typing player's does (`CarInput.WhileTyping`); nothing counts until
+  every control has been let go once, and after it closes the pedals count again only once released. The others' chat, the
+  server's lines and other cars' kills are kept from the one browsing (the chat shown when the list closes, the last 20
+  lines); the roster and the world's events are not. It closes after 60 s untouched, on a wreck or at the map's end. A
+  versus list leaves out the arena being played; a co-op list holds every mission, the current one marked `[Current]`,
+  which cannot be proposed.
+- **`/go`.** Everyone (in the game or the lobby) gets a line a second: "Race starts in 10 seconds", 9 to 4, then 3, READY,
+  SET and GO. Other chat (the players', the server's, private answers) is held from the first line to 2 s after GO, then
+  delivered in order to those still there, so the cues are not pushed out of the console. One countdown a room every 30 s.
+- **Announcements.** The time left of a `--time-limit` melee ("Match time remaining: 5 minutes.") and of a timed rotation
+  ("Next map in 5 minutes. Vote /extend N for more time.") at 15, 10, 5, 2 and 1 minutes (`RoundPlan.Countdown`: after a
+  stall the last threshold crossed alone), and "Now playing ..." when the rotation changes the arena. The game's own clock
+  on the HUD is the round's time limit as before; an extension moves the rotation's clock only.
 
 ### Host migration
 

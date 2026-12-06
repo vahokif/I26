@@ -89,7 +89,9 @@ public partial class Cockpit : Node
         _armL = Frames("zhl45{0}{1:00}", 6);
         _shotR = Frames("zsr45{0}{1:00}", 3);
         _shotL = Frames("zsl45{0}{1:00}", 3);
+        // the strips are the .45's again: a hand-held's are made anew (or taken from the session's), the arms clear meanwhile
         _handDrawn = I76.Sim.Weapons.HandKind.Pistol;
+        _handPending = false;
         HandHeldFrames();
         yield return null;
         // a pack's frames read as stored, then made RGBA8 on every core (62 frames of 2048x1024 at 8x, which one by one took seconds)
@@ -658,8 +660,20 @@ public partial class Cockpit : Node
 
     // ---- the port's hand-held weapons' frames (docs/deviations.md) ----
 
-    /// <summary>The hand-held the arm frames show (the .45: the install's own).</summary>
+    /// <summary>The hand-held whose frames the strips are being made for or hold (the .45: the install's own, nothing to make).</summary>
     private I76.Sim.Weapons.HandKind _handDrawn;
+    /// <summary>A hand-held's frames are asked for and not in the strips yet: the arms draw nothing meanwhile, never the .45.</summary>
+    private bool _handPending;
+    private bool _handMissingLogged;
+
+    /// <summary>
+    /// The session's made strips, by hand-held, driver, look, frame size (a pack's upscales are bigger) and arm: a mission after the
+    /// first, or a look switched back, takes them as they are. Main thread only.
+    /// </summary>
+    private static readonly Dictionary<(I76.Sim.Weapons.HandKind Kind, int Driver, bool Retro, int Width, bool Left), HandArt.Img?[]> MadeStrips = [];
+
+    /// <summary>A clear frame: what an arm shows while its hand-held's frames are not made.</summary>
+    private static ImageTexture? _clearArm;
 
     /// <summary>The car's hand slot, as its arms carry it (both the same): the .45 unless the variant names a hand-held.</summary>
     private I76.Sim.Weapons.HandKind Hand =>
@@ -667,38 +681,63 @@ public partial class Cockpit : Node
         ?? I76.Sim.Weapons.HandKind.Pistol;
 
     /// <summary>
+    /// The hand-held's arm frames made behind the loading card (the mission's build waits for them): a step a frame until the worker
+    /// is done, so the first glance of the mission, however soon, draws them. Nothing for the .45. The time it took is logged.
+    /// </summary>
+    public IEnumerable<object?> HandHeldSteps()
+    {
+        var kind = Hand;
+        if (kind == I76.Sim.Weapons.HandKind.Pistol || _armR.Member is null) yield break;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        if (kind != _handDrawn) HandHeldFrames();
+        while (_handWork is { } w && !w.Wait(5)) yield return null;
+        TakeHandHeldFrames();
+        GD.Print($"cockpit: {kind} arm frames ready behind the loading card in {clock.ElapsedMilliseconds} ms");
+    }
+
+    /// <summary>
     /// A hand-held in the hand: both arms' strips made again with it in the .45's place (<see cref="HandArt"/>), from the frames as they
-    /// are drawn (the originals in the 1997 look, a pack's upscales in the modern one), the other drivers' strips telling the gun apart.
+    /// are drawn (the originals in the 1997 look, a pack's upscales in the modern one), the other drivers' strips telling the gun apart;
+    /// or the session's, made before. The frames are read here (the texture cache is the main thread's), the drawing done on a worker.
     /// </summary>
     private void HandHeldFrames()
     {
         var kind = Hand;
         if (kind == I76.Sim.Weapons.HandKind.Pistol) return;
         _handDrawn = kind;
-        // the frames as they are drawn read here (the texture cache is the main thread's), the drawing on a worker: about a second
-        // of work that would otherwise stall the first frames in the car; until it is done the arms show the .45
+        _handPending = true;
+        bool retro = Faithful;
         HandArt.Img? Load(string stem) =>
             Resolver.FindByStem(stem) is { } m && Textures.GetDrawnRgba(m) is var (t, _) ? new HandArt.Img(t.Width, t.Height, t.Rgba) : null;
-        var strips = new List<(bool Left, HandArt.Img?[] Mine, List<HandArt.Img?[]> Others)>();
+        HandArt.Img?[] Strip(char side, int v) =>
+            [.. Enumerable.Range(1, 6).Select(i => Load($"zh{side}45{v}{i:00}")), .. Enumerable.Range(1, 3).Select(i => Load($"zs{side}45{v}{i:00}"))];
+        var made = new List<(bool Left, HandArt.Img?[] Frames)>();
+        var todo = new List<(bool Left, (I76.Sim.Weapons.HandKind, int, bool, int, bool) Key, HandArt.Img?[] Mine, List<HandArt.Img?[]> Others)>();
         foreach (bool left in (bool[])[false, true])
         {
             char side = left ? 'l' : 'r';
-            HandArt.Img?[] Strip(int v) =>
-                [.. Enumerable.Range(1, 6).Select(i => Load($"zh{side}45{v}{i:00}")), .. Enumerable.Range(1, 3).Select(i => Load($"zs{side}45{v}{i:00}"))];
-            strips.Add((left, Strip(LightVariant), [.. Enumerable.Range(1, 5).Where(v => v != LightVariant).Select(Strip)]));
+            var mine = Strip(side, LightVariant);
+            var key = (kind, LightVariant, retro, mine.FirstOrDefault(f => f is not null)?.W ?? 0, left);
+            if (MadeStrips.TryGetValue(key, out var kept)) { made.Add((left, kept)); continue; }
+            todo.Add((left, key, mine, [.. Enumerable.Range(1, 5).Where(v => v != LightVariant).Select(v => Strip(side, v))]));
         }
-        bool retro = Faithful;
         int ticket = ++_handTicket;
+        if (todo.Count == 0) { _handWork = System.Threading.Tasks.Task.FromResult<(int, List<(bool, HandArt.Img?[])>?)>((ticket, made)); return; }
         _handWork = System.Threading.Tasks.Task.Run(() =>
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                var made = strips.Select(s => (s.Left, HandArt.Strip(s.Mine, kind, s.Left, retro, s.Others))).ToList();
-                GD.Print($"cockpit: {kind} arm frames made in {clock.ElapsedMilliseconds} ms ({(retro ? "1997" : "modern")} look)");
+                foreach (var t in todo)
+                {
+                    var frames = HandArt.Strip(t.Mine, kind, t.Left, retro, t.Others);
+                    lock (MadeStrips) MadeStrips[t.Key] = frames;
+                    made.Add((t.Left, frames));
+                }
+                GD.Print($"cockpit: {kind} arm frames made in {clock.ElapsedMilliseconds} ms ({(retro ? "1997" : "modern")} look, {todo.Count} arm{(todo.Count == 1 ? "" : "s")})");
                 return (ticket, made);
             }
-            catch (Exception ex) { GD.PrintErr($"cockpit: the {kind} frames could not be made: {ex}"); return (ticket, null); }
+            catch (Exception ex) { GD.PrintErr($"cockpit: the {kind} frames could not be made: {ex}"); return (ticket, (List<(bool, HandArt.Img?[])>?)null); }
         });
     }
 
@@ -726,6 +765,7 @@ public partial class Cockpit : Node
                 else if (i - 5 < shot.Tex.Length) shot.Tex[i - 5] = tex;
             }
         }
+        _handPending = false;
         _armShown[0] = _armShown[1] = (-1, -1);
     }
 
@@ -868,6 +908,19 @@ public partial class Cockpit : Node
                 (axis, frame) = (1, 1 + (int)(_t * 15) % 3);
             if ((frame, axis) == (_armShown[i].Frame, _armShown[i].Axis) || raise.Member is null) continue;
             var tex = axis == 1 ? shot.Tex[frame] : raise.Tex[frame];
+            // a hand-held's frames not made yet: no arm rather than the .45 (they are made behind the loading card, HandHeldSteps)
+            if (_handPending)
+            {
+                if (!_handMissingLogged) { _handMissingLogged = true; GD.PrintErr($"cockpit: the {_handDrawn}'s arm frames are not made yet: the arms are left out until they are"); }
+                if (_clearArm is null)
+                {
+                    var clear = Godot.Image.CreateEmpty(1, 1, false, Godot.Image.Format.Rgba8);
+                    clear.Fill(new Color(0, 0, 0, 0));
+                    _clearArm = ImageTexture.CreateFromImage(clear);
+                }
+                tex = _clearArm;
+                frame = -frame;     // shown as "none", so the made frame replaces it the moment it is in
+            }
             if (tex is null) continue;
             _armShown[i] = (axis, frame);
             Materials.OverrideTexture(raise.Member, tex);

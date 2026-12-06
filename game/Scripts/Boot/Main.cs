@@ -1839,6 +1839,8 @@ public partial class Main : Node3D
                 vehicle.Armory ??= new I76.Sim.Weapons.Armory();
                 vehicle.Armory.AddHandguns(new I76.Formats.Bwd2.Bwd2File(vdfBytes), Has("GUNR"), Has("GUNL"), I76.Sim.Vehicles.VehicleFactory.HandOf(vcfBytes), builder.Vfs);
             }
+            // a hand-held's arm frames made now, behind the loading card, so the first glance draws them (a network game's car came with its handguns)
+            foreach (var step in pit.HandHeldSteps()) yield return step;
         }
     }
 

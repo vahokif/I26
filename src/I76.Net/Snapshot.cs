@@ -248,6 +248,8 @@ public sealed class OwnCar
     public bool RadarShort, RadarCamera;
     /// <summary>Another car's 4Get-U-Not holds this one locked (<see cref="Combat.LockedOn"/>): the client plays msllock3.wav.</summary>
     public bool LockedOn;
+    /// <summary>The Fuzz-Buster's warning (<see cref="Combat.Fuzz"/>, protocol 32): its level 0..3 and, with one, the bearing in 256ths of a turn.</summary>
+    public byte FuzzLevel, FuzzBearing;
     public List<byte> Group { get; } = [];
     public List<(int Ammo, int Hp)> Weapons { get; } = [];
     /// <summary>Each damage slot's hit points (−1 for an empty slot).</summary>
@@ -266,6 +268,11 @@ public sealed class OwnCar
         var o = new OwnCar { Speedo = v.Engine.Speedo };
         if (combat?.RadarTarget.GetValueOrDefault(v) is { } t) o.Target = t.NetId & 0xffffff;
         if (combat is not null) { o.RadarShort = combat.RadarRange.GetValueOrDefault(v, 1) == 0; o.RadarCamera = combat.RadarCamera.Contains(v); o.LockedOn = combat.LockedOn.Contains(v); }
+        if (combat?.Fuzz.TryGetValue(v, out var fz) == true)
+        {
+            o.FuzzLevel = (byte)Math.Clamp(fz.Level, 0, 3);
+            o.FuzzBearing = (byte)((int)MathF.Round(fz.Bearing / MathF.Tau * 256f) & 0xff);
+        }
         if (v.Armory is { } a)
         {
             o.Selected = (sbyte)a.Selected;
@@ -297,6 +304,8 @@ public sealed class OwnCar
             combat.RadarRange[v] = RadarShort ? 0 : 1;
             if (RadarCamera) combat.RadarCamera.Add(v); else combat.RadarCamera.Remove(v);
             if (LockedOn) combat.LockedOn.Add(v); else combat.LockedOn.Remove(v);
+            if (FuzzLevel > 0) combat.Fuzz[v] = new Combat.FuzzWarning(FuzzLevel, (sbyte)FuzzBearing / 256f * MathF.Tau);
+            else combat.Fuzz.Remove(v);
         }
         if (v.Armory is { } a)
         {
@@ -324,7 +333,8 @@ public sealed class OwnCar
         w.VarU((uint)Target);
         w.Half(Speedo);
         w.I8(Selected);
-        w.U8((byte)((Link ? 1 : 0) | (RadarShort ? 2 : 0) | (RadarCamera ? 4 : 0) | (LockedOn ? 8 : 0)));
+        w.U8((byte)((Link ? 1 : 0) | (RadarShort ? 2 : 0) | (RadarCamera ? 4 : 0) | (LockedOn ? 8 : 0) | (FuzzLevel & 3) << 4));
+        if (FuzzLevel > 0) w.U8(FuzzBearing);
         w.U8((byte)Group.Count);
         foreach (var g in Group) w.U8(g);
         w.U8((byte)Weapons.Count);
@@ -343,6 +353,8 @@ public sealed class OwnCar
         var o = new OwnCar { Target = (int)r.VarU(), Speedo = r.Half(), Selected = r.I8() };
         byte bits = r.U8();
         (o.Link, o.RadarShort, o.RadarCamera, o.LockedOn) = ((bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0);
+        o.FuzzLevel = (byte)(bits >> 4 & 3);
+        if (o.FuzzLevel > 0) o.FuzzBearing = r.U8();
         int g = r.U8();
         for (int i = 0; i < g; i++) o.Group.Add(r.U8());
         int n = r.U8();

@@ -606,8 +606,42 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
         if (self.Wreck || other.Wreck || Spared?.Invoke(self, other) == true) return;
         var p = Impact(other, other.P.Mass, KVehicle, rec.N, other.Vel - self.Vel);
         VehicleSlot(self, p, rec.C);
+        Spikes(self, other, rec);
         if (AiRammedHuman(self, other, rec)) return;
         Record(self, other, DamageKind.Collision, 8);
+    }
+
+    /// <summary>
+    /// The port's restored Spiked Hubs (docs/hidden-content.md §6.8): <paramref name="other"/>'s working spikes in a sideswipe
+    /// (<see cref="Specials.SideswipeSpeed"/>) take <see cref="Specials.SpikeTyrePerSpeed"/> hit points a metre a second from
+    /// <paramref name="self"/>'s tyre nearest the contact (blowing it at a quarter, as any tyre) and put
+    /// <see cref="Specials.SpikeArmourPerSpeed"/> a metre a second on its side as an impact packet (no kill roll, as a ram's);
+    /// the spikes themselves lose a hit point a bite, so ten sideswipes wear them out. No rand(): a contact gives the same
+    /// damage on every machine.
+    /// </summary>
+    private void Spikes(Vehicle self, Vehicle other, Contact rec)
+    {
+        if (Specials.Working(other, Trip.PartsDatabase.SpikedHubs) is not { } spikes || IsDead(other) || self.Health is not { } d || self.IsHeli || self.IsEmplacement) return;
+        var at = self.Pos.ToVector3() + self.Rot.ToWorld(rec.C);
+        float speed = Specials.SideswipeSpeed(other, other.Rot.ToLocal(at - other.Pos.ToVector3()), other.Vel - self.Vel);
+        if (speed <= 0) return;
+        spikes.Hp--;
+        // the victim's tyre nearest the contact (slots 0..5)
+        WheelPart? near = null; int slot = -1; float best = float.MaxValue;
+        for (int i = 0; i < 6; i++)
+        {
+            if (d.Slots[i] is not WheelPart wp) continue;
+            float d2 = (self.Rot.ToWorld(wp.Wheel.Offset) + self.Pos.ToVector3() - at).LengthSquared();
+            if (d2 < best) { best = d2; near = wp; slot = i; }
+        }
+        if (near is not null && near.Hp > 0)
+        {
+            near.Hp = System.Math.Max(0, near.Hp - (int)(Specials.SpikeTyrePerSpeed * speed * IncomingFactor(self)));
+            if (near.Ratio <= 0.25f && near.BlowOut()) Events.Add(new TyreBlown(self, slot));
+        }
+        var side = new DamagePacket { Attacker = other, Mask = 8, Kind = DamageKind.Collision };
+        side.Ch[3] = (int)(Specials.SpikeArmourPerSpeed * speed);
+        VehicleSlot(self, side, rec.C);
     }
 
     /// <summary>

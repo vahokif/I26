@@ -77,7 +77,10 @@ public static class CarConfigCheck
             if (db.ByStem(gdf) is not { } part || part.Type != type) { error = $"{gdf} does not fit hardpoint {hp}"; return null; }
         }
         foreach (var sp in car.Specials)
-            if (sp < 0 || sp > PartsDatabase.SpecialCount(vfs.Install.IsNitro)) { error = "an unknown special"; return null; }
+        {
+            if (sp != 0 && !PartsDatabase.KnownSpecial(sp, vfs.Install.IsNitro)) { error = "an unknown special"; return null; }
+            if (PartsDatabase.IsHiddenSpecial(sp) && !allowHidden) { error = $"the {WeaponRestrictions.SpecialName(sp)} is a hidden special and {HiddenContent.Off}"; return null; }
+        }
 
         // a secret body's tracks are no garage part: the garage checked the Rattler it was made from
         var inv = TripInventory.FromCar(car, db, vfs);

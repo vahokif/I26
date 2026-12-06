@@ -119,10 +119,11 @@ public static class HiddenContent
     /// <summary>
     /// A network game's rule for a joiner's car (the server's, docs/hidden-content.md §5): its model must be one the melee list
     /// offers, or with <paramref name="allow"/> a complete hidden one; its weapons ones the pickers offer, or with
-    /// <paramref name="allow"/> complete hidden ones. A weapon file this install lacks is not built, so it does not count.
+    /// <paramref name="allow"/> complete hidden ones; its specials (<paramref name="specials"/>, the SPEC types) the restored cut ones
+    /// only with <paramref name="allow"/>. A weapon file this install lacks is not built, so it does not count.
     /// Null when the car passes, else why not.
     /// </summary>
-    public static string? Check(AssetVfs vfs, ISet<string> offered, bool nitro, bool allow, string? stem, IEnumerable<string> weapons)
+    public static string? Check(AssetVfs vfs, ISet<string> offered, bool nitro, bool allow, string? stem, IEnumerable<string> weapons, IEnumerable<int>? specials = null)
     {
         const string off = Off;
         if (stem is null || !offered.Contains(stem))
@@ -139,6 +140,11 @@ public static class HiddenContent
         var never = hidden.Where(w => !IsComplete(w)).Select(w => WeaponName(vfs, w)).Distinct().ToList();
         if (never.Count > 0) return $"weapons no melee car may carry: {string.Join(", ", never)}";
         if (!allow && hidden.Count > 0) return $"hidden weapons ({string.Join(", ", hidden.Select(w => WeaponName(vfs, w)).Distinct())}) and {off}";
+        // the restored cut specials (§6.8), and none the install's garage does not know (Nitro's two on the base game are its plates alone, and harmless)
+        var sps = (specials ?? []).Where(t => t != 0).Distinct().ToList();
+        if (sps.FirstOrDefault(t => t < 0 || t > WeaponRestrictions.MaxSpecial) is var bad && bad != 0) return $"an unknown special ({bad})";
+        var cut = sps.Where(PartsDatabase.IsHiddenSpecial).ToList();
+        if (!allow && cut.Count > 0) return $"hidden specials ({string.Join(", ", cut.Select(WeaponRestrictions.SpecialName))}) and {off}";
         return null;
     }
 

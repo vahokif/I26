@@ -182,12 +182,12 @@ It also folds every `.gdf`, the `.vdf`, `.vtf`, wheels and `compnent.cdf` it rea
   Covers) and NO SPECIALS IN GAME (`SpecialChecklist`). A joiner's car with a restricted special is refused as one with a
   restricted weapon ("Restricted specials: Radar Jammer"); a bot's loses it (the slot left empty). On the command line a
   special is `jammer`, `nitro`, `blower`, `exhaust`, `bumper`, `curb`, `mudflaps`, `seats`, `cupholders`, `mary`,
-  `covers`, and `specials` is all of them (docs/multiplayer.md). All Weapons does not cover them. The list travels in
+  `covers`, the restored cut ones `fuzz`, `pipe`, `hubs` (§6.8), and `specials` is all of them (docs/multiplayer.md). All Weapons does not cover them. The list travels in
   the session answer too (protocol 25, at its end).
 - **Joiners** see the restrictions on the join form's game popup ("Restricted: …", by the checklist's names, the specials by the garage's), and JOIN
   checks their car first and says what it must lose, without connecting; the server checks anyway. The list travels in
   the session answer (protocol 12, appended after the locked flag).
-- **Hidden Weapons & Cars** (Play Options' first line and a row on both host forms, Off by default): the complete hidden weapons join the CONFIGURE
+- **Hidden Weapons & Cars** (Play Options' first line and a row on both host forms, Off by default): the PARTS CATALOG's cut specials join the specials (§6.8); the complete hidden weapons join the CONFIGURE
   CHASSIS pickers (where the all-weapon shell put them) and the complete hidden models join MAKE / MODEL after the list's
   own (no art of their own; the A.I. drivers never pick them), the Armadillo among them (no weapon lists to fill, no cockpit). In a network game the host's setting decides
   (`i26-server --hidden`; a host form sends its own): with it off the server refuses a car of a model the list does not
@@ -208,7 +208,7 @@ covered by the server's own garage check of a player's variant (`CarConfigCheck`
 
 The garage's PARTS CATALOG (shell background 4) lists parts whose number reads "Call !": planned and never shipped. Some left
 traces in the data (a dash plate, a blueprint drawing, a round kind with code and no weapon, the hand weapons' pictures); none
-has a definition, and some left only a name. The port makes eight of them: inventions or completions on what survives, not the
+has a definition, and some left only a name. The port makes eleven of them (eight weapons, three specials): inventions or completions on what survives, not the
 original (docs/deviations.md). All of them are offered only with **Hidden Weapons & Cars** (Play Options; in a network game the
 host's), like the complete hidden weapons (§5): hidden by both games' stock pickers, offered with the setting, refused by a
 server whose host has it off, never picked by the A.I. (no stock car carries them; the debug car skips them) and never given
@@ -221,6 +221,7 @@ by salvage.
 | Devolver, Devolver Turret | slug thrower | `gcdevolv.gdf`, `tcdevolv.gdf` | 2/9, 2/109 | the 30mm Cannon | §6.5 |
 | Unhappiness Delivery System, its turret | flamethrower | `gfuds.gdf`, `tfuds.gdf` | 5/4, 5/104 | the Napalm Hose | §6.5 |
 | Craterizer | dropper | `gcrater.gdf` | 6/7 | the Landmines | §6.6 |
+| "Fuzz-Buster" Device, Dobbs Pipe, Spiked Hubs | specials | types 12, 13, 14 (`PartsDatabase`) | — | made in code | §6.8 |
 
 ### 6.1 The made definitions
 
@@ -365,3 +366,70 @@ targets, never on the drawn ground's shared pages), what reads the drawn ground 
 the skid marks laid again, the slicks), the plants (none grow in a bowl; those already there are blown out, those on the rim
 stand on it) and the modern physics' heightfield (refilled, but at its 5 m cells the crater is only the dip of the samples
 inside it). The first crater of a mission costs a few tens of milliseconds on the main thread (its first use), the next a few.
+
+### 6.8 The cut specials: Fuzz-Buster, Dobbs Pipe, Spiked Hubs
+
+The garage's PARTS CATALOG (shell background 4) lists three specials at "Call !", none of which shipped: the **"Fuzz-Buster"
+Device**, the **Dobbs Pipe** and **Spiked Hubs** (the Nitro Pack's catalogue drops the last two). Nothing of them is in the data but
+the Spiked Hubs' dash plate (`spiked_on` / `spiked_off` in the specials sheet, between Structo Bmpr and Curb Feelers, which the
+engine's plate table skips) and no engine code acts on them. I26 builds them behind **Hidden Weapons & Cars**, as special types
+of its own after the Nitro Pack's eleven, the same on both games: 12 Fuzz-Buster, 13 Dobbs Pipe, 14 Spiked Hubs
+(`PartsDatabase.FuzzBuster` ...).
+
+- **Offered** in both CONFIGURE CHASSIS forms with the setting on, after the install's own specials (the original's form, whose
+  SPECIALS pop-up has nine or eleven rows, then lists them on the weapons' scrolling list); never in the trip, whose garage is salvage.
+  The 3D garage's notes say what each does. No blueprint art exists for them (nor for Nitro's two). Every special weighs nothing, as in the original.
+- **Checked by the server**: a car carrying one is refused with the host's setting off ("hidden specials (Spiked Hubs) and this
+  game has Hidden Weapons & Cars off ..."), by the garage check of a player's variant and by the rules for every seat's car
+  (`HiddenContent.Check`, `CarConfigCheck`); the joiner's form says so before it connects.
+- **Restricted** like the others: rows on the SPECIALS page (after the install's own, down the right half), `i26-server --restrict
+  fuzz,pipe,hubs`.
+- **The A.I.** never picks them: the stock cars and the opponents carry none.
+- **Dash plates**: the Spiked Hubs' is the shipped one. The Fuzz-Buster's ("FUZZ-BUSTER") and the Dobbs Pipe's ("DOBBS PIPE") are
+  lettered at run time from the specials sheet the install has (or a pack's upscale of it) in the shipped plates' own Dymo letters:
+  a blank tape from BLOWER's plate, each letter's ink cut from a shipped plate (the Z, which none has, is the S mirrored), lit and
+  unlit (`PlateLettering`). Nothing is stored.
+
+#### Fuzz-Buster
+
+A radar detector, from the sim's own lock state, deterministic and per car (`Combat.Fuzz`, rebuilt every tick for each car with a
+working one): the strongest threat and its bearing, nearest first among equals:
+
+| level | what | the driver |
+|---|---|---|
+| 3 | a radar-guided round (the radar missile, kind 8, and the Nitro Pack's 4Get-U-Not, 0x14) flying at the car | six beeps a second, the plate flashing 8 times a second |
+| 2 | a live car within its radar's 600 m whose radar target the car is and that carries a radar missile or is a police car (its horn is the siren), or a 4Get-U-Not locking on | two beeps a second, the plate flashing 3 times a second |
+| 1 | any other car whose radar target the car is | a chirp as it starts, the plate lit |
+
+A jam that drops a radar missile's target silences it, as it does the missile. The radar marks the bearing in red inside its rim,
+and shows police cars and radar-armed cars past its range circle, out to 1.25 times the range (750 m, or 125 m on the short range), on
+the rim at their bearing: a display only, the radar's contacts and targets stay the original's. The beep is made in code (a 70 ms
+two-tone chirp). A network client gets its own car's warning from the server in its own-car block (protocol 32); the UI is the
+local driver's alone. A per-frame output, not in a savestate.
+
+#### Dobbs Pipe
+
+A joke, as the Cup Holders: no effect on the game. With it fitted (and whole), the cockpit view shows a briar pipe in the driver's
+mouth (`DobbsPipe`): our own model, made in code (a straight billiard: a turned bowl, one straight stem from the bit in the teeth, centred just below the eye, foreshortened up from the view's bottom edge to the bowl, a lit
+coal; not the SubGenius artwork), the bowl low in the view and a little right of its centre (the pipe tilted from the centred bit, so its stem
+leaves the view right of the 3D dash's gear readout), hanging from the cockpit eye so it turns with every glance and
+the free look, on the interior's layer (the mirror leaves it out). A faint wisp rises from the bowl: a few slow puffs of the
+original's white damage-smoke sprite (`xwp1`), drawing only. The 2D dash (F1's other cockpit mode), the binoculars, the chase and hood views, a script's camera and the
+weapon camera do not show it (`OwnCar.PipeShown`). The modern look's bowl is smooth varnished briar with a grain made in code; the
+1997 look's is eight-faceted, flat colours with the light baked in.
+
+#### Spiked Hubs
+
+Ben-Hur's chariot: a fluted steel spike stands out from every hub (`SpikedHubs`, made in code, a child of each wheel, so it turns and
+steers with it; a flat-coloured face's material in each look), shown while the special is whole. In the car-against-car contact
+(`DamageModel.CarContact`), when the other car has working spikes and the contact is a **sideswipe** (`Specials.SideswipeSpeed`: on
+the attacker's flank, past half its track, within 0.85 m of a wheel's centre along the car; the cars passing along the attacker's
+length at 3 m/s or more, and faster than they close sideways):
+
+- the victim's tyre nearest the contact loses 1.5 hit points a metre a second of that speed (a quarter left blows it, as any tyre),
+- its side takes 1 a metre a second as an impact packet (the chassis, no kill roll, as a ram),
+- the spikes lose a hit point (10 on an A.I.'s car; the player's parts have four times theirs), and do nothing once worn out.
+
+No rand() is drawn: every machine finds the same damage. A head-on ram, a nudge under 3 m/s, the nose or the tail do nothing extra.
+The spikes' wear is the special's own hit points, saved with the car.
+

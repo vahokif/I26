@@ -11,7 +11,7 @@ public class SpecialRestrictionTests
     [Fact]
     public void SpecialsAreTheirOwnPartOfTheList()
     {
-        var w = WeaponRestrictions.None.WithSpecials([3, 1, 3, 0, 12]);
+        var w = WeaponRestrictions.None.WithSpecials([3, 1, 3, 0, 15]);
         Assert.Equal([1, 3], w.Specials);                // ascending, each once, only real types
         Assert.False(w.IsEmpty);
         Assert.True(w.NoWeapons);
@@ -60,14 +60,14 @@ public class SpecialRestrictionTests
         Assert.Equal(both, WeaponRestrictions.Parse(both.ToSpec(), null, out _));
         var all = WeaponRestrictions.Parse("all,specials", null, out _)!;
         Assert.True(all.All);
-        Assert.Equal(Enumerable.Range(1, 11), all.Specials);       // no install: every type
+        Assert.Equal(Enumerable.Range(1, 14), all.Specials);       // no install: every type, the restored cut ones too
         Assert.Equal(all, WeaponRestrictions.Parse(all.ToSpec(), null, out _));
         Assert.Equal("none", WeaponRestrictions.None.ToString());
         Assert.Null(WeaponRestrictions.Parse("jammer,lasers", null, out err));
         Assert.Contains("lasers", err);
     }
 
-    /// <summary>"specials" is every special the install's garage offers: nine on the base game, eleven on the Nitro Pack.</summary>
+    /// <summary>"specials" is every special the install's garage offers: nine on the base game, eleven on the Nitro Pack, and the restored cut ones (12..14).</summary>
     [Theory]
     [InlineData("I76_INSTALL", 9)]
     [InlineData("I76_NITRO_INSTALL", 11)]
@@ -75,7 +75,7 @@ public class SpecialRestrictionTests
     {
         if (Environment.GetEnvironmentVariable(env) is not { Length: > 0 } dir || !Directory.Exists(dir)) return;
         var vfs = new AssetVfs(new GameInstall(dir));
-        Assert.Equal(Enumerable.Range(1, count), WeaponRestrictions.Parse("specials", vfs, out _)!.Specials);
+        Assert.Equal(Enumerable.Range(1, count).Concat([12, 13, 14]), WeaponRestrictions.Parse("specials", vfs, out _)!.Specials);
     }
 
     /// <summary>The list travels to a host migration's successor in the options (JSON, as the savestate's extras carry them).</summary>
@@ -96,8 +96,8 @@ public class SpecialRestrictionTests
     {
         var nitro = SpecialChecklist.ChecklistRows(true);
         var base_ = SpecialChecklist.ChecklistRows(false);
-        Assert.Equal(12, nitro.Count);
-        Assert.Equal(10, base_.Count);
+        Assert.Equal(15, nitro.Count);     // with the restored cut specials (12..14)
+        Assert.Equal(13, base_.Count);
         // NO SPECIALS IN GAME where the weapons page has NO WEAPONS IN GAME
         Assert.Equal((SpecialChecklist.Class, -1, 3, 17), (nitro[0].Class, nitro[0].Tier, nitro[0].Column, nitro[0].Row));
         Assert.True(nitro[0].IsHeader);
@@ -121,7 +121,7 @@ public class SpecialRestrictionTests
         c.Toggle(1); c.Toggle(3);                       // Radar Jammer, Blower
         Assert.Equal([1, 3], c.Build());
         c.Toggle(0);                                    // NO SPECIALS IN GAME: every one, ticking nothing else
-        Assert.Equal(Enumerable.Range(1, 11), c.Build());
+        Assert.Equal(Enumerable.Range(1, 14), c.Build());
         Assert.False(c.Checked[2]);
         c.Toggle(1);                                    // a row off clears it
         Assert.False(c.Checked[0]);
@@ -131,10 +131,10 @@ public class SpecialRestrictionTests
         d.Load(WeaponRestrictions.Everything.WithSpecials([2, 10]));
         Assert.Equal([2, 10], d.Build());
         Assert.True(d.Checked[2] && d.Checked[10] && !d.Checked[0] && !d.Checked[1]);
-        d.Load(WeaponRestrictions.None.WithSpecials(Enumerable.Range(1, 11)));
+        d.Load(WeaponRestrictions.None.WithSpecials(Enumerable.Range(1, 14)));
         Assert.True(d.Checked[0]);
         Assert.Equal(1, d.Checked.Count(x => x));
-        Assert.Equal(Enumerable.Range(1, 11), d.Build());
+        Assert.Equal(Enumerable.Range(1, 14), d.Build());
         d.Load(WeaponRestrictions.None);
         Assert.Empty(d.Build());
     }

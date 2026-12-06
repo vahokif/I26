@@ -51,6 +51,9 @@ public partial class GarageCar : Node3D
                 if (MathF.Abs(t[0]) + MathF.Abs(t[1]) + MathF.Abs(t[2]) < 1e-6f) continue;
                 if (assets.Meshes.BuildWheel(parts.Model, loc.Index) is { } wm) node.AddWheel(loc.Index, wm, new System.Numerics.Vector3(t[0], t[1], t[2]));
             }
+        // the Spiked Hubs (the port's restored cut special) on the hubs, as the mission draws them
+        if (!heli && car.Specials.Contains(I76.Sim.Trip.PartsDatabase.SpikedHubs))
+            node.AddSpikes(assets.Materials.ForColour(I76.Game.Sim.SpikedHubs.Steel.R, I76.Game.Sim.SpikedHubs.Steel.G, I76.Game.Sim.SpikedHubs.Steel.B, prop: true));
         node.Modern = !mode1997;
         // a respray: the scheme's masks (made once) and this car's colours
         if (paint is { IsNone: false }) { assets.Meshes.EnsurePaint(parts.Model); node.SetPaint(paint); }

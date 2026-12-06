@@ -937,6 +937,30 @@ public partial class CarNode : Node3D
         _wheels.Add((node, w, slot < 2, centre));
     }
 
+    private readonly List<MeshInstance3D> _spikes = [];
+
+    /// <summary>
+    /// The Spiked Hubs (the port's restored cut special): a spike on each wheel's outer face, a child of the wheel, so it turns and
+    /// steers with it (SpikedHubs). Shown while the car's special is whole (<see cref="Place"/>).
+    /// </summary>
+    public void AddSpikes(Material steel)
+    {
+        foreach (var (node, w, _, centre) in _wheels)
+        {
+            if (node is not MeshInstance3D mi || mi.Mesh is null) continue;
+            var box = mi.Mesh.GetAabb();
+            float side = MathF.Sign(Coords.ToGodot(centre).X) is var sg && sg != 0 ? sg : 1;
+            float face = side > 0 ? box.End.X : box.Position.X;
+            var spike = new MeshInstance3D
+            {
+                Name = "Spike", Mesh = SpikedHubs.Mesh(w.Rest > 0.05f ? w.Rest : 0.33f, steel),
+                Transform = new Transform3D(side > 0 ? Basis.Identity : new Basis(Vector3.Up, Mathf.Pi), new Vector3(face, 0, 0)),
+            };
+            node.AddChild(spike);
+            _spikes.Add(spike);
+        }
+    }
+
     /// <summary>Shift the current state to previous and take the sim's state as current.</summary>
     public void Snapshot()
     {
@@ -1191,6 +1215,12 @@ public partial class CarNode : Node3D
             _lean = Math.Clamp(_lean + _leanSpeed * dt, -1.5f, 1.5f);
             if (MathF.Abs(_lean - _leanShown) > 0.004f) { _leanShown = _lean; _body.SetInstanceShaderParameter("lean", _lean); }
             if (!_phaseSet) { _phaseSet = true; _body.SetInstanceShaderParameter("idle_phase", (GetInstanceId() % 997) * 0.37f); }
+        }
+        if (_spikes.Count > 0)
+        {
+            // (a car with no damage state, the garage's, shows them as fitted)
+            bool whole = Sim.Health is null || I76.Sim.Vehicles.Specials.Working(Sim, I76.Sim.Trip.PartsDatabase.SpikedHubs) is not null;
+            foreach (var sp in _spikes) sp.Visible = whole;
         }
         for (int wi = 0; wi < _wheels.Count; wi++)
         {

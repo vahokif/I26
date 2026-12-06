@@ -80,7 +80,7 @@ public sealed class CockpitPanels(EltLayout layout, I76.Formats.Assembly.Texture
     /// </summary>
     public void Reload()
     {
-        _sheets.Clear(); _sheetBytes.Clear(); _scales.Clear(); _made.Clear(); _lettered.Clear();
+        _sheets.Clear(); _sheetBytes.Clear(); _scales.Clear(); _made.Clear(); _lettered.Clear(); _specials.Clear();
         foreach (var (dst, t) in _targets)
         {
             if (t is null || Load(dst) is not { } img) continue;
@@ -152,6 +152,7 @@ public sealed class CockpitPanels(EltLayout layout, I76.Formats.Assembly.Texture
         }
         else if (Made(sprite) is { } m) Blit(m.Px, m.W, m.H, 1, 0, 0, m.W, m.H, t.WorkBytes, t.W, t.H, t.S, x, y, keyed: true);
         else if (Lettered(sprite) is { } p) Blit(p.Rgba, p.W * p.S, p.H * p.S, p.S, 0, 0, p.W, p.H, t.WorkBytes, t.W, t.H, t.S, x, y, keyed: true);
+        else if (Special(sprite) is { } sp) Blit(sp.Px, sp.W * sp.S, sp.H * sp.S, sp.S, 0, 0, sp.W, sp.H, t.WorkBytes, t.W, t.H, t.S, x, y, keyed: true);
         else return;
         t.Dirty = true;
     }
@@ -211,6 +212,21 @@ public sealed class CockpitPanels(EltLayout layout, I76.Formats.Assembly.Texture
             if (DymoLettering.Letter(want.Text, sources, w * s, h * s, s) is { } rgba) p = (rgba, w, h, s);
         }
         return _lettered[sprite] = p;
+    }
+
+    /// <summary>The restored specials' plates made so far (<see cref="PlateLettering"/>), by sprite: the texels, their scale and the plate's pixels.</summary>
+    private readonly Dictionary<string, (byte[] Px, int S, int W, int H)?> _specials = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A restored special's plate the original never lettered (<see cref="PlateLettering"/>), made from the specials sheet's own (BLOWER's plate gives its size and sheet); null for any other sprite.</summary>
+    private (byte[] Px, int S, int W, int H)? Special(string sprite)
+    {
+        if (PlateLettering.StemOf(sprite) is null) return null;
+        if (_specials.TryGetValue(sprite, out var l)) return l;
+        if (layout.Find("blower_on") is not { } like || Sheet(like.Texture) is not { } sheet) return null;
+        int ss = ScaleOf(like.Texture);
+        var px = PlateLettering.Build(sprite, n => layout.Find(n) is { } f && f.Texture.Equals(like.Texture, StringComparison.OrdinalIgnoreCase) ? (f.Label.X, f.Label.Y) : null,
+            SheetBytes(like.Texture)!, sheet.GetWidth(), sheet.GetHeight(), ss, like.Label.W, like.Label.H);
+        return _specials[sprite] = px is null ? null : (px, ss, like.Label.W, like.Label.H);
     }
 
     /// <summary>Stamps a sprite at a dst anchor label (its texture is the anchor's).</summary>

@@ -174,6 +174,56 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         }
         FlameFrame(dt);
         BurnFrame(dt);
+        FuzzFrame();
+    }
+
+    // ---- the Fuzz-Buster (the port's restored cut special, docs/hidden-content.md §6.8) ----
+
+    /// <summary>What a Fuzz-Buster hears: 1 a car's radar has this one as its target, 2 a radar missile is ready for it (the target of a car carrying one, or a 4Get-U-Not locking on), 3 a radar missile flies at it; the bearing of the nearest at that level, car-local (atan2(x, z): 0 ahead, positive to the right).</summary>
+    public readonly record struct FuzzWarning(int Level, float Bearing);
+
+    /// <summary>
+    /// The Fuzz-Buster's warning this frame for each car with a working one (<see cref="FuzzFrame"/>); none for a car that hears
+    /// nothing. A per-frame output, as <see cref="LockedOn"/>: a network client gets its own car's from the server's snapshot.
+    /// </summary>
+    public Dictionary<Vehicle, FuzzWarning> Fuzz { get; } = [];
+
+    /// <summary>
+    /// The Fuzz-Buster: for each car with a working one (<see cref="Specials.Working"/>), the strongest threat of the frame
+    /// from the sim's own lock state, nearest first among equals: a radar-guided round (kinds 8 and 0x14) whose target it is (3); a
+    /// live car within its radar's reach whose radar target it is and that carries a radar missile, or whose 4Get-U-Not is
+    /// locking on it (2); any other car whose radar target it is (1). A jam that drops a radar missile's target silences it, as
+    /// it does the missile. Nothing random, no view: every machine finds the same.
+    /// </summary>
+    private void FuzzFrame()
+    {
+        if (RemoteSim) return;   // a network client's comes from the server's snapshot
+        Fuzz.Clear();
+        foreach (var me in World.Vehicles)
+        {
+            if (IsDead(me) || Specials.Working(me, Trip.PartsDatabase.FuzzBuster) is null) continue;
+            var at = me.Pos.ToVector3();
+            int level = 0; float best = float.MaxValue; Vector3 from = default;
+            void Hear(int l, Vector3 p)
+            {
+                float d2 = (p - at).LengthSquared();
+                if (l < level || (l == level && d2 >= best)) return;
+                level = l; best = d2; from = p;
+            }
+            foreach (var r in Rounds)
+                if (r.Kind is 8 or 0x14 && ReferenceEquals(r.Target, me)) Hear(3, r.Pos);
+            foreach (var s in World.Vehicles)
+            {
+                if (s == me || !IsLive(s)) continue;
+                bool locking = s.Armory?.Weapons.Any(w => w.Def.Class == 4 && w.Def.Tier == 4 && w.LockTime > 0 && ReferenceEquals(AimTargetFor(s, w.MountKind), me)) ?? false;
+                bool painted = ReferenceEquals(RadarTarget.GetValueOrDefault(s), me) && IsContact(s, me);
+                if (locking || painted && Specials.RadarEmitter(s)) Hear(2, s.Pos.ToVector3());
+                else if (painted) Hear(1, s.Pos.ToVector3());
+            }
+            if (level == 0) continue;
+            var d = me.Rot.ToLocal(from - at);
+            Fuzz[me] = new FuzzWarning(level, MathF.Abs(d.X) < 1e-5f && MathF.Abs(d.Z) < 1e-5f ? 0f : DetMath.Atan2(d.X, d.Z));
+        }
     }
 
     /// <summary>

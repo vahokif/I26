@@ -142,4 +142,24 @@ public class CarAcceptanceTests(ITestOutputHelper output)
             else Assert.Contains("unknown special", host.CheckJoin("vppirna9.vcf", vcf));
         }
     }
+
+    /// <summary>The port's restored cut specials (Fuzz-Buster, Dobbs Pipe, Spiked Hubs) join on either game with Hidden Weapons &amp; Cars, and are refused saying so without.</summary>
+    [Fact]
+    public void TheCutSpecialsJoinOnlyWithHiddenContent()
+    {
+        foreach (var install in Installs())
+        {
+            var car = TripCar.FromVcf(Host(install, hidden: false).Vfs.Read("vppirna1.vcf"));
+            car.Variant = "Bob";
+            car.Specials = [12, 13, 14];
+            var vcf = car.ToVcf();
+            var off = Host(install, hidden: false).CheckJoin("vppirna9.vcf", vcf);
+            Assert.Contains("hidden special", off);
+            Assert.Contains("Hidden Weapons & Cars off", off);
+            var on = Host(install, hidden: true);
+            Assert.Null(on.CheckJoin("vppirna9.vcf", vcf));
+            var seat = on.Join("bob", "vppirna9.vcf", 0, null, vcf);
+            Assert.Equal([12, 13, 14], seat.Player.Car.Health!.Slots.Skip(17).OfType<I76.Sim.Damage.SpecialPart>().Select(p => p.Type));
+        }
+    }
 }

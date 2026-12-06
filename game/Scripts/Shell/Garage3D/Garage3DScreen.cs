@@ -1468,6 +1468,10 @@ public sealed class Garage3DScreen : ShellScreen, IChassisForm
         7 => ["JUST FOR THE COMFORT", "DOES NOTHING"],
         8 => ["ALWAYS ON", "ONE HIT IN TEN SPARES THE PARTS"],
         10 => ["ALWAYS ON", "CALTROPS BLOW TYRES LESS EASILY"],
+        // the PARTS CATALOG's cut ones the port restored (docs/hidden-content.md)
+        11 => ["ALWAYS ON", "WARNS OF RADAR LOCKS AND MISSILES", "HEARS POLICE AND RADAR CARS FARTHER"],
+        12 => ["JUST FOR THE LOOKS", "A PIPE IN THE COCKPIT VIEW"],
+        13 => ["ALWAYS ON", "SIDESWIPES SHRED TYRES AND ARMOR", "WEAR OUT AFTER TEN BITES"],
         _ => ["FOR LOOKS", "DOES NOTHING"],
     };
 

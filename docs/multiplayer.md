@@ -531,7 +531,7 @@ docs/hidden-content.md §5), its page with it (`i26-server --restrict` restricts
   shows it on the form it came from. Reconfigure is checked the same way.
 - **Wire** (protocol 12, appended to `SessionInfo` after the locked flag): a flags byte (1 hidden content allowed, 2 every
   weapon restricted), a pair count (at most 64) and the pairs (class `i8`, tier `i16`). An older answer ends before them
-  and reads as no restrictions. The specials (protocol 25) end the answer, after the host's rules: a count (at most 11, more
+  and reads as no restrictions. The specials (protocol 25) end the answer, after the host's rules: a count (at most 14 from protocol 32, more
   is no answer) and a type byte each; an older answer ends before them and reads as none. The successor of a host migration
   takes them with the options (the savestate's migration extras carry `ServerOptions` as JSON, where `Specials` is one more
   member: an older savestate's reads as none), so neither the savestate (format 17) nor the migration record (2) changes.
@@ -607,7 +607,7 @@ the original; single player stays the base melee. They are here server-side
   car (`SimSession.EndBrake`), and a client's prediction from the end event's server tick (`MeleeClient.EndTick`), so
   the predicted car does not snap back. The original holds its car the same way while a network regen's fresh car is
   pending; here a regen's car comes at once.
-- **Wire.** Protocol version 31 adds the cars burning with the Unhappiness Delivery System's napalm (docs/hidden-content.md §6.5): the snapshot tail's script byte has bit 8, a count, then each car's id and its time left in sixteenths of a second (`BurnState`); and keeps builds apart whose host migration hands over a savestate of format 22, which has none of the restored cut weapons' state (format 25: the hand-helds by their file, the burns, the craters). Protocol version 30 carries a co-op seat's poetry key (`CarCommands.Poem`, which a melee's server still drops) and names a
+- **Wire.** Protocol version 32 adds the Fuzz-Buster's warning to the own car (`OwnCar`: its level in bits 4-5 of the flags byte, then, with a level, a byte of bearing in 256ths of a turn; docs/hidden-content.md §6.8), and the restored cut specials' types 12..14 (a car's SPEC, the restricted specials of the game's answer, whose count may now be up to 14). Protocol version 31 adds the cars burning with the Unhappiness Delivery System's napalm (docs/hidden-content.md §6.5): the snapshot tail's script byte has bit 8, a count, then each car's id and its time left in sixteenths of a second (`BurnState`); and keeps builds apart whose host migration hands over a savestate of format 22, which has none of the restored cut weapons' state (format 25: the hand-helds by their file, the burns, the craters). Protocol version 30 carries a co-op seat's poetry key (`CarCommands.Poem`, which a melee's server still drops) and names a
   poetry line's seat as its radio line's speaker (`RadioEvent.Seat`, −3 − seat, in the event and the join accept's line on the air), and keeps
   builds apart whose host migration hands over a savestate of format 21, which has no poem mark on the CB's lines (format 22). Protocol version 29 changes nothing in a message: it keeps builds apart whose melee arenas have no vehicles of
   their own (up to 28) from those that build a map's placed cars, helicopters and guns (above, "The arena's own vehicles"),

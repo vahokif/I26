@@ -7,6 +7,7 @@ using I76.Server;
 using I76.Sim.Math;
 using I76.Sim.Missions;
 using I76.Sim.Session;
+using I76.Sim.Trip;
 using I76.Sim.Vehicles;
 using I76.Sim.Weapons;
 using Xunit;
@@ -614,6 +615,47 @@ public partial class CombatEffectsTests(Xunit.Abstractions.ITestOutputHelper out
     }
 
     /// <summary>
+    /// The Fuzz-Buster online (the port's restored cut special): b's car carries one; a's 4Get-U-Not locking on b from behind is
+    /// level 2 and its missile in the air level 3, each reaching b's client in the own-car block with its bearing (astern).
+    /// </summary>
+    [Fact]
+    public void TheFuzzBusterWarnsAClientOfALockAndAMissile()
+    {
+        if (Nitro is null) return;
+        var host = new MeleeHost(new ServerOptions { Install = Nitro, Arena = "N01.CBT", Seed = 3, AllowHidden = true });
+        var fuzz = TripCar.FromVcf(host.Vfs.Read("vppirna1.vcf"));
+        fuzz.Variant = "Fuzzy";
+        fuzz.Specials = [12, 0, 0];
+        var a = host.Join("a", "vwclown1.vcf", 0);
+        var b = host.Join("b", "vppirna9.vcf", 0, null, fuzz.ToVcf());
+        var me = a.Player.Car;
+        var msl = me.Armory!.Weapons.Single(w => w.Def.Kind == 0x14);
+        me.Armory.Selected = me.Armory.Weapons.IndexOf(msl);
+        var ca = Connect(host, a, NitroMirror("N01.CBT"));
+        var cb = Connect(host, b, NitroMirror("N01.CBT"));
+        var rig = new Rig(host, late: 3);
+        rig.Clients.Add(ca);
+        rig.Clients.Add(cb);
+        var ground = host.Setup.World.Ground;
+        var ahead = me.Pos.ToVector3() + me.Rot.Forward * 50f;
+        b.Player.Car.Pos = new Double3(ahead.X, ground.BareHeight(ahead.X, ahead.Z) + 0.5f, ahead.Z);
+        b.Player.Car.Rot = me.Rot;
+        me.Vel = b.Player.Car.Vel = default;
+        int most = 0;
+        float bearing = 0;
+        for (int t = 0; t < 70; t++)
+        {
+            rig.Tick(c => c == ca ? new CarInput { Buttons = CarButtons.Fire } : default);
+            if (cb.Mirror.Own?.Vehicle is { } bv && cb.Combat.Fuzz.TryGetValue(bv, out var f) && f.Level >= most) { most = f.Level; bearing = f.Bearing; }
+            // a's own car has no Fuzz-Buster: its client hears nothing
+            Assert.False(ca.Mirror.Own?.Vehicle is { } av && ca.Combat.Fuzz.ContainsKey(av));
+        }
+        output.WriteLine($"b's Fuzz-Buster: level {most}, bearing {bearing:0.00}");
+        Assert.Equal(3, most);
+        Assert.True(MathF.Abs(bearing) > 2.6f, $"bearing {bearing}: the missile came from behind");
+    }
+
+    /// <summary>
     /// The 4Get-U-Not's launch at b plays the lock warning on b's car (the round's contrail): the server's click reaches
     /// every client on b's car, and the views play it for b's driver alone (Combat.IsDriverSound).
     /// </summary>
@@ -708,5 +750,35 @@ public partial class CombatEffectsTests(Xunit.Abstractions.ITestOutputHelper out
         one.Weapons.Add(new OwnFire.Entry { Weapon = 1, Shots = 3 });
         one.Write(rest);
         Assert.Equal(1 + 4, rest.Length);
+    }
+
+    private sealed class Flat : I76.Sim.Terrain.IGround
+    {
+        public (float Height, Vector3 Normal) Query(double x, double y, double z) => (0, Vector3.UnitY);
+        public int SurfaceId(double x, double z) => 0;
+        public I76.Sim.Terrain.Surface Surface(int id) => new(2f, 0.03f, 0, 0, 0);
+    }
+
+    /// <summary>The own car's Fuzz-Buster warning goes over the wire (protocol 32): its level and its bearing to a 256th of a turn; none costs nothing.</summary>
+    [Fact]
+    public void TheFuzzWarningRoundTrips()
+    {
+        foreach (var (level, bearing) in new[] { (0, 0f), (1, 0.5f), (2, -2.9f), (3, MathF.PI) })
+        {
+            var o = new OwnCar { FuzzLevel = (byte)level, FuzzBearing = (byte)((int)MathF.Round(bearing / MathF.Tau * 256f) & 0xff) };
+            var w = new NetWriter();
+            o.Write(w);
+            var r = new NetReader(w.Span);
+            var back = OwnCar.Read(ref r);
+            Assert.Equal(0, r.Remaining);
+            Assert.Equal(level, back.FuzzLevel);
+            if (level == 0) continue;
+            var combat = new Combat(new I76.Sim.SimWorld(new Flat(), new I76.Sim.Rng.CrtRand(1)), _ => null);
+            var v = new Vehicle();
+            back.ApplyTo(v, combat, _ => null);
+            float d = MathF.IEEERemainder(combat.Fuzz[v].Bearing - bearing, MathF.Tau);
+            Assert.True(MathF.Abs(d) <= MathF.Tau / 512 + 1e-4f, $"{bearing} came back {combat.Fuzz[v].Bearing}");
+            Assert.Equal(level, combat.Fuzz[v].Level);
+        }
     }
 }

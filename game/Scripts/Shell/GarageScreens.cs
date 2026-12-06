@@ -761,7 +761,9 @@ public sealed class GarageScreen : GarageBase, IChassisForm
         }
         // Nitro's SPECIALS list has eleven rows, its art two rows taller: CANCEL sits two rows lower
         int extra = Shell.Install.IsNitro ? 2 * P : 0;
-        var pick = type == 0xc ? Fixed(5, 130, (13, 158, 29, 182 + extra), (89, 158, 194 + extra, 208 + extra), Candidates(0xc)) : Scrolling(8, Candidates(type));
+        // with Hidden Weapons & Cars the restored cut specials make the list longer than the art's rows: the weapons' scrolling list then
+        var items = Candidates(type);
+        var pick = type == 0xc && items.Count <= (Shell.Install.IsNitro ? 11 : 9) ? Fixed(5, 130, (13, 158, 29, 182 + extra), (89, 158, 194 + extra, 208 + extra), items) : Scrolling(8, items);
         pick.Picked = n => Fit(slots[row], n, type == 0xc ? slots : null);
         Shell.Modal(pick);
     }
@@ -798,7 +800,7 @@ public sealed class GarageScreen : GarageBase, IChassisForm
     /// suspensions, brakes (types 1 and 4), tyres; weapons (6, 7, 9, 10, 11) without the shell's banned ones (the
     /// base game's list or Nitro's shorter one, half of it open to a variant named "natk…"), sorted as the inventory's;
     /// droppers without the banned ones; the nine specials. Bare names, no "Empty". Hidden Weapons &amp; Cars adds the
-    /// complete hidden weapons (docs/hidden-content.md).
+    /// complete hidden weapons and the restored cut specials (docs/hidden-content.md).
     /// </summary>
     private List<PartNode> Catalogue(int type) => ChassisRules.Catalogue(Shell.Parts, type, Shell.Install.IsNitro, Shell.Settings.HiddenContent, Inv.Car.Variant);
 

@@ -198,6 +198,8 @@ public partial class Cockpit : Node
         // the driver's handguns are fitted after the cockpit is made: a hand-held's frames are made once they are (in any view)
         if (Hand is var hand && hand != _handDrawn && hand != I76.Sim.Weapons.HandKind.Pistol && _armR.Member is not null) HandHeldFrames();
         TakeHandHeldFrames();
+        FuzzAlert(dt);
+        Pipe(pit, dt);
         if (pit)
         {
             Wheel(dt);
@@ -618,7 +620,9 @@ public partial class Cockpit : Node
 
     // ---- specials panel ----
 
-    private static readonly string[] SpecialNames = ["sp_empty", "radar", "nitrous", "blower", "xaust", "structo", "curb", "mud", "heated", "cuphldr", "dash_mary", "tire_covr"];
+    // the port's restored cut specials (12..14): the Fuzz-Buster's and the Dobbs Pipe's plates are lettered (PlateLettering), the
+    // Spiked Hubs' ships in the sheet, which the original's plate table skips
+    private static readonly string[] SpecialNames = ["sp_empty", "radar", "nitrous", "blower", "xaust", "structo", "curb", "mud", "heated", "cuphldr", "dash_mary", "tire_covr", "fuzz", "dobbs", "spiked"];
     private Row[]? _specRows;
 
     private void SpecialsPanel()
@@ -632,7 +636,7 @@ public partial class Cockpit : Node
         for (int i = 0; i < 3; i++)
         {
             var s = specs[i]; var row = _specRows[i];
-            bool on = s is not null && s.Charges >= 1 && s.Unk_0x10 != 0;
+            bool on = s is not null && (s.Charges >= 1 && s.Unk_0x10 != 0 || s.Type == I76.Sim.Trip.PartsDatabase.FuzzBuster && s.Hp > 0 && _fuzzLit);
             int diode = s is null ? -1 : Band(s.Max <= 0 ? 0 : (int)((float)s.Hp / s.Max * 100));
             if (on != row.On || diode != row.Diode) { row.On = on; row.Diode = diode; dirty = true; }
             if (Roll(row.Digits, s?.Charges ?? 0, force)) dirty = true;
@@ -723,6 +727,107 @@ public partial class Cockpit : Node
             }
         }
         _armShown[0] = _armShown[1] = (-1, -1);
+    }
+
+    // ---- the Dobbs Pipe (the port's restored cut special, docs/hidden-content.md §6.8) ----
+
+    private DobbsPipe? _pipe;
+
+    /// <summary>The pipe in the driver's mouth: in the cockpit view with the 3D dash alone (not the 2D dash, the binoculars, the chase views or the weapon camera), while the special is whole.</summary>
+    private void Pipe(bool pit, float dt)
+    {
+        bool want = Node3D.CockpitCamera is not null
+            && I76.Sim.Views.OwnCar.PipeShown(pit, Node3D.Dash3D, Binoculars, I76.Sim.Vehicles.Specials.Working(Car, I76.Sim.Trip.PartsDatabase.DobbsPipe) is not null);
+        if (!want) { if (_pipe is not null) _pipe.Visible = false; return; }
+        if (_pipe is null)
+        {
+            _pipe = new DobbsPipe { Name = "DobbsPipe", Smoke = SmokeSprite() };
+            Node3D.CockpitCamera!.AddChild(_pipe);
+        }
+        _pipe.Build(Faithful, CarNode.CockpitLayer);
+        _pipe.Visible = true;
+    }
+
+    /// <summary>The white damage smoke's first frame (xwp1_101), as it is drawn, for the pipe's wisp.</summary>
+    private Texture2D? SmokeSprite()
+    {
+        if (Drawn("xwp1_101") is not var (img, _)) return null;
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    // ---- the Fuzz-Buster (the port's restored cut special, docs/hidden-content.md §6.8) ----
+
+    /// <summary>The car's Fuzz-Buster warning this frame (the sim's, Combat.Fuzz; a network client's from the server), or none.</summary>
+    private I76.Sim.Weapons.Combat.FuzzWarning? Fuzz =>
+        Combat is not null && Combat.Fuzz.TryGetValue(Car, out var f) && I76.Sim.Vehicles.Specials.Working(Car, I76.Sim.Trip.PartsDatabase.FuzzBuster) is not null ? f : null;
+
+    /// <summary>The plate is lit this frame: steady while a radar holds the car, flashing three times a second for a missile ready, eight for one in the air.</summary>
+    private bool _fuzzLit;
+    private int _fuzzLevel;
+    private double _fuzzNextBeep, _fuzzClock;
+    private static AudioStreamWav? _fuzzBeep;
+
+    /// <summary>
+    /// The driver's warning, in every view (the driver hears it, the plate shows it with the panels): a chirp when a radar takes the car,
+    /// a beep twice a second while a radar missile is ready for it, six a second while one flies at it; the plate lights with it.
+    /// </summary>
+    private void FuzzAlert(float dt)
+    {
+        _fuzzClock += dt;
+        int level = Fuzz?.Level ?? 0;
+        double period = level switch { 3 => 1.0 / 8, 2 => 1.0 / 3, _ => 0 };
+        _fuzzLit = level == 1 || level > 1 && (_fuzzClock % period) < period / 2;
+        if (level > _fuzzLevel || level >= 2 && _fuzzClock >= _fuzzNextBeep)
+        {
+            Node3D.Cue(_fuzzBeep ??= Beep(), "fuzzbeep");
+            _fuzzNextBeep = _fuzzClock + (level == 3 ? 1.0 / 6 : 0.5);
+        }
+        _fuzzLevel = level;
+    }
+
+    /// <summary>The Fuzz-Buster's beep, made here (no sound of the game's): a 70 ms two-tone chirp, 2.2 then 2.9 kHz, with soft edges.</summary>
+    private static AudioStreamWav Beep()
+    {
+        const int Rate = 22050, N = Rate * 70 / 1000;
+        var data = new byte[N * 2];
+        double phase = 0;
+        for (int i = 0; i < N; i++)
+        {
+            double t = (double)i / N, f = t < 0.5 ? 2200 : 2900;
+            phase += 2 * Math.PI * f / Rate;
+            double env = Math.Min(1, Math.Min(t / 0.08, (1 - t) / 0.15));
+            short v = (short)(Math.Sin(phase) * env * 0.35 * short.MaxValue);
+            data[2 * i] = (byte)v; data[2 * i + 1] = (byte)(v >> 8);
+        }
+        return new AudioStreamWav { Data = data, Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = Rate, Stereo = false };
+    }
+
+    /// <summary>
+    /// The Fuzz-Buster on the radar: the warning's bearing as a red mark inside the scope's rim (the scope redraws a few times a second,
+    /// so it stays lit while the plate flashes); and the cars
+    /// it hears (police cars, radar-armed cars) past the range circle out to 1.25 times the range, on the rim at their bearing.
+    /// </summary>
+    private void FuzzRadar(Image img, float range, int iw, int ih, int k)
+    {
+        if (I76.Sim.Vehicles.Specials.Working(Car, I76.Sim.Trip.PartsDatabase.FuzzBuster) is null || Combat is null) return;
+        var at = Car.Pos.ToVector3();
+        foreach (var v in Combat.World.Vehicles)
+        {
+            if (v == Car || v.Wreck || !I76.Sim.Weapons.Combat.IsLive(v) || !I76.Sim.Vehicles.Specials.RadarEmitter(v)) continue;
+            var d = Car.Rot.ToLocal(v.Pos.ToVector3() - at);
+            float r = MathF.Sqrt(d.X * d.X + d.Z * d.Z);
+            if (r <= range || r > range * I76.Sim.Vehicles.Specials.FuzzRangeFactor) continue;
+            img.FillRect(BlipRect(0.97f * d.X / r, 0.97f * d.Z / r, 2, iw, ih, k), BlipColour(0x69));
+        }
+        if (Fuzz is { } f)
+        {
+            var red = new Color(1f, 0.15f, 0.1f);
+            for (int i = 0; i < 3; i++)
+            {
+                float rr = 0.80f + 0.07f * i;
+                img.FillRect(BlipRect(rr * MathF.Sin(f.Bearing), rr * MathF.Cos(f.Bearing), 2, iw, ih, k), red);
+            }
+        }
     }
 
     // ---- steering wheel and arms ----
@@ -843,6 +948,7 @@ public partial class Cockpit : Node
                     : _sweptAt.TryGetValue(v, out var st) ? System.Math.Min(0x69, (int)(3 * (_t - st))) : 0x69;
                 img.FillRect(BlipRect(nx, nz, 2, iw, ih, k), soft ? SoftwareBlip(ci) : BlipColour(ci));
             }
+            FuzzRadar(img, R, iw, ih, k);
             if (Blips is { } blips)
                 foreach (var (fp, fc) in blips())
                 {

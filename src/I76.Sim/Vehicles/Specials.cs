@@ -1,3 +1,4 @@
+using System.Numerics;
 using I76.Sim.Damage;
 using I76.Sim.Weapons;
 
@@ -82,6 +83,55 @@ public static class Specials
                 case 10 when nitro: foreach (var w in weapons) w.Damage = PlusTenth(w.Damage); break;
                 case 11 when nitro: for (int k = 0; k < wheelHp.Length; k++) wheelHp[k] *= 2; break;
             }
+    }
+
+    // ---- the port's restored cut specials (docs/hidden-content.md §6.8): passive, nothing keyed ----
+
+    /// <summary>The first slot of special <paramref name="type"/> that still has hit points: a destroyed one does nothing.</summary>
+    public static SpecialPart? Working(Vehicle v, int type)
+    {
+        if (v.Health is not { } h) return null;
+        for (int i = 17; i < 20; i++) if (h.Slots[i] is SpecialPart { Hp: > 0 } sp && sp.Type == type) return sp;
+        return null;
+    }
+
+    /// <summary>
+    /// The Fuzz-Buster's reach for the cars it listens for (<see cref="RadarEmitter"/>): the radar's range times this, so a police
+    /// car or a radar-armed car just past the range circle shows on the circle's rim.
+    /// </summary>
+    public const float FuzzRangeFactor = 1.25f;
+
+    /// <summary>
+    /// A car the Fuzz-Buster hears: a police car (its horn file is the looping siren, <see cref="Vehicle.HornLoops"/>) or a car with a
+    /// radar-guided missile on board (the round kinds 8, the radar missile, and 0x14, the Nitro Pack's 4Get-U-Not).
+    /// </summary>
+    public static bool RadarEmitter(Vehicle v) => v.HornLoops || (v.Armory?.Weapons.Any(w => w.Def.Kind is 8 or 0x14) ?? false);
+
+    /// <summary>The Spiked Hubs' reach along the car from a wheel's centre, in metres: a contact this near a hub, on its side, meets the spikes.</summary>
+    public const float SpikeReach = 0.85f;
+    /// <summary>The least speed along the attacker's length, metres a second, at which a side contact is a sideswipe that the spikes bite (about 11 km/h).</summary>
+    public const float SpikeMinSpeed = 3f;
+    /// <summary>The victim's tyre hit points and side armour taken per metre a second of the sideswipe's speed, per contact.</summary>
+    public const float SpikeTyrePerSpeed = 1.5f, SpikeArmourPerSpeed = 1f;
+
+    /// <summary>
+    /// The Spiked Hubs' bite, from the attacker's side of a car-against-car contact: the contact point in the attacker's frame
+    /// (<paramref name="atLocal"/>) and the two cars' relative velocity in the world (<paramref name="relVel"/>, the attacker's
+    /// less the victim's). A sideswipe is a contact on the attacker's flank within <see cref="SpikeReach"/> of a wheel's centre
+    /// along the car, the cars moving past each other along the attacker's length faster than <see cref="SpikeMinSpeed"/> and
+    /// faster than they close sideways. Returns that speed, or 0 for a contact the spikes miss (a ram, a nudge, the front or the back).
+    /// </summary>
+    public static float SideswipeSpeed(Vehicle attacker, Vector3 atLocal, Vector3 relVel)
+    {
+        float along = MathF.Abs(Vector3.Dot(relVel, attacker.Rot.Forward)), across = MathF.Abs(Vector3.Dot(relVel, attacker.Rot.Right));
+        if (along < SpikeMinSpeed || along < across) return 0;
+        foreach (var w in attacker.Wheels)
+        {
+            // on the wheel's side, out past half its track, and beside its hub along the car
+            if (w.Offset.X * atLocal.X <= 0 || MathF.Abs(atLocal.X) < 0.5f * MathF.Abs(w.Offset.X)) continue;
+            if (MathF.Abs(atLocal.Z - w.Offset.Z) <= SpikeReach) return along;
+        }
+        return 0;
     }
 
     /// <summary>Heated Seats' bonus on a weapon's rounds, once per Heated Seats slot (a trip's carried rounds get it at load too).</summary>

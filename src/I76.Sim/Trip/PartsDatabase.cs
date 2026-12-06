@@ -22,7 +22,7 @@ public sealed record PartDef(string Id, int Type, int Subtype, string Code, stri
 /// The parts database the engine builds for the shell (callback [0]), in its order: an EMPTY placeholder per slot type, every
 /// .wdf, every .gdf, every .vtf, the four engines, brakes and suspensions of
 /// compnent.cdf (named from its NTBL/BTBL/STBL tables), and the nine
-/// specials.
+/// specials (eleven on the Nitro Pack), then the port's restored cut ones.
 /// </summary>
 public sealed class PartsDatabase
 {
@@ -35,10 +35,27 @@ public sealed class PartsDatabase
     /// nothing with them).
     /// </summary>
     public static readonly string[] SpecialNames =
-        ["Radar Jammer", "NitrousOxide", "Blower", "X-Aust Brake", "Structo Bmpr", "Curb Feelers", "Mud Flaps", "Heated Seats", "Cup Holders", "Dashboard Mary", "Tire Covers"];
+        ["Radar Jammer", "NitrousOxide", "Blower", "X-Aust Brake", "Structo Bmpr", "Curb Feelers", "Mud Flaps", "Heated Seats", "Cup Holders", "Dashboard Mary", "Tire Covers",
+         "Fuzz-Buster", "Dobbs Pipe", "Spiked Hubs"];
 
     /// <summary>How many specials a shell's catalogue has.</summary>
     public static int SpecialCount(bool nitro) => nitro ? 11 : 9;
+
+    /// <summary>
+    /// The PARTS CATALOG's cut specials, which the port builds (docs/hidden-content.md §6.8): types of its own after Nitro's eleven, the
+    /// same on both games, offered only with Hidden Weapons &amp; Cars.
+    /// </summary>
+    public const int FuzzBuster = 12, DobbsPipe = 13, SpikedHubs = 14;
+
+    /// <summary>A cut special the port restored (<see cref="FuzzBuster"/>, <see cref="DobbsPipe"/>, <see cref="SpikedHubs"/>).</summary>
+    public static bool IsHiddenSpecial(int type) => type is >= FuzzBuster and <= SpikedHubs;
+
+    /// <summary>The special types a garage offers: the shell's catalogue, then with <paramref name="hidden"/> the restored cut ones.</summary>
+    public static IEnumerable<int> SpecialTypes(bool nitro, bool hidden) =>
+        Enumerable.Range(1, SpecialCount(nitro)).Concat(hidden ? Enumerable.Range(FuzzBuster, SpikedHubs - FuzzBuster + 1) : []);
+
+    /// <summary>Whether a car of this install may carry special <paramref name="type"/> at all (the restored ones whatever the setting; who may fit them is the caller's).</summary>
+    public static bool KnownSpecial(int type, bool nitro) => type >= 1 && (type <= SpecialCount(nitro) || IsHiddenSpecial(type));
 
     /// <summary>The repair cost by part type.</summary>
     public static readonly int[] RepairCost = [0, 1, 4, 3, 2, 1, 2, 2, 2, 1, 1, 2, 5, 5, 0];
@@ -90,7 +107,8 @@ public sealed class PartsDatabase
             Components("BRAK", "BTBL", 4, 0x08, 0x0c);
             Components("SUSP", "STBL", 3, 0x0c, 0x10);
         }
-        for (int i = 0; i < SpecialCount(vfs.Install.IsNitro); i++) db.Parts.Add(new PartDef(SpecialNames[i], 13, 0, $"spc{i + 1:00}", $"spc{i + 1:00}", i, 0, 0));
+        // the restored cut specials are parts of every install: the catalogue offers them with Hidden Weapons & Cars alone
+        foreach (int t in SpecialTypes(vfs.Install.IsNitro, hidden: true)) db.Parts.Add(new PartDef(SpecialNames[t - 1], 13, 0, $"spc{t:00}", $"spc{t:00}", t - 1, 0, 0));
         return db;
     }
 

@@ -996,7 +996,7 @@ public sealed partial class MeleeScreen
         bool hidden = g.MayBringHidden;
         if (!hidden && HiddenContent.SecretBodyOf(vfs, _data.Models[model].Stem, car.Vdf) is not null)
             return $"This game refuses your car: a {car.Variant} body is a hidden car and {HiddenContent.Off}.";
-        if (HiddenContent.Check(vfs, CarTable.OfferedStems(Shell.Install), Shell.Install.IsNitro, hidden, _data.Models[model].Stem, guns) is { } why)
+        if (HiddenContent.Check(vfs, CarTable.OfferedStems(Shell.Install), Shell.Install.IsNitro, hidden, _data.Models[model].Stem, guns, car.Specials) is { } why)
             return $"This game refuses your car: {why}.";
         if (HiddenContent.CheckHand(car.Hand, hidden) is { } whyHand) return $"This game refuses your car: {whyHand}.";
         if (g.Restricted.RestrictsHand(car.Hand) is { } hand) return $"This game does not allow the {hand.Name}. Change your car's hand-held.";

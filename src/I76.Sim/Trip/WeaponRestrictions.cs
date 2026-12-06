@@ -21,12 +21,13 @@ public sealed record WeaponRestrictions(bool All, IReadOnlyList<(int Class, int 
 
     /// <summary>
     /// The specials the game does not allow (the port's SPECIALS page of the checklist, docs/hidden-content.md §5): their types as
-    /// a .vcf's SPEC holds them (1 Radar Jammer .. 11 Tire Covers, <see cref="PartsDatabase.SpecialNames"/>), ascending, each once.
+    /// a .vcf's SPEC holds them (1 Radar Jammer .. 11 Tire Covers, the port's restored 12 Fuzz-Buster .. 14 Spiked Hubs,
+    /// <see cref="PartsDatabase.SpecialNames"/>), ascending, each once.
     /// All Weapons does not cover them.
     /// </summary>
     public IReadOnlyList<int> Specials { get; init; } = [];
 
-    /// <summary>The highest special type (Nitro's Tire Covers).</summary>
+    /// <summary>The highest special type (the port's restored Spiked Hubs).</summary>
     public static int MaxSpecial => PartsDatabase.SpecialNames.Length;
 
     public bool IsEmpty => !All && Pairs.Count == 0 && Specials.Count == 0;
@@ -79,7 +80,7 @@ public sealed record WeaponRestrictions(bool All, IReadOnlyList<(int Class, int 
     [
         (1, ["jammer", "radar"]), (2, ["nitro", "nitrous"]), (3, ["blower"]), (4, ["exhaust", "xaust"]), (5, ["bumper", "structo"]),
         (6, ["curb", "feelers"]), (7, ["mudflaps", "mud"]), (8, ["seats", "heated"]), (9, ["cupholders", "cup"]), (10, ["mary", "dashboard"]),
-        (11, ["covers", "tirecovers"]),
+        (11, ["covers", "tirecovers"]), (12, ["fuzzbuster", "fuzz", "detector"]), (13, ["pipe", "dobbs"]), (14, ["hubs", "spikes", "spikedhubs"]),
     ];
 
     /// <summary>A special by a command-line name (<see cref="SpecialKeys"/>, the garage's name, spcNN), or 0.</summary>
@@ -123,7 +124,7 @@ public sealed record WeaponRestrictions(bool All, IReadOnlyList<(int Class, int 
     /// <c>i26-server --restrict</c>: a comma-separated list of <c>all</c> (every weapon), a group (<c>slugs</c>, <c>mortars</c>,
     /// <c>missiles</c>, <c>flames</c>, <c>droppers</c>, <c>handhelds</c>), a hand-held (<c>sawedoff</c>, <c>ingram</c>, <c>m79</c>, <c>molotov</c>), a weapon's file (<c>gchades</c>, <c>tdumb.gdf</c>) or <c>class:tier</c> (tier
     /// −1 or * for the whole class), a special (<see cref="SpecialKeys"/>: <c>jammer</c>, <c>nitro</c>, <c>blower</c> ...) or
-    /// <c>specials</c> (every special the install's garage offers; all eleven without an install). Null with <paramref name="error"/>
+    /// <c>specials</c> (every special the install's garage offers, the restored cut ones too; all fourteen without an install). Null with <paramref name="error"/>
     /// for a name it does not know.
     /// </summary>
     public static WeaponRestrictions? Parse(string spec, AssetVfs? vfs, out string error)
@@ -138,7 +139,7 @@ public sealed record WeaponRestrictions(bool All, IReadOnlyList<(int Class, int 
             if (t == "all") { all = true; continue; }
             if (t is "specials" or "special")
             {
-                specials.AddRange(Enumerable.Range(1, vfs is null ? MaxSpecial : PartsDatabase.SpecialCount(vfs.Install.IsNitro)));
+                specials.AddRange(vfs is null ? Enumerable.Range(1, MaxSpecial) : PartsDatabase.SpecialTypes(vfs.Install.IsNitro, hidden: true));
                 continue;
             }
             if (SpecialByName(t) is > 0 and var sp) { specials.Add(sp); continue; }
@@ -390,15 +391,19 @@ public sealed class SpecialChecklist
 
     /// <summary>
     /// The rows on the art's grid (its box columns 0..5 and rows 0..17): the specials one under another from the first line under
-    /// the headers, the first six in the left half's header column, the rest in the right half's, and NO SPECIALS IN GAME where the
+    /// the headers, the first six in the left half's header column, the rest (the port's restored cut ones last) in the right half's, and NO SPECIALS IN GAME where the
     /// weapons page has NO WEAPONS IN GAME (column 3, row 17).
     /// </summary>
     public static List<RestrictionRow> ChecklistRows(bool nitro)
     {
         var rows = new List<RestrictionRow> { new(0, Class, -1, 3, 17, "No Specials") };
-        int n = PartsDatabase.SpecialCount(nitro);
-        for (int t = 1; t <= n; t++)
-            rows.Add(new RestrictionRow(t <= 6 ? 1 : 2, Class, t, t <= 6 ? 0 : 3, t <= 6 ? t : t - 6, WeaponRestrictions.SpecialName(t)));
+        // the restored cut specials (docs/hidden-content.md §6.8) follow the install's own down the right half
+        int k = 0;
+        foreach (int t in PartsDatabase.SpecialTypes(nitro, hidden: true))
+        {
+            k++;
+            rows.Add(new RestrictionRow(k <= 6 ? 1 : 2, Class, t, k <= 6 ? 0 : 3, k <= 6 ? k : k - 6, WeaponRestrictions.SpecialName(t)));
+        }
         return rows;
     }
 

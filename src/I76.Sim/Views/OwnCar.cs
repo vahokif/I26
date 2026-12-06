@@ -8,4 +8,12 @@ namespace I76.Sim.Views;
 public static class OwnCar
 {
     public static bool Drawn(bool cockpit, bool hoodView, bool scriptCamera) => scriptCamera || !(cockpit || hoodView);
+
+    /// <summary>
+    /// The Dobbs Pipe (the port's restored cut special) shows in the driver's mouth in the cockpit view alone (<paramref name="cockpitEye"/>:
+    /// the cockpit camera is the one drawing) with the 3D dash (<paramref name="dash3D"/>; the 2D dash, F1's other mode, has none), not
+    /// through the binoculars, and only while the special is <paramref name="fitted"/> and whole; the chase views, the hood view, a
+    /// script's camera and the weapon camera have other eyes.
+    /// </summary>
+    public static bool PipeShown(bool cockpitEye, bool dash3D, bool binoculars, bool fitted) => cockpitEye && dash3D && !binoculars && fitted;
 }

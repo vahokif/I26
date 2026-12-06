@@ -23,6 +23,7 @@ public sealed partial class Combat
             .Structural("a rule of the session: Play Options' Turrets at each mission start, resume and restore, a network game's host option at its build", nameof(TurretSlew1997))
             .Transient("the host's hook", nameof(HandgunShot))
             .Transient("a per-frame output for the sounds, rebuilt by every frame's aims", nameof(LockTone), nameof(LockedOn))
+            .Transient("the Fuzz-Buster's per-frame output for the driver's warning, rebuilt from the saved radars and rounds every frame", nameof(Fuzz))
             .Transient("a network client's own predicted rounds and their hook: drawn only, never in a server's or a single player's state", nameof(PredictedRounds), nameof(PredictedShot))
             .Transient("set only inside PredictFrame and BuildFlameView, false between ticks", nameof(_cosmetic), nameof(_silent))
             .Transient("worked out from the rounds at the start of each flight pass", nameof(_bombsOut));

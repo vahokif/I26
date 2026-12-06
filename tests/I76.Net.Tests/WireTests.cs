@@ -12,9 +12,9 @@ public class WireTests
     private static readonly I76.Formats.Imaging.CarPaint Red = new(new I76.Formats.Imaging.PaintColour(200, 10, 20), new I76.Formats.Imaging.PaintColour(1, 2, 3), I76.Formats.Imaging.PaintFinish.Metallic);
 
     [Fact]
-    public void TheProtocolIs31()
+    public void TheProtocolIs32()
     {
-        Assert.Equal(31, Protocol.Version);   // 31: the cars burning with napalm (30: co-op poems; 29: a melee arena's own vehicles; 28: the host's Smooth Terrain; 27: the co-op lobby's rename, and the sim's portable maths)
+        Assert.Equal(32, Protocol.Version);   // 32: the Fuzz-Buster's warning and the restored cut specials (31: the cars burning with napalm; 30: co-op poems; 29: a melee arena's own vehicles; 28: the host's Smooth Terrain; 27: the co-op lobby's rename, and the sim's portable maths)
         Assert.Equal(25, I76.Sim.Save.SnapshotHeader.CurrentVersion);   // 25: the craters in the ground (24: the napalm burns; 23: a car's handguns by their file)
     }
 
@@ -238,7 +238,7 @@ public class WireTests
         Assert.Equal((11138u, 0xdeadbeefu, 32768u, 0x12345678u), (fp.MapSize, fp.MapCrc, fp.TerrainSize, fp.TerrainCrc));
 
         // the server's rate rides in the accept; one that is not offered is refused, and so is a client of the old protocol
-        Assert.Equal(31, Protocol.Version);
+        Assert.Equal(32, Protocol.Version);
         Assert.Equal(20, acc2.RateHz);
         w.Clear();
         (acc with { RateHz = 60 }).Write(w);

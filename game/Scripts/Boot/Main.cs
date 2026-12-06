@@ -1672,6 +1672,9 @@ public partial class Main : Node3D
             if (MathF.Abs(t[0]) + MathF.Abs(t[1]) + MathF.Abs(t[2]) < 1e-6f) continue;
             if (builder.Meshes!.BuildWheel(model2, loc.Index) is { } wm) node.AddWheel(loc.Index, wm, new System.Numerics.Vector3(t[0], t[1], t[2]));
         }
+        // the Spiked Hubs (the port's restored cut special): a spike on every hub
+        if (vehicle.Health?.Slots.Skip(17).Any(p => p is I76.Sim.Damage.SpecialPart { Type: I76.Sim.Trip.PartsDatabase.SpikedHubs }) == true && builder.Materials is { } mats)
+            node.AddSpikes(mats.ForColour(I76.Game.Sim.SpikedHubs.Steel.R, I76.Game.Sim.SpikedHubs.Steel.G, I76.Game.Sim.SpikedHubs.Steel.B, prop: true));
         Lap("wheels");
         bool player = vehicle == _sim!.World.Player;
         // a gun emplacement (type 8) has no lamps and no engine: the emplacement's post-load starts no sound

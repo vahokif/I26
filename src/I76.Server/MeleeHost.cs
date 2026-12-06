@@ -469,7 +469,7 @@ public sealed partial class MeleeHost : IModeHost
         try { car = I76.Sim.Trip.TripCar.FromVcf(vcf); }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException) { return $"{file} is not a car file"; }
         var guns = car.Weapons.Select(w => w.Gdf).ToList();
-        if (I76.Sim.Trip.HiddenContent.Check(Vfs, OfferedModels, Vfs.Install.IsNitro, Options.AllowHidden, stem ?? StemOf(file), guns) is { } why)
+        if (I76.Sim.Trip.HiddenContent.Check(Vfs, OfferedModels, Vfs.Install.IsNitro, Options.AllowHidden, stem ?? StemOf(file), guns, car.Specials) is { } why)
             return $"{file} refused: {why}";
         if (I76.Sim.Trip.HiddenContent.CheckHand(car.Hand, Options.AllowHidden) is { } whyHand) return $"{file} refused: {whyHand}";
         if (CarConfigCheck.Strict(Vfs, car, stem ?? StemOf(file), Options.AllowTurrets || anyTurrets) is { } strict) return $"{file} refused: {strict}";

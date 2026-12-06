@@ -57,8 +57,12 @@ public sealed partial class NetMeleeServer : IDisposable
     public double? OverAt { get; private set; }
     /// <summary>Rounds played before the current one (0 in the first). Each is a new <see cref="Host"/>.</summary>
     public int Round { get; private set; }
-    /// <summary>The melee carries on after its end (<see cref="ServerOptions.Rounds"/>) and has not failed to: the console server stays.</summary>
-    public bool CarriesOn => Options.Rounds && Options.Coop is null && !_roundsFailed;
+    /// <summary>
+    /// The game carries on after its end (<see cref="ServerOptions.Rounds"/>) and has not failed to: the console server stays. A co-op
+    /// campaign carries on unless its last mission was won (<see cref="RoundPlan.NextCoop"/>).
+    /// </summary>
+    public bool CarriesOn => Options.Rounds && !_roundsFailed && (Options.Coop is null || NextCoop() is not null);
+    private ServerOptions? NextCoop() => RoundPlan.NextCoop(Options, (Host.Mode as CoopMode)?.Won);
     private bool _roundsFailed, _skipPause;
     /// <summary>Seconds left of the standings pause, or null when a round is being played.</summary>
     public double? NextRoundIn { get { lock (_lock) return OverAt is { } o && CarriesOn ? Math.Max(0, Options.RoundPause - (Now - o)) : null; } }
@@ -411,6 +415,8 @@ public sealed partial class NetMeleeServer : IDisposable
     private Seat SeatIn(NetPeer peer, JoinRequest j)
     {
         var s = Host.Join(j.Name, j.Car, j.Team, peer, j.Config, j.Paint);
+        // a connection carried from the last round (its request is kept across the map offer too): its inputs of that round are refused
+        if (_joined.ContainsKey(peer.Id)) s.CarriedAt = Now;
         _byPeer[peer.Id] = s;
         _joined[peer.Id] = j;
         return s;
@@ -514,6 +520,7 @@ public sealed partial class NetMeleeServer : IDisposable
             case MsgType.Input:
             {
                 var m = InputMessage.Read(ref r);
+                if (s.CarriedAt is { } at && OldRound(s, m, at)) break;
                 s.Inputs.Add(m);
                 Host.AckSnapshot(s, m.SnapshotAck);
                 break;
@@ -562,6 +569,22 @@ public sealed partial class NetMeleeServer : IDisposable
         }
     }
 
+    /// <summary>
+    /// An input of the last round, still on its way when the connection was carried into this one: the input's clock starts again at the
+    /// accept, but nothing on the wire says which round an input is of. One whose tick is further on than this round's accept allows (at
+    /// 4% fast, plus a full queue), or that acknowledges a snapshot this round has not sent, is the last round's: taken, it would start a
+    /// co-op mission's load wait as if the game had loaded, or put the old tick's input ahead of the new ones.
+    /// </summary>
+    private bool OldRound(Seat s, InputMessage m, double carriedAt)
+    {
+        var rate = Host.Options.Rate;
+        double limit = Math.Max(s.Inputs.LastReceived, (Now - carriedAt) * 1.04 / rate.TickSeconds) + Protocol.MaxQueuedInputs(rate);
+        if (m.Tick <= limit && m.SnapshotAck <= Host.Tick) return false;
+        if (!s.ToldOldInput) Log?.Invoke($"{s.Name}: an input of the last round refused (input {m.Tick}, snapshot {m.SnapshotAck}, tick {Host.Tick})");
+        s.ToldOldInput = true;
+        return true;
+    }
+
     /// <summary>One tick: the network's news, the simulation, then the events and snapshots out.</summary>
     public void Step()
     {
@@ -572,7 +595,8 @@ public sealed partial class NetMeleeServer : IDisposable
             // a server that carries on holds its round while nobody is there (and nobody is on the way in): the clock and
             // the AI stand still, so an idle server does not play rounds out to nobody and the first joiner gets a whole one
             // a game taken over waits a moment for its players to come back (host migration)
-            if (!(Options.Rounds && !Host.Over && Host.Seats.Count == 0 && _waiting.Count == 0) && !HoldForRejoins()) Host.Step();
+            // (a co-op mission holds by itself until its players come, and must step to end once everyone has left)
+            if (!(Options.Rounds && Options.Coop is null && !Host.Over && Host.Seats.Count == 0 && _waiting.Count == 0) && !HoldForRejoins()) Host.Step();
             ExpireInvites();
             LobbyTick();
             Send();
@@ -590,13 +614,15 @@ public sealed partial class NetMeleeServer : IDisposable
     /// still connected are seated in it as they joined (name, car and configuration, team), each told first
     /// (<see cref="MsgType.NextRound"/>), then offered a custom map or sent the accept, on the connection they have.
     /// Scores start again with the new game. A round that cannot be built (a rotation entry the install lacks) falls back to
-    /// the arena just played; if that fails too the server stops carrying on and ends as with --once.
+    /// the arena just played; if that fails too the server stops carrying on and ends as with --once. A co-op campaign's next
+    /// mission (<see cref="RoundPlan.NextCoop"/>) seats its players together, as a lobby's start does; with nobody left its lobby
+    /// opens again. <paramref name="options"/> is another game's to start in place of the plan's.
     /// </summary>
-    private void StartNextRound()
+    private void StartNextRound(ServerOptions? options = null)
     {
         var old = Host;
         MeleeHost? next = null;
-        var o = RoundPlan.Next(old.Options);
+        var o = options ?? (old.Options.Coop is null ? RoundPlan.Next(old.Options) : NextCoop()!);
         foreach (var attempt in new[] { o, old.Options with { Seed = o.Seed } })
         {
             try { next = new MeleeHost(attempt); break; }
@@ -616,6 +642,11 @@ public sealed partial class NetMeleeServer : IDisposable
         _sinceScores = 0;
         _byPeer.Clear();
         Log?.Invoke($"round {Round + 1}: {next.Arena}, {carried.Count} players carry on");
+        var coop = next.Mode as CoopMode;
+        if (coop is not null && carried.Count > 0) coop.CarriedOver();
+        // a co-op game nobody is left in gathers its players in the lobby again
+        _lobbyOpen = coop is not null && carried.Count == 0 && Options.Lobby;
+        var together = new List<(NetPeer, Seat)>();
         foreach (var s in carried)
         {
             var peer = (NetPeer)s.Connection!;
@@ -633,8 +664,11 @@ public sealed partial class NetMeleeServer : IDisposable
                 offer.Write(_msg);
                 peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
             }
+            else if (coop is not null) together.Add((peer, SeatIn(peer, j)));
             else Seat(peer, j);
         }
+        // every co-op seat is dealt before any accept is written: each accept names every seat's car
+        foreach (var (peer, seat) in together) SendAccept(peer, seat);
         RoundStarted?.Invoke(next);
     }
 

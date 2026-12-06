@@ -1,3 +1,4 @@
+using I76.Formats.Mission;
 using I76.Net;
 using I76.Sim.Missions;
 using I76.Sim.Rng;
@@ -28,7 +29,7 @@ public sealed class CoopActor(CoopSeat seat, string name) : ISeatActor
 /// free one; the first player is seat 0, the script's player), the script run here and only here, its presentation (the
 /// radio, the objectives, the movies, the sirens, the end) sent as events, its camera and gates in the snapshots' tail. No
 /// scores: the board is the players' deaths and who is alive. The game is over a little after the mission's end, or when
-/// everyone has left; there are no rounds.
+/// everyone has left; a campaign then carries its players on (<see cref="RoundPlan.NextCoop"/>).
 /// </summary>
 public sealed class CoopMode : IHostMode
 {
@@ -46,6 +47,12 @@ public sealed class CoopMode : IHostMode
     private readonly bool[] _held;
     /// <summary>Someone sent an input (a game client's first comes once its mission is built): the mission runs from then.</summary>
     private bool _started;
+    /// <summary>The players came from the campaign's last mission, all seated at once (<see cref="CarriedOver"/>).</summary>
+    private bool _carried;
+    /// <summary>The mission's briefing movie (WRLD +0x04), and the one still to play at a carried mission's start (null once played).</summary>
+    private readonly string? _ownBriefing;
+    private string? _briefing;
+    private bool _inBriefing;
     /// <summary>Everyone who joined has left.</summary>
     private bool _deserted;
     private bool? _endTold;
@@ -62,6 +69,7 @@ public sealed class CoopMode : IHostMode
     public CoopMode(ModeContext c)
     {
         _o = c.Options;
+        _ownBriefing = WorldSettings.Read(c.World.Mission)?.Briefing is { Length: > 0 } b ? b : null;
         int seats = Math.Clamp(_o.MaxPlayers, 1, Protocol.MaxCoopSeats);
         _cars = Enumerable.Repeat<string?>(null, seats).ToList();
         var coop = new CoopSetup(_cars) { RespawnDelay = _o.RespawnDelay, DamageFactor = _o.CoopDamage, ExtraEnemies = Math.Clamp(_o.CoopScale, 0, CoopSetup.MaxExtraEnemies), RollingStart = _o.CoopRollingStart };
@@ -74,6 +82,8 @@ public sealed class CoopMode : IHostMode
     }
 
     public bool Ended => _endTold is not null;
+    /// <summary>Won or failed once the mission has ended; null before, or for a game everyone left.</summary>
+    public bool? Won => _endTold;
     public bool Over => _deserted || (_endTold is not null && Script.Now - _endAt >= EndSeconds);
     public ModeRules Rules => new(false, MeleeKind.Combat, MeleeGoal.None, 0, 2);
     public IReadOnlyList<BotSeat> Bots => [];
@@ -181,7 +191,8 @@ public sealed class CoopMode : IHostMode
         var a = (CoopActor)s.Actor;
         _held[a.Seat.Index] = false;
         Script.CoopLeave(a.Seat.Index);
-        if (!_held.Any(h => h) && _started)
+        // (a carried mission's players all leaving while it waits for them to load is a game everyone left too: its lobby opens again)
+        if (!_held.Any(h => h) && (_started || _carried))
         {
             _deserted = true;
             _host.Log("co-op: everyone has left: the game ends");
@@ -200,9 +211,25 @@ public sealed class CoopMode : IHostMode
     /// </summary>
     public bool Holding(IReadOnlyList<Seat> seats)
     {
-        if (!_started) _started = _o.Lobby ? AllLoaded(seats) : seats.Any(s => s.Inputs.LastReceived > 0);
+        if (_deserted) return false;
+        if (!_started)
+        {
+            _started = _o.Lobby || _carried ? AllLoaded(seats) : seats.Any(s => s.Inputs.LastReceived > 0);
+            // a carried mission's briefing: the games load it without one (they are in the network game already), so it plays as a movie
+            if (_started && _briefing is { } name) { _briefing = null; _inBriefing = true; BeginMovie(name); }
+        }
         if (_movie is not null && MovieOver(seats)) EndMovie();
         return !_started || _movie is not null;
+    }
+
+    /// <summary>
+    /// The players come from the campaign's last mission (<see cref="NetMeleeServer"/>'s next round), every seat dealt at once: the start
+    /// waits for every game to load as a lobby's does, then the mission's briefing plays for everyone.
+    /// </summary>
+    public void CarriedOver()
+    {
+        _carried = true;
+        _briefing = _ownBriefing;
     }
 
     private double _loadAt = double.NaN;
@@ -238,7 +265,7 @@ public sealed class CoopMode : IHostMode
     /// </summary>
     public CoopStartWait? StartWait(IReadOnlyList<Seat> seats)
     {
-        if (_started || !_o.Lobby || double.IsNaN(_loadAt)) return null;
+        if (_started || !(_o.Lobby || _carried) || double.IsNaN(_loadAt)) return null;
         var slots = Loading(seats).Select(s => (byte)s.Slot).ToList();
         if (slots.Count == 0) return null;
         return new CoopStartWait(slots, (int)Math.Ceiling(Math.Max(0, _o.LoadSeconds - (LoadClock() - _loadAt))));
@@ -297,13 +324,15 @@ public sealed class CoopMode : IHostMode
     private bool MovieOver(IReadOnlyList<Seat> seats)
     {
         if (seats.Count == 0 || System.Diagnostics.Stopwatch.GetElapsedTime(_movieAt).TotalSeconds > MovieMaxSeconds) return true;
-        return SkipSlot(seats) is { } host && _movieDone.Contains(host) || seats.All(s => _movieDone.Contains(s.Slot));
+        // a game the load wait left behind does not hold up the briefing: it is not playing it yet
+        return SkipSlot(seats) is { } host && _movieDone.Contains(host) || seats.All(s => _movieDone.Contains(s.Slot) || _inBriefing && s.Inputs.LastReceived == 0);
     }
 
     private void EndMovie()
     {
         _host.Log($"movie: {_movie} is over: the game goes on");
         _movie = null;
+        _inBriefing = false;
         _movieDone.Clear();
         _host.Emit(new MovieEndEvent());
     }
@@ -361,7 +390,12 @@ public sealed class CoopMode : IHostMode
             _endAt = Script.Now;
             int m = Script.End?.FailMessage ?? -1;
             string text = !won && Setup.ObjectiveText is { } t && m >= 0 && m < t.Failures.Count ? t.Failures[m] : "";
-            _host.Emit(new MissionEndEvent(won, won ? -1 : m, text));
+            // a campaign going on: the game's end flow would take each player out of the network game (the outro and the shell, or the
+            // end menu), so the end is a line of the server's and the game over's pause keeps them in for the next mission
+            if (CarriesOn(won) is { } next)
+                _host.Emit(new ChatEvent(-1, $"*** {(won ? "Mission won" : "Mission failed")}{(text.Length > 0 ? $": {text.TrimEnd('.', ' ')}" : "")}. " +
+                    $"{(won ? "Next" : "Again")}: {next.Coop!.ToUpperInvariant()} in {EndSeconds + _o.RoundPause:0} s"));
+            else _host.Emit(new MissionEndEvent(won, won ? -1 : m, text));
             _host.Log($"the mission is {(won ? "won" : "failed")}{(text.Length > 0 ? $": {text}" : "")}: the game ends in {EndSeconds:0} s");
         }
     }
@@ -371,8 +405,11 @@ public sealed class CoopMode : IHostMode
         var standings = _host.Seats.Select(s => ((byte)s.Slot, s.Actor.Deaths)).ToList();
         _host.Log($"game over: {(_deserted ? "everyone left" : _endTold == true ? "the mission was won" : "the mission failed")}; " +
                   string.Join(", ", _host.Seats.Select(s => $"{s.Name} {s.Actor.Deaths} deaths")));
-        return new GameOverEvent(standings, 0);
+        return new GameOverEvent(standings, (byte)(rounds && CarriesOn(_endTold) is not null ? Math.Clamp((int)Math.Ceiling(roundPause), 1, 255) : 0));
     }
+
+    /// <summary>The campaign's next mission after this one ends so (<see cref="RoundPlan.NextCoop"/>), or null when the game ends with it.</summary>
+    private ServerOptions? CarriesOn(bool? won) => _o.Rounds ? RoundPlan.NextCoop(_o, won) : null;
 
     public IEnumerable<PlayerRow> Board() =>
         _host.Seats.Select(s => new PlayerRow((byte)s.Slot, s.Name, 0, 0, 0, s.Actor.Deaths, (ushort)Math.Clamp(s.Rtt, 0, 65535), s.CarSerial, !s.Actor.Destroyed));
@@ -387,7 +424,7 @@ public sealed class CoopMode : IHostMode
         return new CoopInfo(Build.Coop!.Cars, Build.Coop.RespawnDelay, (byte)((CoopActor)s.Actor).Seat.Index,
             [.. Script.Objectives.Flags.Select(f => (byte)f)], sirens,
             line is null ? null : new RadioEvent(line.Name, Speaker(line), (byte)line.Priority), line is null ? 0 : (float)((Script.Cb.NowMs - line.StartedMs) / 1000),
-            _endTold is { } won ? new MissionEndEvent(won, won ? -1 : Script.End?.FailMessage ?? -1, "") : null, _movie);
+            _endTold is { } won && CarriesOn(won) is null ? new MissionEndEvent(won, won ? -1 : Script.End?.FailMessage ?? -1, "") : null, _movie);
     }
 
     private int? SlotOf(int seat) => _host.Seats.FirstOrDefault(s => ((CoopActor)s.Actor).Seat.Index == seat)?.Slot;

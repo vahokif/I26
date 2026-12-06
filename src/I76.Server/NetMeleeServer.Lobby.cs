@@ -34,11 +34,16 @@ public sealed partial class NetMeleeServer
     /// <summary>The players in the lobby by name, with their ready marks.</summary>
     public IReadOnlyList<(string Name, string Car, bool Ready)> LobbyPlayers { get { lock (_lock) return [.. _lobby.Select(m => (m.Request.Name, m.Request.Car, m.Ready))]; } }
 
-    /// <summary>The game as a session list shows it: in its lobby the players waiting in it, flagged as in the lobby.</summary>
+    /// <summary>
+    /// The game as a session list shows it: in its lobby the players waiting in it, flagged as in the lobby. A co-op campaign is flagged so
+    /// throughout: a game that joined from the roster keeps the flag for the whole session, and one that joined a mission in progress plays
+    /// the briefing of the mission it joined before each next one; flagged, it leaves the briefing to the server (docs/multiplayer.md
+    /// "Co-op campaigns").
+    /// </summary>
     private SessionInfo Info()
     {
         var i = Host.Info();
-        if (!_lobbyOpen) return i;
+        if (!_lobbyOpen) return i.Coop && Options.Rounds ? i with { Lobby = true } : i;
         return i with
         {
             Players = Host.Seats.Count + _lobby.Count, Lobby = true,

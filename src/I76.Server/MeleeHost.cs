@@ -23,7 +23,8 @@ public sealed record ServerOptions
     public string Arena { get; init; } = "m05";
     /// <summary>
     /// A co-op story mission (its file stem: t01, p05; docs/multiplayer.md "Co-op over the network"), played by up to four
-    /// (<see cref="MaxPlayers"/>, at most 4) in place of a melee on <see cref="Arena"/>; null for a melee. There are no rounds.
+    /// (<see cref="MaxPlayers"/>, at most 4) in place of a melee on <see cref="Arena"/>; null for a melee. With <see cref="Rounds"/> the game is a
+    /// campaign that carries its players on into the next mission (docs/multiplayer.md "Co-op campaigns"); without, it ends with the mission.
     /// </summary>
     public string? Coop { get; init; }
     public int Port { get; init; } = Protocol.DefaultPort;
@@ -123,13 +124,16 @@ public sealed record ServerOptions
     public int MapTotalBytesPerSecond { get; init; } = MapTransferLimits.DefaultTotalBytesPerSecond;
     /// <summary>
     /// The melee carries on when it ends (docs/multiplayer.md "Rounds"): after <see cref="RoundPause"/> seconds, the clients
-    /// still connected follow into a new round. Off: the game ends (the console server exits, as with --once).
+    /// still connected follow into a new round. Off: the game ends (the console server exits, as with --once). A co-op game
+    /// with it is a campaign (<see cref="RoundPlan.NextCoop"/>).
     /// </summary>
     public bool Rounds { get; init; }
     /// <summary>How long the clients see the standings before the next round starts, seconds (at most 255).</summary>
     public double RoundPause { get; init; } = 15;
-    /// <summary>The arenas the rounds cycle through (--rotate); empty: the same arena again.</summary>
+    /// <summary>The arenas the rounds cycle through (--rotate); empty: the same arena again. A co-op campaign's missions, in order.</summary>
     public IReadOnlyList<string> Rotation { get; init; } = [];
+    /// <summary>A co-op campaign starts again from its first mission once its last is won (--loop); off, the game ends there.</summary>
+    public bool Loop { get; init; }
     /// <summary>Tells this game from others in a session list (a LAN game answers both its LAN and loopback queries).</summary>
     public ulong SessionId { get; init; } = (ulong)Random.Shared.NextInt64();
     /// <summary>
@@ -226,6 +230,9 @@ public sealed class Seat
     public MeleePlayer Player => ((MeleeActor)Actor).Player;
     public required Driver Driver { get; init; }
     public required InputQueue Inputs { get; init; }
+    /// <summary>When a connection carried over from the last round got this round's accept (null: a fresh join); its older inputs are refused.</summary>
+    internal double? CarriedAt;
+    internal bool ToldOldInput;
     /// <summary>The connection's id (the transport's), and its round trip time (the low of <see cref="Ping"/>), shown in the score window.</summary>
     public object? Connection { get; init; }
     public int Rtt { get; set; }

@@ -41,6 +41,12 @@ using I76.Server;
 // (boots a player), ban NAME|SLOT / unban NAME / bans (boots and refuses rejoins for the rest of the game), players (lists them), y / n / s (an invite-only join), say TEXT, help. Ctrl+C stops it.
 //       [--rotate a,b,c]  the arenas the rounds cycle through (the names --arena takes, custom maps too); without it every round
 //                         is the same arena. [--once] the server exits after one melee. [--round-pause 15] seconds of standings.
+//       [--map-minutes N] with --rotate: the rotation moves on every N minutes (1-1440) of play, whatever the rounds; a round that
+//                         ends before is the same arena again. Players may vote more time (/extend). The clock stands still while nobody is there.
+// Players' chat commands (docs/multiplayer.md "Chat commands and votes"): /help, /map, /maps [search], /go, /next, /previous,
+// /random, /extend N, /yes, /no. A line starting with / is not relayed; the answer goes to its sender alone, the server's lines as
+// "*** " notices. A vote passes on more than half of the players connected within 30 s. The server announces the time left
+// (--time-limit, --map-minutes) at 15, 10, 5, 2 and 1 minutes, and the new map when it changes. Names reading as the server's are refused.
 // When a melee is over the clients see the standings for the pause, then the server starts the next round: the players still
 // connected follow with their seats (name, car, team), the scores start again, and an anet listing is kept up to date.
 //       [--upload MBIT]   the upload the game may use: each client's snapshots get its share of it, less its events; without
@@ -85,7 +91,7 @@ string? Arg(string name) => a.IndexOf(name) is >= 0 and var i && i + 1 < a.Count
 int IntArg(string name, int d) => Arg(name) is { } s ? int.Parse(s, CultureInfo.InvariantCulture) : d;
 if (a.Contains("--help") || a.Contains("-h"))
 {
-    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--once] [--round-pause 15] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--control-status-on-request|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry] [--spectator-feed] [--spectator-readers 4] [--spectator-rate 256]");
+    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--map-minutes N] [--once] [--round-pause 15] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--control-status-on-request|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry] [--spectator-feed] [--spectator-readers 4] [--spectator-rate 256]");
     return 0;
 }
 if (new[] { "--control-status", "--control-status-on-request", "--no-control-status" }.Count(a.Contains) > 1)
@@ -164,6 +170,7 @@ var o = new ServerOptions
     Lobby = coop is not null && !a.Contains("--autostart"),
     LobbyMinPlayers = Math.Clamp(IntArg("--start-when", 1), 1, Protocol.MaxCoopSeats),
     Rotation = coop is null ? rotation : [],
+    MapMinutes = IntArg("--map-minutes", 0),
     Rounds = coop is null && !a.Contains("--once"),
     RoundPause = Math.Clamp(IntArg("--round-pause", 15), 1, 255),
     Port = IntArg("--port", Protocol.DefaultPort),
@@ -207,6 +214,8 @@ var o = new ServerOptions
     SpectatorReaders = Math.Clamp(IntArg("--spectator-readers", 4), 1, 64),
     SpectatorBytesPerSecond = Math.Clamp(IntArg("--spectator-rate", 256), 16, 100_000) * 1024,
 };
+if (o.MapMinutes is < 0 or > 1440 || o.MapMinutes > 0 && (!o.Rounds || o.Rotation.Count == 0))
+{ Console.Error.WriteLine("--map-minutes: 1 to 1440, with a versus --rotate list (and not --once)"); return 2; }
 o = o with { MapTotalBytesPerSecond = Math.Max(o.MapBytesPerSecond, MapTransferLimits.DefaultTotalBytesPerSecond) };
 void Log(string m) => Console.WriteLine($"{DateTime.Now:HH:mm:ss} {m}");
 Log($"{o.Name}: building {o.Arena} from {o.Install}, seed {o.Seed}");
@@ -217,7 +226,7 @@ var control = new I76.ServerTool.ControlChannel(server,
     // off unless asked for: --control-status on from the start, --control-status-on-request once a supervisor's control-status turns it on
     o.Observe ? I76.ServerTool.ControlAvailability.On : a.Contains("--control-status-on-request") ? I76.ServerTool.ControlAvailability.Available : I76.ServerTool.ControlAvailability.Refused,
     a.Contains("--observe-incremental"), a.Contains("--observe-scenery-changes"), Console.Out, Log);
-if (rotation.Count > 0) Log($"rounds rotate through {string.Join(", ", rotation)}");
+if (rotation.Count > 0) Log($"rounds rotate through {string.Join(", ", rotation)}{(o.MapMinutes > 0 ? $", every {o.MapMinutes} min" : "")}");
 if (coop is not null)
     Log($"co-op mission {coop} ready in {sw.ElapsedMilliseconds} ms: {server.Host.Setup.World.Vehicles.Count} cars; listening on UDP {server.Port}, up to {o.MaxPlayers} players" +
         $"{(o.Password.Length > 0 ? ", password-protected" : "")}; " +

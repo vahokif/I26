@@ -7,6 +7,22 @@ namespace I76.Server;
 /// </summary>
 public static class RoundPlan
 {
+    /// <summary>The minutes left that the server announces (a time limit's, a timed rotation's).</summary>
+    public static readonly int[] Warnings = [15, 10, 5, 2, 1];
+
+    /// <summary>
+    /// The warning to announce as the time left goes from <paramref name="previous"/> to <paramref name="remaining"/>: the last
+    /// of <see cref="Warnings"/> crossed (one line, after a stall too), 0 for none or when the time is up.
+    /// </summary>
+    public static int Countdown(TimeSpan previous, TimeSpan remaining)
+    {
+        if (remaining <= TimeSpan.Zero) return 0;
+        int warning = 0;
+        foreach (int minutes in Warnings)
+            if (previous.TotalMinutes > minutes && remaining.TotalMinutes <= minutes) warning = minutes;
+        return warning;
+    }
+
     /// <summary>An arena as named on the command line or in a rotation: without a ".msn", compared without case.</summary>
     public static string Normalize(string arena) =>
         arena.Trim() is var a && a.EndsWith(".msn", StringComparison.OrdinalIgnoreCase) ? a[..^4] : a.Trim();

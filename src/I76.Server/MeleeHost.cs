@@ -130,6 +130,11 @@ public sealed record ServerOptions
     public double RoundPause { get; init; } = 15;
     /// <summary>The arenas the rounds cycle through (--rotate); empty: the same arena again.</summary>
     public IReadOnlyList<string> Rotation { get; init; } = [];
+    /// <summary>
+    /// The rotation moves on every so many minutes of wall clock (--map-minutes, I26's), whatever the round's own end; 0: only
+    /// when a round ends. Players may vote to extend it (<c>/extend</c>).
+    /// </summary>
+    public int MapMinutes { get; init; }
     /// <summary>Tells this game from others in a session list (a LAN game answers both its LAN and loopback queries).</summary>
     public ulong SessionId { get; init; } = (ulong)Random.Shared.NextInt64();
     /// <summary>
@@ -247,7 +252,7 @@ public sealed class Seat
     public MeleePlayer Player => ((MeleeActor)Actor).Player;
     public required Driver Driver { get; init; }
     public required InputQueue Inputs { get; init; }
-    /// <summary>When a reset carried the seat out of a round cut short (<see cref="NetMeleeServer.ResetPlaylist"/>): its inputs are checked against the new round.</summary>
+    /// <summary>When a reset or a vote carried the seat out of a round cut short: its inputs are checked against the new round.</summary>
     internal double? CarriedAcceptAt;
     internal bool LoggedOldRoundInput;
     /// <summary>The connection's id (the transport's), and its round trip time (the low of <see cref="Ping"/>), shown in the score window.</summary>
@@ -285,6 +290,10 @@ public sealed class Seat
     internal Dictionary<byte, PlayerRow> Board { get; } = [];
     /// <summary>Snapshots whose motion was confirmed by the client's hash rather than sent.</summary>
     public long Confirmed;
+    /// <summary>The seat's private map list (<c>/maps</c>): while it is open the car's input steers the list, not the car.</summary>
+    internal MapBrowser? Browser;
+    /// <summary>The list just closed: the car's pedals count again only once they have been let go.</summary>
+    internal bool ReleaseMenuPedals;
     public int CarSerial => Actor.Car.NetId & 0xffffff;
 }
 
@@ -653,6 +662,15 @@ public sealed partial class MeleeHost : IModeHost
         ArenaName: ArenaTitle);
 
     private string? _arenaTitle;
+
+    /// <summary>An arena or mission as the server's chat names it, its title and code as the editor's list does ("Slick Track (M05)").</summary>
+    public string MapLabel(string arena)
+    {
+        string title = Options.Coop is not null ? I76.Formats.Mission.MissionTitles.CoopTitle(Vfs.Install, RoundPlan.Normalize(arena))
+            : I76.Formats.Mission.MissionTitles.ArenaTitle(Vfs.Install, arena);
+        title = new string(title.Where(c => !char.IsControl(c)).ToArray()).Trim();
+        return new I76.Formats.Mission.MapListing(Path.GetFileNameWithoutExtension(arena.Trim()), title, "").Label;
+    }
     /// <summary>The arena's name as the host forms list it (a co-op game's: its mission's title), the file's stem when it names none.</summary>
     public string ArenaTitle => _arenaTitle ??= Options.Coop is not null ? I76.Formats.Mission.MissionTitles.CoopTitle(Vfs.Install, Arena)
         : I76.Formats.Mission.MissionTitles.ArenaTitle(Vfs.Install, Arena) is { Length: > 0 } t ? t : Path.GetFileNameWithoutExtension(Arena);
@@ -761,8 +779,25 @@ public sealed partial class MeleeHost : IModeHost
             if (first) Log?.Invoke($"chat: {from.Name} is talking too fast; the excess is dropped");
             return;
         }
-        _pending.Add(new ChatEvent((sbyte)(from?.Slot ?? -1), text));
+        Emit(new ChatEvent((sbyte)(from?.Slot ?? -1), text));
         Log?.Invoke($"chat: {from?.Name ?? "server"}: {text}");
+    }
+
+    /// <summary>While set (a race countdown), chat lines are handed to it rather than sent: the countdown's cues stay together.</summary>
+    internal Action<ChatEvent>? HoldChat { get; set; }
+
+    /// <summary>Chat is held from now on, the lines of this tick not yet sent too.</summary>
+    internal void HoldPendingChat(Action<ChatEvent> hold)
+    {
+        HoldChat = hold;
+        foreach (var line in _pending.OfType<ChatEvent>()) hold(line);
+        _pending.RemoveAll(e => e is ChatEvent);
+    }
+
+    private void Emit(NetEvent e)
+    {
+        if (e is ChatEvent line && HoldChat is { } hold) hold(line);
+        else _pending.Add(e);
     }
 
     private static string Clean(string s, int max)
@@ -802,7 +837,14 @@ public sealed partial class MeleeHost : IModeHost
         if (Over || Mode.Holding(_seats)) return;
         int n = _seats.Count == 0 ? 0 : _seats.Max(x => x.Slot) + 1;
         var inputs = new CarInput[n];
-        foreach (var s in _seats) inputs[s.Slot] = s.Inputs.Next();
+        foreach (var s in _seats)
+        {
+            var input = s.Inputs.Next();
+            // a seat browsing maps steers the list; its car coasts as a typing player's does
+            if (s.Browser is { } menu) { menu.Input = input; input = input.WhileTyping(); }
+            else if (s.ReleaseMenuPedals && (s.ReleaseMenuPedals = MapBrowser.PedalDown(input))) input = input.WhileTyping();
+            inputs[s.Slot] = input;
+        }
         StepWith(inputs);
     }
 
@@ -866,7 +908,7 @@ public sealed partial class MeleeHost : IModeHost
     // the mode's side of the host (IModeHost)
     IReadOnlyList<Seat> IModeHost.Seats => _seats;
     int? IModeHost.HostSlot => HostSlot;
-    void IModeHost.Emit(NetEvent e) => _pending.Add(e);
+    void IModeHost.Emit(NetEvent e) => Emit(e);
     void IModeHost.Log(string text) => Log?.Invoke(text);
     void IModeHost.Spawned(Vehicle car, string def) { _defs[car] = def; _spawned.Add((car, def)); }
     void IModeHost.Removed(Vehicle car) { if (car.NetId != 0) _pending.Add(new RemoveEvent(car.NetId & 0xffffff)); _defs.Remove(car); }

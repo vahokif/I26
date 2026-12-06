@@ -15,7 +15,7 @@ public class WireTests
     public void TheProtocolIs30()
     {
         Assert.Equal(30, Protocol.Version);   // 30: co-op poems (29: a melee arena's own vehicles; 28: the host's Smooth Terrain; 27: the co-op lobby's rename, and the sim's portable maths)
-        Assert.Equal(22, I76.Sim.Save.SnapshotHeader.CurrentVersion);
+        Assert.Equal(23, I76.Sim.Save.SnapshotHeader.CurrentVersion);   // 23: a car's handguns by their file (the hand-held weapons)
     }
 
     /// <summary>The host's ignition lock (protocol 23): the join accept's last byte and one of the listing's host rules; an older listing without them reads as off.</summary>

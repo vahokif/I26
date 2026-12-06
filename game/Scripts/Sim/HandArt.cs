@@ -316,7 +316,7 @@ public static class HandArt
 
     // ---- the models: boxes and prisms in metres, x right, y up, z along the bore from the hand ----
 
-    private enum Mat { Metal, Wood, Olive, Rubber, Glass, Rag, Flame, Flash, FlashCore }
+    private enum Mat { Metal, Wood, Olive, Rubber, Glass, Rag, Flame, Flash, FlashCore, Silver, Bore, Chrome }
 
     private readonly record struct Tri(Vector3 A, Vector3 B, Vector3 C, Mat M);
 
@@ -331,6 +331,9 @@ public static class HandArt
         (255, 170, 40),    // flame
         (255, 196, 64),    // the shot's flash
         (255, 246, 200),   // its core
+        (168, 170, 176),   // bright steel (the Sawed-Off's, as the prerelease screenshots show it)
+        (22, 22, 26),      // a muzzle's mouth, the hammer
+        (214, 216, 220),   // polished bands
     ];
 
     private static void Box(List<Tri> o, Mat m, float x0, float x1, float y0, float y1, float z0, float z1)
@@ -355,7 +358,7 @@ public static class HandArt
     /// <summary>Where a hand-held's shots leave it (model metres): the Sawed-Off's two barrels, the Ingram's one; the lobbed two have no flash.</summary>
     private static Vector3[] Muzzles(HandKind kind) => kind switch
     {
-        HandKind.SawedOff => [new(-0.0115f, 0, 0.25f), new(0.0115f, 0, 0.25f)],
+        HandKind.SawedOff => [new(-0.0095f, 0.024f, 0.16f), new(0.0095f, 0.024f, 0.16f)],
         HandKind.Ingram => [new(0, 0, 0.2f)],
         _ => [],
     };
@@ -396,12 +399,18 @@ public static class HandArt
         switch (kind)
         {
             case HandKind.SawedOff:
-                // a side-by-side cut to a pistol grip: two barrels, the action, a walnut forend and grip
-                Cyl(o, Mat.Metal, -0.0115f, 0, 0.0115f, 0.05f, 0.25f); Cyl(o, Mat.Metal, 0.0115f, 0, 0.0115f, 0.05f, 0.25f);
-                Box(o, Mat.Metal, -0.025f, 0.025f, -0.024f, 0.014f, -0.01f, 0.07f);
-                Box(o, Mat.Wood, -0.021f, 0.021f, -0.03f, -0.008f, 0.08f, 0.17f);
-                Box(o, Mat.Wood, -0.016f, 0.016f, -0.12f, -0.018f, -0.05f, 0.0f);
-                Box(o, Mat.Metal, -0.003f, 0.003f, -0.05f, -0.024f, 0.02f, 0.05f);
+                // short and chunky in bright steel, as the prerelease screenshots draw it (seen from behind: a round action with the
+                // hammer dark in its back, polished bands above and below it, the barrels' dark rib and mouths on top), two stubby
+                // barrels, and a thick grip cut down from the stock, running back under the hand
+                Cyl(o, Mat.Silver, 0, 0.016f, 0.019f, -0.03f, 0.07f, 10);
+                Box(o, Mat.Bore, -0.0045f, 0.0045f, 0.014f, 0.028f, -0.036f, -0.028f);
+                Box(o, Mat.Chrome, -0.015f, 0.015f, 0.034f, 0.04f, -0.028f, 0.07f);
+                Box(o, Mat.Chrome, -0.015f, 0.015f, -0.007f, -0.001f, -0.028f, 0.06f);
+                Box(o, Mat.Silver, -0.012f, 0.012f, -0.026f, -0.004f, -0.02f, 0.06f);
+                Cyl(o, Mat.Silver, -0.0095f, 0.024f, 0.0095f, 0.07f, 0.16f, 8); Cyl(o, Mat.Silver, 0.0095f, 0.024f, 0.0095f, 0.07f, 0.16f, 8);
+                Cyl(o, Mat.Bore, -0.0095f, 0.024f, 0.007f, 0.16f, 0.163f, 8); Cyl(o, Mat.Bore, 0.0095f, 0.024f, 0.007f, 0.16f, 0.163f, 8);
+                Box(o, Mat.Metal, -0.012f, 0.012f, 0.04f, 0.05f, 0.05f, 0.16f);
+                Box(o, Mat.Silver, -0.014f, 0.014f, -0.1f, -0.02f, -0.08f, 0.0f);
                 break;
             case HandKind.Ingram:
                 // a squat box of a machine pistol, its magazine down through the grip, a stub of a barrel
@@ -572,14 +581,16 @@ public static class HandArt
         float lit = MathF.Max(0, Vector3.Dot(n, Light));
         float k = 0.3f + 0.8f * lit;
         var h = Vector3.Normalize(Light + new Vector3(0, 0, -1));
-        float spec = m is Mat.Metal or Mat.Olive or Mat.Glass ? MathF.Pow(MathF.Max(0, Vector3.Dot(n, h)), 12) : 0;
+        float spec = m is Mat.Metal or Mat.Olive or Mat.Glass or Mat.Silver or Mat.Chrome ? MathF.Pow(MathF.Max(0, Vector3.Dot(n, h)), 12) : 0;
         int C(int v) => Math.Clamp((int)(v * k + 170 * spec), 0, 255);
         var c = (C(b.R), C(b.G), C(b.B));
         // the 1997 look's steel in the .45's own colours, nearest in brightness
-        if (retro && m == Mat.Metal && metal.Count > 0)
+        if (retro && m is Mat.Metal or Mat.Silver or Mat.Bore or Mat.Chrome && metal.Count > 0)
         {
             float l = Luma(c);
-            return metal.OrderBy(x => MathF.Abs(Luma(x) - l)).First();
+            // the bright steel in the .45's greys only (its highlights run to cream)
+            var from = m is Mat.Silver or Mat.Chrome ? metal.Where(x => Math.Max(x.R, Math.Max(x.G, x.B)) - Math.Min(x.R, Math.Min(x.G, x.B)) < 24).ToList() : metal;
+            if (from.Count > 0) return from.OrderBy(x => MathF.Abs(Luma(x) - l)).First();
         }
         return Q(c, retro);
     }

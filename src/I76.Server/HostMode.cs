@@ -2,6 +2,7 @@ using I76.Formats.Assembly;
 using I76.Formats.Mission;
 using I76.Formats.Vfs;
 using I76.Net;
+using I76.Sim.Damage;
 using I76.Sim.Missions;
 using I76.Sim.Save;
 using I76.Sim.Session;
@@ -98,6 +99,8 @@ public interface IModeHost
     int? HostSlot { get; }
     /// <summary>A net event for the clients, in order.</summary>
     void Emit(NetEvent e);
+    /// <summary>A driver's car was destroyed (with its cause), or came back (a respawn, or a regeneration): for the observation only.</summary>
+    void ObserveDriverLifecycle(Vehicle car, bool respawn, bool regen = false, DeathCause cause = DeathCause.Unspecified);
     void Log(string text);
     /// <summary>A car came into the game with its definition (the clients are told by a spawn event at the tick's end).</summary>
     void Spawned(Vehicle car, string def);

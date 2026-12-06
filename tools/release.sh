@@ -10,7 +10,7 @@
 # .NET data folder (self-contained: the player needs no .NET), the dedicated server (launcher i26-server[.exe]; its few files sit in the data folder, sharing the runtime), README.txt and
 # THIRD-PARTY-NOTICES.txt. No game data.
 #
-# Every export's assemblies, and the dedicated server's, are compiled ahead (ReadyToRun: I26ReadyToRun=true, game/I76.Game.csproj
+# The Linux, Linux arm64 and macOS exports' assemblies, and their dedicated servers', are compiled ahead (ReadyToRun: I26ReadyToRun=true, game/I76.Game.csproj
 # and tools/I76.Server/I76.Server.Tool.csproj): a load runs a tenth of the JIT, and the first picture of m01 comes 0.6 s sooner
 # (Linux, against the same build without it; both with Boot/JitWarm). The first hit and death need no JIT either way; the first
 # shot's frame still compiles ~20 ms of generic collections over value types from other assemblies (List<(..., Transform3D, bool)>,
@@ -20,6 +20,8 @@
 # runs it in place of the NuGet package's, a generic Linux binary that NixOS cannot run. The same one runs on NixOS and on the
 # GitHub runners (Ubuntu with Nix): no FHS shell, nothing built. Each data folder is checked to hold ReadyToRun code for its
 # target (r2rcheck below).
+# Windows is left out (its export and win-x64 server are plain IL, as up to 0.13.0): its ReadyToRun builds, new unsigned native
+# code in every DLL, tripped Windows Defender's heuristics on download in Chrome and Firefox. JitWarm covers it as before.
 #
 # The arm64 zip (executable i26.arm64, Godot's name for it) is the Linux game and server again, for aarch64 machines
 # (a Pi 4/5, an ARM laptop, Asahi). ARM GPUs generally lack BC7/S3TC, so its pck carries the ETC2/ASTC texture
@@ -122,7 +124,7 @@ logged import run godot-mono --headless --path game --import || echo "(the impor
 (unset RuntimeFrameworkVersion I26ReadyToRun; cd game && logged dev-build run dotnet build) || { echo "the dev build for the ground pack failed: run dotnet build in game/" >&2; exit 1; }
 (unset RuntimeFrameworkVersion I26ReadyToRun; run godot-mono --headless --path game -- --bake-ground-pack "$here/game/ground/pack.bin") || { echo "baking the ground pack failed" >&2; exit 1; }
 [ -s game/ground/pack.bin ] || { echo "game/ground/pack.bin is missing" >&2; exit 1; }
-run godot-mono --headless --path game --export-release "Windows x64"
+(unset I26ReadyToRun; run godot-mono --headless --path game --export-release "Windows x64")   # not ReadyToRun (top)
 run godot-mono --headless --path game --export-release "Linux x86_64"
 # the macOS export (arm64 half of the universal binary) wants the ETC2/ASTC texture variants imported; the project
 # setting is turned on only now, so the Windows and Linux pcks above stay as they were (the mac one is a separate pck)
@@ -147,7 +149,8 @@ rids=(win-x64 linux-x64 linux-arm64)
 for rid in "${rids[@]}"; do
     log=$cache/server-publish-$rid.log
     rm -rf "$cache/server-$rid" "$cache/server-art-$rid"
-    run dotnet publish tools/I76.Server/I76.Server.Tool.csproj -c Release -r $rid --self-contained \
+    r2r=true; [ $rid = win-x64 ] && r2r=false   # the Windows server is plain IL, as its game (top)
+    I26ReadyToRun=$r2r run dotnet publish tools/I76.Server/I76.Server.Tool.csproj -c Release -r $rid --self-contained \
         -p:DebugType=none -o "$cache/server-$rid" --artifacts-path "$cache/server-art-$rid" >"$log" 2>&1 || { tail -30 "$log" >&2; echo "server publish ($rid) failed" >&2; exit 1; }
 done
 
@@ -242,12 +245,12 @@ if not ours: sys.exit("no assemblies of ours found in " + " ".join(paths))
 print(f"{len(ours)} assemblies ReadyToRun for {want} ({', '.join(sorted(set(ours)))}), runtime's {rt} too")
 PY
 }
-for t in windows-x64:win linux-x64:linux linux-arm64:linux-arm64; do
+for t in linux-x64:linux linux-arm64:linux-arm64; do   # Windows is plain IL (top)
     echo -n "${t#*:} export: "; r2rcheck "${t%:*}" "$out"/${t#*:}/data_I76.Game_*
 done
 for rid in "${rids[@]}"; do
-    t=$rid; [ $rid = win-x64 ] && t=windows-x64
-    echo -n "server ($rid): "; r2rcheck "$t" "$cache/server-$rid"
+    [ $rid = win-x64 ] && continue   # plain IL (top)
+    echo -n "server ($rid): "; r2rcheck "$rid" "$cache/server-$rid"
 done
 
 # 4. nothing that must not ship

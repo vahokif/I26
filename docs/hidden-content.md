@@ -413,7 +413,8 @@ A joke, as the Cup Holders: no effect on the game. With it fitted (and whole), t
 mouth (`DobbsPipe`): our own model, made in code (a straight billiard: a turned bowl, one straight stem from the bit in the teeth, centred just below the eye, foreshortened up from the view's bottom edge to the bowl, a lit
 coal; not the SubGenius artwork), the bowl low in the view and a little right of its centre (the pipe tilted from the centred bit, so its stem
 leaves the view right of the 3D dash's gear readout), hanging from the cockpit eye so it turns with every glance and
-the free look, on the interior's layer (the mirror leaves it out). A faint wisp rises from the bowl: a few slow puffs of the
+the free look, on the interior's layer (the mirror leaves it out), drawn shrunk toward the eye (the same picture from it) so that it
+lies nearer than the arm raised to the right window, whose frames are a card in the cabin. A faint wisp rises from the bowl: a few slow puffs of the
 original's white damage-smoke sprite (`xwp1`), drawing only. The 2D dash (F1's other cockpit mode), the binoculars, the chase and hood views, a script's camera and the
 weapon camera do not show it (`OwnCar.PipeShown`). The modern look's bowl is smooth varnished briar with a grain made in code; the
 1997 look's is eight-faceted, flat colours with the light baked in.

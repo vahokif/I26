@@ -27,6 +27,14 @@ public partial class DobbsPipe : Node3D
 
     private const float BowlH = 0.042f, Rim = 0.0165f, Bore = 0.0105f, Coal = 0.033f;
 
+    /// <summary>
+    /// The pipe (and its wisp) is drawn shrunk toward the eye by this much, which looks the same from it and puts it nearer than the
+    /// arm raised to the right window: that arm's frames are a card 0.14 to 0.21 m from the eye, the bowl about 0.25 m, so the card
+    /// was drawn over the pipe in the driver's mouth. Shrunk, the bowl is about 0.11 m away (the near plane is 0.05; what of the stem
+    /// comes nearer is below the view), the whole pipe within 0.13 m. No extra pass: the depth buffer does it.
+    /// </summary>
+    public const float Nearer = 0.45f;
+
     private MeshInstance3D? _mesh;
     private bool? _built1997;
 
@@ -38,6 +46,7 @@ public partial class DobbsPipe : Node3D
     {
         if (_built1997 == faithful) return;
         _built1997 = faithful;
+        Scale = Vector3.One * Nearer;
         _mesh?.QueueFree();
         _mesh = new MeshInstance3D { Name = "Pipe", Mesh = MakeMesh(faithful), Layers = layers, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(_mesh);

@@ -74,22 +74,30 @@ public class SmokeScreenTests
         Assert.False(WeaponRestrictions.Parse("goilslck", vfs, out _)!.Restricts(6, 1));
     }
 
-    /// <summary>The base game's checklist (made from the install) has a line for it, and the droppers still all fit (their header a line higher).</summary>
+    /// <summary>
+    /// WEAPON RESTRICTIONS: on neither game's weapons page (the base game's droppers keep their place, the Car-E-Racer too) but on
+    /// the restored weapons' page (MORE), under its droppers' header.
+    /// </summary>
     [Fact]
-    public void TheBaseChecklistHasALineForItAndKeepsTheCarERacer()
+    public void TheChecklistPutsItOnTheRestoredWeaponsPage()
     {
-        if (Base is not { } dir) return;
-        var vfs = new AssetVfs(new GameInstall(dir));
-        var rows = RestrictionChecklist.FromInstall(vfs, nitro: false);
-        var smoke = Assert.Single(rows, r => r.Class == 6 && r.Tier == 1);
-        Assert.Equal(("Smoke Screen", 1), (smoke.Name, smoke.Column));
-        Assert.Contains(rows, r => r.Class == 6 && r.Tier == 6);
-        var droppers = rows.Where(r => r.Class == 6).ToList();
-        Assert.Equal(11, droppers.Single(r => r.IsHeader).Row);
-        Assert.Equal(17, droppers.Max(r => r.Row));
-        Assert.Equal(droppers.Count, droppers.Select(r => r.Row).Distinct().Count());
-        // the flamethrowers above keep their place and no line is shared
-        Assert.All(rows.Where(r => r.Column < 3).GroupBy(r => r.Row), g => Assert.Single(g.Select(r => r.Group).Distinct()));
+        foreach (var dir in new[] { Base, Nitro })
+        {
+            if (dir is null) continue;
+            var vfs = new AssetVfs(new GameInstall(dir));
+            bool nitro = vfs.Install.IsNitro;
+            var main = RestrictionChecklist.FromInstall(vfs, nitro);
+            Assert.DoesNotContain(main, r => r is { Class: 6, Tier: 1 });
+            if (!nitro)
+            {
+                Assert.Equal(12, main.Single(r => r.IsHeader && r.Class == 6).Row);
+                Assert.Contains(main, r => r is { Class: 6, Tier: 6 });
+            }
+            var more = RestrictionChecklist.RestoredRows(vfs);
+            var smoke = Assert.Single(more, r => r is { Class: 6, Tier: 1 });
+            Assert.Equal(("Smoke Screen", 4), (smoke.Name, smoke.Column));
+            Assert.Contains(more, r => r.IsHeader && r.Class == 6 && r.Column == 3 && r.Row < smoke.Row);
+        }
     }
 
     /// <summary>A car with the Smoke Screen on its dropper mount (the Piranha's oil slick taken off), the only human, on flat ground.</summary>

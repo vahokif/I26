@@ -14,7 +14,8 @@ using I76.Server;
 //       [--restrict a,b,c]        WEAPON RESTRICTIONS (docs/hidden-content.md): weapons no car may bring, by all, a group (slugs,
 //                                 mortars, missiles, flames, droppers, handhelds), a hand-held (sawedoff, ingram, m79, molotov), a .gdf
 //                                 (gchades, tdumb) or class:tier; a join whose car
-//                                 carries one is refused, naming them. Hidden weapons are named the same way (gchades, gscherub...).
+//                                 carries one is refused, naming them. Hidden weapons are named the same way (gchades, gscherub...),
+//                                 the restored cut ones too (gsmoke, gcrater, gcdevolv, tcdevolv, gfuds, tfuds).
 //                                 Specials too (the port's): specials (every one), jammer, nitro, blower, exhaust, bumper, curb,
 //                                 mudflaps, seats, cupholders, mary, covers (or the garage's name without spaces: radarjammer, spc01).
 //       [--turrets]               Unlim. Turrets: cars may carry several turrets, each on a roof mount (off: a joining car with a second one is refused, a bot loses the extras).

@@ -213,9 +213,9 @@ public sealed class RestrictionChecklist
     /// the five classes the pickers offer, the complete hidden ones too, one line per weapon (its gun's box in the STD column, its
     /// turret's in the TRT column, the gun's name), grouped by class under a header as the Nitro table groups them and set out the way
     /// it is: missiles, flamethrowers and droppers down the left half (headers from rows 0, 6 and 12), slug throwers and arc-fire
-    /// launchers down the right (rows 0 and 7), a group lower where the one above runs long, or a line higher (no blank line above
-    /// its header) where it would run past the foot; All Weapons on the right's last row. Lines past a half's foot are left out
-    /// (their header still covers them).
+    /// launchers down the right (rows 0 and 7), a group lower where the one above runs long; All Weapons on the right's last row.
+    /// Lines past a half's foot are left out (their header still covers them). The restored cut weapons are not on it: they have
+    /// a page of their own (<see cref="RestoredRows"/>).
     /// </summary>
     public static List<RestrictionRow> FromInstall(AssetVfs vfs, bool nitro)
     {

@@ -137,24 +137,49 @@ public class RestoredWeaponTests(Xunit.Abstractions.ITestOutputHelper log)
         }
     }
 
+    /// <summary><c>--restrict</c> names every restored weapon by its file, next to the groups, the hand-helds and the specials.</summary>
+    [Fact]
+    public void TheCommandLineNamesThemAll()
+    {
+        foreach (var vfs in Installs())
+        {
+            var w = WeaponRestrictions.Parse("gsmoke,gcrater,gcdevolv,tcdevolv.gdf,gfuds,tfuds,m79,jammer", vfs, out var err);
+            Assert.True(w is not null, err);
+            foreach (var (c, t) in new[] { (6, 1), (6, 7), (2, 9), (2, 109), (5, 4), (5, 104), (1, 3) }) Assert.True(w!.Restricts(c, t), $"{c}:{t}");
+            Assert.False(w!.Restricts(6, 6));
+            Assert.NotNull(w.RestrictsHand("hm79"));
+            Assert.NotEmpty(w.Specials);
+            Assert.True(WeaponRestrictions.Parse("droppers,handhelds,6:7,specials", vfs, out _)!.Restricts(6, 7));
+        }
+    }
+
     [Fact]
     public void TheChecklistGivesThemAPageOfTheirOwn()
     {
         foreach (var vfs in Installs())
         {
             var main = RestrictionChecklist.FromInstall(vfs, vfs.Install.IsNitro);
-            Assert.DoesNotContain(main, r => r.Name is "Devolver" or "Unhappiness DS");
+            Assert.DoesNotContain(main, r => r.Name is "Devolver" or "Unhappiness DS" or "Smoke Screen" or "Craterizer");
             var more = RestrictionChecklist.RestoredRows(vfs);
             log.WriteLine(string.Join(", ", more.Select(r => $"{r.Column}:{r.Row} {r.Name} {r.Class}/{r.Tier}")));
             Assert.Contains(more, r => (r.Class, r.Tier, r.Column) == (2, 9, 1));
             Assert.Contains(more, r => (r.Class, r.Tier, r.Column) == (2, 109, 2));
             Assert.Contains(more, r => (r.Class, r.Tier) == (5, 4));
             Assert.Contains(more, r => (r.Class, r.Tier) == (5, 104));
+            // the droppers down the right half: the Smoke Screen and the Craterizer, each a box of its own under All Droppers
+            Assert.Contains(more, r => r is { Class: 6, Tier: -1, Column: 3, Row: 0 });
+            Assert.Contains(more, r => r is { Class: 6, Tier: 1, Column: 4, Row: 1 });
+            Assert.Contains(more, r => r is { Class: 6, Tier: 7, Column: 4, Row: 2 });
+            Assert.Equal(more.Count, more.Select(r => (r.Column, r.Row)).Distinct().Count());
             // the boxes on both pages are one list: a header on the first page ticks the restored ones too
             var list = new RestrictionChecklist([.. main, .. more]);
             list.Toggle(main.FindIndex(r => r.Class == 2 && r.IsHeader));
             Assert.True(list.Checked[main.Count + more.FindIndex(r => r.Tier == 109)]);
             Assert.True(list.Build().Restricts(2, 9));
+            // and the MORE page's droppers' header ticks the weapons page's droppers
+            list.Toggle(main.Count + more.FindIndex(r => r.Class == 6 && r.IsHeader));
+            Assert.True(list.Checked[main.FindIndex(r => r.Class == 6 && !r.IsHeader)]);
+            Assert.True(list.Build().Restricts(6, 7));
             // the restored rows keep the base game's page as it was (the Car-E-Racer still on it)
             if (!vfs.Install.IsNitro) Assert.Contains(main, r => r.Class == 6 && r.Tier == 6);
         }

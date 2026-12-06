@@ -172,9 +172,8 @@ public static class HiddenContent
     /// The checklist rows the port adds for the complete hidden weapons, in the art's empty lines (docs/hidden-content.md §5):
     /// Cherub and Pyro-Tomic under missiles and flamethrowers (STD, TRT), HADES, the Tank Cannon, the Car-E-Racer and the
     /// Howitzer (TRT) at the foot of the right half, which then is full: the gunner MGs have no line of their own (All Slug
-    /// Throwers and All Weapons cover them), nor has the restored Smoke Screen (All Droppers and All Weapons cover it; the left
-    /// half is full too); the port's Craterizer has its box in the Car-E-Racer's line, in the column a turret's would take, and
-    /// the line is labelled with both names. Named from the install's .gdf files; those it lacks are left out.
+    /// Throwers and All Weapons cover them). The restored cut weapons, for which the art has no line left, are on a page of their own
+    /// (<see cref="RestrictionChecklist.RestoredRows"/>). Named from the install's .gdf files; those it lacks are left out.
     /// </summary>
     public static List<RestrictionRow> ChecklistRows(AssetVfs vfs)
     {
@@ -189,7 +188,6 @@ public static class HiddenContent
         Add("gchades", 1, 4, 13); Add("tchades", 1, 5, 13);
         Add("gtktank", 1, 4, 14);
         Add("gceracer", 5, 4, 15);
-        Add(I76.Formats.Bwd2.CutWeapons.CraterizerFile, 5, 5, 15);   // the art has no line left: beside the Car-E-Racer, the row named for both
         Add("tthowitz", 2, 5, 16);
         return rows;
     }

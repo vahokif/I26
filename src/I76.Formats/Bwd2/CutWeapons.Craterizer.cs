@@ -1,22 +1,14 @@
 using System.Buffers.Binary;
 using System.Text;
-using I76.Formats.Vfs;
 
 namespace I76.Formats.Bwd2;
 
-/// <summary>
-/// Parts the PARTS CATALOG lists as "Call !" (never shipped) that the port makes, offered with Hidden Weapons &amp; Cars
-/// (docs/hidden-content.md). Their definitions are made in memory when the archive is asked for them, from a shipped part of the
-/// same kind with the port's numbers written over it; nothing is written to the install, and an install's own file of the name wins.
-/// <para>
-/// The Craterizer (<c>gcrater.gdf</c>): a dropper (class 6, tier 7) whose round (kind 0x13, the original's round kind with code
-/// and no weapon) settles on the ground, blinks for its fuse and blows a crater (Combat.Craterizer). Made from the Landmines
-/// (<c>glandmin.gdf</c>): their dropper geometry, drop sound and ordnance, with the port's name, numbers, kind, blueprint (the
-/// catalogue's seventh dropper drawing, <c>drp07</c>, which no shipped part uses), plate names and, on the ground, a car's death
-/// explosion and its sound (<c>xcarx1.xdf</c>, <c>vexplode.wav</c>) for its blast.
-/// </para>
-/// </summary>
-public static class CutParts
+// The Craterizer (gcrater.gdf): a dropper (class 6, tier 7) whose round (kind 0x13, the original's round kind with code and no
+// weapon) settles on the ground, blinks for its fuse and blows a crater (Combat.Craterizer). Made from the Landmines (glandmin.gdf):
+// their dropper geometry, drop sound and ordnance, with the port's name, numbers, kind, blueprint (the catalogue's seventh dropper
+// drawing, drp07, which no shipped part uses), plate names and, on the ground, a car's death explosion and its sound (xcarx1.xdf,
+// vexplode.wav) for its blast.
+public static partial class CutWeapons
 {
     public const string CraterizerFile = "gcrater.gdf";
     /// <summary>The Craterizer's round kind: 0x13, a dropped object that settles (start speed 5), left unused by the original.</summary>
@@ -33,19 +25,6 @@ public static class CutParts
     public const float CraterizerDelay = 3f;       // s after a drop
     public const float CraterizerRate = 0.5f;      // drops a second
     public const uint CraterizerAmmo = 4;
-
-    /// <summary>The parts this archive can be given (an install with the part to build from), by file name.</summary>
-    public static IEnumerable<string> Names(AssetVfs vfs)
-    {
-        if (vfs.Exists("glandmin.gdf")) yield return CraterizerFile;
-    }
-
-    /// <summary>The file's bytes if it is one of the port's parts and the install has what it is made from; else null.</summary>
-    public static byte[]? Make(AssetVfs vfs, string name)
-    {
-        if (!name.Equals(CraterizerFile, StringComparison.OrdinalIgnoreCase)) return null;
-        return vfs.TryRead("glandmin.gdf") is { } mine ? Craterizer(mine) : null;
-    }
 
     /// <summary>The Craterizer's .gdf made from the Landmines' (a 1997 CD's shorter GDFC grows to the 1998 struct, for the plates).</summary>
     public static byte[]? Craterizer(byte[] landmines)
@@ -90,13 +69,5 @@ public static class CutParts
         BinaryPrimitives.WriteInt32LittleEndian(h[4..], payload.Length + Bwd2File.HeaderSize);
         o.Write(h);
         o.Write(payload);
-    }
-
-    private static void U32(byte[] p, int at, uint v) => BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(at), v);
-    private static void F32(byte[] p, int at, float v) => BinaryPrimitives.WriteSingleLittleEndian(p.AsSpan(at), v);
-    private static void Str(byte[] p, int at, int width, string s)
-    {
-        p.AsSpan(at, width).Clear();
-        Encoding.Latin1.GetBytes(s.AsSpan(0, Math.Min(s.Length, width)), p.AsSpan(at, width));
     }
 }

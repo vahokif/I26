@@ -77,9 +77,6 @@ public sealed class AssetVfs
                 if (Path.GetFileName(p) is { } n && !n.StartsWith('.')) _map.TryAdd(n, new AssetSource.Loose(n, p));
         // a map downloaded from a network game's host (GameInstall.MapDir): its files are the host's, over everything on disk
         if (install.MapDir is { } dl && Directory.Exists(dl)) AddLoose(dl);
-        // the port's restored cut weapons, made in memory from their donors (Bwd2.RestoredWeapons); a file on disk of that name wins
-        foreach (var (n, d) in Bwd2.RestoredWeapons.Build(n => _map.GetValueOrDefault(n) is { } s ? Read(s) : null))
-            _map.TryAdd(n, new AssetSource.Memory(n, d));
     }
 
     /// <summary>Whether the install's archive (the ZFS and its paks) has a file of this name: stock data, whatever overrides it on disk.</summary>
@@ -115,26 +112,23 @@ public sealed class AssetVfs
 
     public IReadOnlyDictionary<string, List<string>> PakDuplicates => _pakDup;
     public IEnumerable<string> Names => _map.Keys.Union(Addon.Keys, StringComparer.OrdinalIgnoreCase)
-        .Union(Bwd2.CutWeapons.Builders.Keys.Where(n => Cut(n) is not null), StringComparer.OrdinalIgnoreCase).Union(Bwd2.CutParts.Names(this), StringComparer.OrdinalIgnoreCase);
-    public bool Exists(string name) => Addon.ContainsKey(name) || _map.ContainsKey(name) || Cut(name) is not null || Made(name) is not null;
+        .Union(Bwd2.CutWeapons.Builders.Keys.Where(n => Cut(n) is not null), StringComparer.OrdinalIgnoreCase);
+    public bool Exists(string name) => Addon.ContainsKey(name) || _map.ContainsKey(name) || Cut(name) is not null;
     public AssetSource? Locate(string name) => Addon.TryGetValue(name, out var a) ? new AssetSource.Memory(name, a)
         : _map.GetValueOrDefault(name) ?? (name.Equals("vuchuey.vdf", StringComparison.OrdinalIgnoreCase) ? _map.GetValueOrDefault("vuhuey.vdf") : null)
-        ?? (Cut(name) is { } c ? new AssetSource.Memory(name, c) : null)
-        ?? (Made(name) is { } m ? new AssetSource.Memory(name, m) : null);
+        ?? (Cut(name) is { } c ? new AssetSource.Memory(name, c) : null);
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]?> _cut = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// A restored cut weapon's definition (<see cref="Bwd2.CutWeapons"/>), made once from this install's own files; null for any
+    /// A restored cut weapon's definition (<see cref="Bwd2.CutWeapons"/>: the Smoke Screen, the Devolver and the Unhappiness Delivery
+    /// System with their turrets, the Craterizer), made the first time it is asked for from this install's own files; null for any
     /// other name or when the install lacks what it is made from. A file of the name on disk or in the archive comes first.
     /// </summary>
     private byte[]? Cut(string name) => Bwd2.CutWeapons.Builders.TryGetValue(name, out var build)
         ? _cut.GetOrAdd(name, _ => build(n => Addon.TryGetValue(n, out var a) ? a : _map.GetValueOrDefault(n) is { } s ? Read(s) : null))
         : null;
 
-    // the port's own parts (Bwd2.CutParts: the catalogue's "Call !" items), made in memory the first time they are asked for
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]?> _made = new(StringComparer.OrdinalIgnoreCase);
-    private byte[]? Made(string name) => name.EndsWith(".gdf", StringComparison.OrdinalIgnoreCase) ? _made.GetOrAdd(name, n => Bwd2.CutParts.Make(this, n)) : null;
     // vuchuey.vdf: the base game's shell names it for the Phaedra Rattler's "retpocileh" secret, but no such file ships (Nitro's
     // shell says vuhuey.vdf); variants saved by older builds of ours carry the base spelling, so it reads as the Huey.
     public IReadOnlyList<PakMember> PakMembers(string stem) => _pakMembers[stem];

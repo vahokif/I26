@@ -212,7 +212,7 @@ public sealed partial class Combat
             if (FlameEntersBox(v, p, d) is not { } t) continue;
             any = true;
             Sink?.Apply(v, Packet(), Local(v, p + d * t));
-            if (RestoredWeapons.IsUds(f.Weapon.Def)) Ignite(v, f.Owner, f.Damage, p + d * t);
+            if (CutWeapons.IsUds(f.Weapon.Def)) Ignite(v, f.Owner, f.Damage, p + d * t);
         }
         if (World.Ground is IHasStatics hs)
             foreach (var o in hs.World.Objects)
@@ -313,7 +313,7 @@ public sealed partial class Combat
             if (_cosmetic) return false;
             if (victim is Vehicle v && r.Kind == 0xc) Oil(v);
             if (victim is Vehicle cv && r.Kind == 0xe) Damage?.CaltropTyreHit(cv, r.Pos);
-            if (victim is Vehicle bv && r.Kind == 0x11 && RestoredWeapons.IsUds(r.Def)) Ignite(bv, r.Shooter, r.Shooter.Armory?.Weapons.FirstOrDefault(w => w.Def == r.Def)?.Damage ?? (int)r.Def.Damage, at);
+            if (victim is Vehicle bv && r.Kind == 0x11 && CutWeapons.IsUds(r.Def)) Ignite(bv, r.Shooter, r.Shooter.Armory?.Weapons.FirstOrDefault(w => w.Def == r.Def)?.Damage ?? (int)r.Def.Damage, at);
             OnHitOnce(r, victim, at, up, node);
         }
         return false;

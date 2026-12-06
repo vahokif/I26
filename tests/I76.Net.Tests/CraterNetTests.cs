@@ -32,7 +32,7 @@ public partial class CombatEffectsTests
     {
         if (HostTests.InstallDir is not { } install) return;
         var vfs = new AssetVfs(new GameInstall(install));
-        var def = GizmoDef.Read(CutParts.CraterizerFile, vfs.Read(CutParts.CraterizerFile))!;
+        var def = GizmoDef.Read(CutWeapons.CraterizerFile, vfs.Read(CutWeapons.CraterizerFile))!;
         var host = new MeleeHost(new ServerOptions { Install = install, Arena = "m01", Seed = 3 });
         var seat = host.Join("a", "vppirna1.vcf", 0);
         var c = Connect(host, seat, HostTests.Mirror("m01"));

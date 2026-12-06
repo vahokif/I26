@@ -11,7 +11,7 @@ public partial class CarNode
         for (int i = 0; i < m.Gizmos.Count; i++)
         {
             var (_, g, hp) = m.Gizmos[i];
-            if (!I76.Formats.Bwd2.RestoredWeapons.IsDevolver(g)) continue;
+            if (!I76.Formats.Bwd2.CutWeapons.IsDevolver(g)) continue;
             AddDrum(i, Coords.ToGodot(I76.Sim.Weapons.Armory.MuzzleOn(g, hp, g.StyleOn(hp)).T));
         }
     }

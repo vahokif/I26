@@ -3,17 +3,14 @@ using System.Text;
 
 namespace I76.Formats.Bwd2;
 
-/// <summary>
-/// The port's weapons for the PARTS CATALOG's cut "Call !" items whose names alone survive (docs/hidden-content.md §6): the
-/// Devolver, a six-shot revolver cannon, and the Unhappiness Delivery System, a sticky napalm thrower, each with the turret twin
-/// the catalogue's footnote promises. No .gdf of theirs ever shipped, so each is made here, in memory, from a shipped donor's
-/// file (its model, muzzle points, ordnance and effects) with the numbers below written over its GDFC. The install's archive is
-/// never written; <see cref="Vfs.AssetVfs"/> serves the result under the names below, and only where the donor is present.
-/// </summary>
-public static class RestoredWeapons
+// The port's weapons for the PARTS CATALOG's cut "Call !" items whose names alone survive (docs/hidden-content.md §6): the
+// Devolver, a six-shot revolver cannon, and the Unhappiness Delivery System, a sticky napalm thrower, each with the turret twin
+// the catalogue's footnote promises. No .gdf of theirs ever shipped, so each is made from a shipped donor's file (its model, muzzle
+// points, ordnance and effects) with the numbers below written over its GDFC.
+public static partial class CutWeapons
 {
-    /// <summary>One made weapon: its file, the donor it is made from and the GDFC fields written over the donor's.</summary>
-    public sealed record Spec(
+    /// <summary>One made gun or turret: its file, the donor it is made from and the GDFC fields written over the donor's.</summary>
+    public sealed record GunSpec(
         string File, string Donor, string Name, uint Class, uint Tier, uint Damage, uint HitPoints, float Mass, string Code,
         float Life, float Delay, float Rate, uint Burst, float Speed, uint Ammo, float Spread, string Flash, string Sound, string Plate)
     {
@@ -35,7 +32,7 @@ public static class RestoredWeapons
     /// 45 and the Pyro-Tomic's 60), at class 5 tier 4; its stream is shorter and what it touches keeps burning (Combat), and the
     /// fire-dropper's ground fire is its puddles' model.
     /// </summary>
-    public static readonly Spec[] All =
+    public static readonly GunSpec[] Guns =
     [
         new("gcdevolv.gdf", "gcheavy.gdf", "Devolver", 2, 9, 130, 600, 175, "slg06", 2.5f, 3f, 4f, Cylinder, 200, 180, 0.3f, "xmuzz1.xdf", "whcan.wav", "devolvr") { Scale = 1.2f },
         new("tcdevolv.gdf", "tcheavy.gdf", "Devolver Turret", 2, 109, 130, 600, 175, "slg06", 2.5f, 3f, 4f, Cylinder, 200, 180, 0.3f, "xmuzz1.xdf", "whcan.wav", "devolvr_trt") { Scale = 1.2f },
@@ -43,11 +40,11 @@ public static class RestoredWeapons
         new("tfuds.gdf", "tfheavy.gdf", "Unhappiness Trt", 5, 104, 50, 600, 110, "flm04", 9f, 0f, 20f, 1, 5, 550, 0.01f, "null", "whflame.wav", "uds_trt") { OrdnanceModelFrom = "gfirdrop.gdf" },
     ];
 
-    /// <summary>The made weapon of this file name (with or without .gdf), or null.</summary>
-    public static Spec? Of(string? gdf)
+    /// <summary>The made gun or turret of this file name (with or without .gdf), or null.</summary>
+    public static GunSpec? GunOf(string? gdf)
     {
         if (string.IsNullOrEmpty(gdf)) return null;
-        foreach (var s in All)
+        foreach (var s in Guns)
             if (s.File.Equals(gdf, StringComparison.OrdinalIgnoreCase) || s.Stem.Equals(gdf, StringComparison.OrdinalIgnoreCase)) return s;
         return null;
     }
@@ -59,17 +56,10 @@ public static class RestoredWeapons
     public static bool IsUds(GizmoDef d) => d.Class == 5 && d.Tier % 100 == 4;
 
     /// <summary>The plate's sprite names in the weapon's GDFC (lit, unlit; 16 characters at most), with the low-resolution '3' every shipped one has.</summary>
-    public static (string On, string Off) PlateNames(Spec s) => ($"3{s.Plate}_on", $"3{s.Plate}_off");
-
-    /// <summary>The made files, from the donors <paramref name="read"/> finds (a donor it lacks makes nothing).</summary>
-    public static IEnumerable<(string Name, byte[] Data)> Build(Func<string, byte[]?> read)
-    {
-        foreach (var s in All)
-            if (Make(s, read) is { } d) yield return (s.File, d);
-    }
+    public static (string On, string Off) PlateNames(GunSpec s) => ($"3{s.Plate}_on", $"3{s.Plate}_off");
 
     /// <summary>A weapon's file from its donor's: the GDFC fields, the scaled model and muzzle points, the ordnance model.</summary>
-    public static byte[]? Make(Spec s, Func<string, byte[]?> read)
+    public static byte[]? MakeGun(GunSpec s, Func<string, byte[]?> read)
     {
         if (read(s.Donor) is not { } donor) return null;
         Bwd2File f;
@@ -110,7 +100,7 @@ public static class RestoredWeapons
         return [.. outp];
     }
 
-    private static void WriteGdfc(byte[] d, int p, int size, Spec s)
+    private static void WriteGdfc(byte[] d, int p, int size, GunSpec s)
     {
         void Str(int at, int width, string v)
         {

@@ -45,7 +45,7 @@ public sealed partial class Combat
     public const float PuddleReach = 2.5f;
 
     /// <summary>The most cross-sections a weapon's stream has.</summary>
-    public static int MaxLinks(Weapon w) => RestoredWeapons.IsUds(w.Def) ? UdsLinks : 19;
+    public static int MaxLinks(Weapon w) => CutWeapons.IsUds(w.Def) ? UdsLinks : 19;
 
     /// <summary>
     /// The Devolver's cylinder as its plate shows it: the rounds left of the burst under way, none while the cylinder reloads
@@ -55,7 +55,7 @@ public sealed partial class Combat
     {
         if (w.BurstLeft > 0) return w.BurstLeft;
         if (w.WaitA > 0 && w.Def.Delay > 0) return 0;
-        return System.Math.Min(RestoredWeapons.Cylinder, System.Math.Max(0, w.Ammo));
+        return System.Math.Min(CutWeapons.Cylinder, System.Math.Max(0, w.Ammo));
     }
 
     /// <summary>The burn on a car, or null.</summary>
@@ -114,7 +114,7 @@ public sealed partial class Combat
     /// </summary>
     private void UdsPuddles(Flame f, float dt)
     {
-        if (_cosmetic || !RestoredWeapons.IsUds(f.Weapon.Def) || f.Weapon.Def.Ordnance is not { } ord) return;
+        if (_cosmetic || !CutWeapons.IsUds(f.Weapon.Def) || f.Weapon.Def.Ordnance is not { } ord) return;
         f.Puddle += dt;
         if (f.Puddle < PuddleEvery) return;
         f.Puddle -= PuddleEvery;

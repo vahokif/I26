@@ -197,7 +197,7 @@ public partial class CraterView : Node3D
     }
 
     /// <summary>The fuse left: the simulation's own where it runs here, else (a network client's copy, never stepped) by when it was first seen.</summary>
-    private double FuseLeft(Round r, Bomb b) => r.Age > 0 ? r.Life : I76.Formats.Bwd2.CutParts.CraterizerFuse - (_t - b.Seen);
+    private double FuseLeft(Round r, Bomb b) => r.Age > 0 ? r.Life : I76.Formats.Bwd2.CutWeapons.CraterizerFuse - (_t - b.Seen);
 
     private void Bombs(double delta)
     {

@@ -12,7 +12,7 @@ namespace I76.Game.Sim;
 public partial class CombatView
 {
     /// <summary>The Devolver's heavy shot: the 30mm's sample pitched down; the napalm's hiss a little lower than the hose's.</summary>
-    public static float FirePitch(GizmoDef d) => RestoredWeapons.IsDevolver(d) ? 0.72f : RestoredWeapons.IsUds(d) ? 0.85f : 1f;
+    public static float FirePitch(GizmoDef d) => CutWeapons.IsDevolver(d) ? 0.72f : CutWeapons.IsUds(d) ? 0.85f : 1f;
 
     /// <summary>The cylinder swung home: the gear lever's clunk, pitched down.</summary>
     private const string ClunkSound = "vshif1a.wav";
@@ -35,7 +35,7 @@ public partial class CombatView
             if (v.Armory is not { } a) continue;
             foreach (var w in a.Weapons)
             {
-                if (!RestoredWeapons.IsDevolver(w.Def)) continue;
+                if (!CutWeapons.IsDevolver(w.Def)) continue;
                 int n = Combat.CylinderRounds(w);
                 if (_cylinders.TryGetValue(w, out int was) && was == 0 && n > 0) Clunk(v);
                 _cylinders[w] = n;

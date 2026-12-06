@@ -66,13 +66,13 @@ public partial class CombatEffectsTests
         var rig = new Rig(host, late: 2);
         rig.Clients.Add(ca);
         rig.Clients.Add(cb);
-        var uds = a.Player.Car.Armory!.Weapons.First(w => I76.Formats.Bwd2.RestoredWeapons.IsUds(w.Def));
+        var uds = a.Player.Car.Armory!.Weapons.First(w => I76.Formats.Bwd2.CutWeapons.IsUds(w.Def));
         var key = Key(a.Player.Car, w => w == uds);
         for (int i = 0; i < 40; i++) rig.Tick(c => c == ca ? new CarInput { Buttons = key } : default);
         Assert.True(host.Setup.Combat.Flames.Single(f => f.Owner == a.Player.Car).Count <= Combat.UdsLinks);
         int puddles = host.Setup.Combat.Rounds.Count(r => r.Kind == 0x11);
         Assert.True(puddles >= 3, $"{puddles} puddles");
-        Assert.InRange(cb.Combat.Rounds.Count(r => r.Kind == 0x11 && I76.Formats.Bwd2.RestoredWeapons.IsUds(r.Def)), puddles - 2, puddles);
+        Assert.InRange(cb.Combat.Rounds.Count(r => r.Kind == 0x11 && I76.Formats.Bwd2.CutWeapons.IsUds(r.Def)), puddles - 2, puddles);
         Assert.Contains(cb.Combat.Flames, f => f.Owner == cb.Mirror.Car(a.CarSerial) && f.Count <= Combat.UdsLinks);
 
         // b's car set burning on the server: both clients draw it burning, then not once it is out

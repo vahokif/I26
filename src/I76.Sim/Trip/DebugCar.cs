@@ -16,7 +16,7 @@ public static class DebugCar
 
     // the garage's own catalogue bans (GarageScreens.Catalogue): no tank or turret ordnance, no armour-piercing extras
     private static readonly string[] BannedWeapons = ["gh45", "gtktank", "gtptank", "tthowitz", "gchades", "tchades", "gscherub", "tscherub", "ggchem", "gs4get", "gsball", "tsball", "tm125mg", "tm125lmg", "gfpyro", "tfpyro"];
-    private static readonly string[] BannedDroppers = ["gcal", "gsmo", "gceracer", "gcrater"];
+    private static readonly string[] BannedDroppers = ["gcal", "gsmo", "gceracer"];
 
     /// <summary>
     /// <paramref name="basis"/> (a stock .vcf, e.g. vppirna1.vcf) with the strongest engine, suspension, brakes and tyres, every

@@ -69,7 +69,7 @@ public partial class NapalmModern : Node3D
         foreach (var s in _streams.Values) s.Alive = false;
         foreach (var (f, p) in live)
         {
-            if (!_streams.TryGetValue(f, out var s)) _streams[f] = s = new Stream { Style = Math.Clamp(f.Style, 0, 2), Uds = I76.Formats.Bwd2.RestoredWeapons.IsUds(f.Weapon.Def) };
+            if (!_streams.TryGetValue(f, out var s)) _streams[f] = s = new Stream { Style = Math.Clamp(f.Style, 0, 2), Uds = I76.Formats.Bwd2.CutWeapons.IsUds(f.Weapon.Def) };
             s.Alive = true; s.Count = f.Count; s.FirstHit = f.FirstHit;
             for (int i = 0; i < f.Count; i++) s.C[i] = (p[i * 3] + p[i * 3 + 1] + p[i * 3 + 2]) / 3f;
         }

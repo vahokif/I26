@@ -81,7 +81,7 @@ public partial class FlameStreams : Node3D
         }
         if (modern) { _modern.Update(delta, pts); return; }
         foreach (int part in (int[])[1, 2, 3])
-            foreach (var group in pts.GroupBy(x => (x.F.Style, Uds: I76.Formats.Bwd2.RestoredWeapons.IsUds(x.F.Weapon.Def))))
+            foreach (var group in pts.GroupBy(x => (x.F.Style, Uds: I76.Formats.Bwd2.CutWeapons.IsUds(x.F.Weapon.Def))))
             {
                 if (Material($"{Styles[group.Key.Style]}_{part}0{frame + 1}", group.Key.Uds) is not { } mat) continue;
                 bool begun = false;
@@ -103,7 +103,7 @@ public partial class FlameStreams : Node3D
                 if (begun) _im.SurfaceEnd();
             }
         // the end caps, one on the far cross-section of every segment
-        foreach (var group in pts.GroupBy(x => (x.F.Style, Uds: I76.Formats.Bwd2.RestoredWeapons.IsUds(x.F.Weapon.Def))))
+        foreach (var group in pts.GroupBy(x => (x.F.Style, Uds: I76.Formats.Bwd2.CutWeapons.IsUds(x.F.Weapon.Def))))
         {
             if (Material($"{Styles[group.Key.Style]}_401", group.Key.Uds) is not { } cap) continue;
             bool begun = false;

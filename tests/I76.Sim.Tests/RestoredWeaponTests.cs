@@ -79,13 +79,13 @@ public class RestoredWeaponTests(Xunit.Abstractions.ITestOutputHelper log)
     {
         foreach (var vfs in Installs())
         {
-            foreach (var s in RestoredWeapons.All)
+            foreach (var s in CutWeapons.Guns)
             {
                 var g = GizmoDef.Read(s.File, vfs.Read(s.File))!;
                 var donor = GizmoDef.Read(s.Donor, vfs.Read(s.Donor))!;
                 Assert.Equal((s.Name, s.Class, s.Tier, s.Damage, s.Burst, s.Rate, s.Delay, donor.Kind), (g.Name, g.Class, g.Tier, g.Damage, g.Burst, g.Rate, g.Delay, g.Kind));
                 Assert.Equal(donor.Geometry.Select(n => n.Name), g.Geometry.Select(n => n.Name));
-                Assert.Equal(RestoredWeapons.PlateNames(s), (g.PlateOn, g.PlateOff));
+                Assert.Equal(CutWeapons.PlateNames(s), (g.PlateOn, g.PlateOff));
                 // the model and its muzzles scaled about the gizmo's origin
                 for (int i = 0; i < 4; i++)
                     if (donor.GunPoints[i] is { } dp) Assert.Equal(dp.Translation[2] * s.Scale, g.GunPoints[i]!.Translation[2], 4);
@@ -96,10 +96,13 @@ public class RestoredWeaponTests(Xunit.Abstractions.ITestOutputHelper log)
             var uds = GizmoDef.Read("gfuds.gdf", vfs.Read("gfuds.gdf"))!;
             var fire = GizmoDef.Read("gfirdrop.gdf", vfs.Read("gfirdrop.gdf"))!;
             Assert.Equal(fire.OrdnanceGeometry.Select(n => n.Name), uds.OrdnanceGeometry.Select(n => n.Name));
-            // no shipped weapon shares their (class, tier)
-            var keys = vfs.Names.Where(n => n.EndsWith(".gdf", StringComparison.OrdinalIgnoreCase) && RestoredWeapons.Of(n) is null)
+            // no shipped weapon shares a restored one's (class, tier), nor do two restored ones (the Smoke Screen and the Craterizer too)
+            var keys = vfs.Names.Where(n => n.EndsWith(".gdf", StringComparison.OrdinalIgnoreCase) && !CutWeapons.Is(n))
                 .Select(n => WeaponRestrictions.KeyOf(vfs, n)).ToHashSet();
-            foreach (var s in RestoredWeapons.All) Assert.DoesNotContain(((int)s.Class, (int)s.Tier), keys.Select(k => k is { } x ? (x.Class, x.Tier) : (0, 0)));
+            var restored = CutWeapons.Builders.Keys.Where(vfs.Exists).Select(n => WeaponRestrictions.KeyOf(vfs, n)).ToList();
+            Assert.Equal(6, restored.Count);
+            Assert.Equal(restored.Count, restored.Distinct().Count());
+            Assert.All(restored, k => Assert.DoesNotContain(k, keys));
             // the parts database lists them with their weights (the garage's)
             var db = PartsDatabase.Build(vfs);
             Assert.Equal(175f, db.Parts.Single(p => p.Stem == "gcdevolv.gdf").Weight);
@@ -110,7 +113,10 @@ public class RestoredWeaponTests(Xunit.Abstractions.ITestOutputHelper log)
     [Fact]
     public void TheyAreOfferedOnlyWithHiddenWeaponsAndCarsAndRefusedWithout()
     {
-        foreach (var s in RestoredWeapons.All)
+        // one predicate for every restored weapon: the guns, the Smoke Screen and the Craterizer
+        Assert.All(CutWeapons.Builders.Keys, n => Assert.True(HiddenContent.IsRestored(n) && HiddenContent.IsRestored(n[..^4])));
+        Assert.False(HiddenContent.IsRestored("gceracer.gdf"));
+        foreach (var s in CutWeapons.Guns)
             foreach (bool nitro in new[] { false, true })
             {
                 Assert.True(HiddenContent.ShellHides(s.File, nitro, natk: true));
@@ -299,7 +305,7 @@ public class RestoredWeaponTests(Xunit.Abstractions.ITestOutputHelper log)
         for (int i = 0; i < 40; i++) { Hold(r, true); r.Combat.Frame(SimRate.R20.TickSeconds); }
         var puddles = r.Combat.Rounds.Where(x => x.Kind == 0x11).ToList();
         Assert.InRange(puddles.Count, 3, 6);
-        Assert.All(puddles, p => Assert.True(RestoredWeapons.IsUds(p.Def) && p.Life <= Combat.PuddleLife && p.Pos.Y < 0.01f));
+        Assert.All(puddles, p => Assert.True(CutWeapons.IsUds(p.Def) && p.Life <= Combat.PuddleLife && p.Pos.Y < 0.01f));
         // the Napalm Hose lays none
         var hose = Set(vfs, "gfheavy.gdf", 300);
         for (int i = 0; i < 40; i++) { Hold(hose, true); hose.Combat.Frame(SimRate.R20.TickSeconds); }

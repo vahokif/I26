@@ -30,18 +30,6 @@ public static class HiddenContent
     public static readonly string[] CompleteWeapons = ["gchades", "tchades", "gscherub", "tscherub", "gfpyro", "tfpyro", "gceracer", "gtktank", "gtptank", "tm125mg", "tm125lmg", "tthowitz"];
 
     /// <summary>
-    /// The PARTS CATALOG's cut "Call !" weapons the port restores (<see cref="I76.Formats.Bwd2.CutWeapons"/>, made in memory): hidden
-    /// in both front ends' stock pickers, offered with the setting as the complete hidden ones are.
-    /// </summary>
-    public static readonly string[] RestoredWeapons = ["gsmoke"];
-
-    /// <summary>
-    /// The PARTS CATALOG's "Call !" weapons the port makes (<see cref="I76.Formats.Bwd2.CutParts"/>): no shell ever offered them, so
-    /// they are hidden in both games and come back with the setting, as the complete hidden ones do.
-    /// </summary>
-    public static readonly string[] CutWeapons = ["gcrater"];
-
-    /// <summary>
     /// The hidden vehicles that are complete: a model the melee list does not offer, that builds, drives or flies. Those an
     /// install's list does offer (Nitro's tanker and Skeeter's van) or does not have (the balloon, UFO and Phantom on the base
     /// game) drop out by themselves (<see cref="HiddenModels"/>).
@@ -85,11 +73,11 @@ public static class HiddenContent
     public static bool IsComplete(string gdf) => CompleteWeapons.Contains(Stem(gdf), StringComparer.OrdinalIgnoreCase) || IsRestored(gdf);
 
     /// <summary>
-    /// One of the port's restored cut weapons (made in memory, no shell ever listed them): hidden by both shells' rule, offered with
-    /// Hidden Weapons &amp; Cars as the complete hidden ones are.
+    /// One of the port's restored cut weapons (<see cref="I76.Formats.Bwd2.CutWeapons"/>, made in memory: the Smoke Screen, the Devolver
+    /// and the Unhappiness Delivery System with their turrets, the Craterizer): no shell ever listed them, so both shells' rule hides
+    /// them, and Hidden Weapons &amp; Cars offers them as it offers the complete hidden ones.
     /// </summary>
-    public static bool IsRestored(string gdf) => RestoredWeapons.Contains(Stem(gdf), StringComparer.OrdinalIgnoreCase)
-        || CutWeapons.Contains(Stem(gdf), StringComparer.OrdinalIgnoreCase) || I76.Formats.Bwd2.RestoredWeapons.Of(gdf) is not null;
+    public static bool IsRestored(string gdf) => I76.Formats.Bwd2.CutWeapons.Is(Stem(gdf));
 
     /// <summary>Whether the pickers list a weapon: the stock rule, and with <paramref name="hidden"/> the complete hidden ones too.</summary>
     public static bool Offered(string gdf, bool nitro, bool natk, bool hidden) => !ShellHides(gdf, nitro, natk) || (hidden && IsComplete(gdf));
@@ -201,7 +189,7 @@ public static class HiddenContent
         Add("gchades", 1, 4, 13); Add("tchades", 1, 5, 13);
         Add("gtktank", 1, 4, 14);
         Add("gceracer", 5, 4, 15);
-        Add(I76.Formats.Bwd2.CutParts.CraterizerFile, 5, 5, 15);   // the art has no line left: beside the Car-E-Racer, the row named for both
+        Add(I76.Formats.Bwd2.CutWeapons.CraterizerFile, 5, 5, 15);   // the art has no line left: beside the Car-E-Racer, the row named for both
         Add("tthowitz", 2, 5, 16);
         return rows;
     }

@@ -7,7 +7,7 @@ using I76.Sim.Vehicles;
 namespace I76.Sim.Weapons;
 
 /// <summary>
-/// The Craterizer (the port's, from the PARTS CATALOG's "Call !" dropper; <see cref="CutParts"/>, docs/deviations.md): a timed
+/// The Craterizer (the port's, from the PARTS CATALOG's "Call !" dropper; <see cref="CutWeapons"/>, docs/deviations.md): a timed
 /// bomb. Dropped behind the car it falls and settles as a mine does (kind 0x13, start speed 5) and sets nothing off; when its fuse
 /// (the round's life) runs out it blows: damage and a push by distance on everything within <see cref="BlastReach"/>, the other
 /// bombs near it set off, and a crater stamped in the ground (<see cref="Terrain.Craters"/>), unless it lay on a deck or by a
@@ -19,8 +19,8 @@ namespace I76.Sim.Weapons;
 /// </summary>
 public sealed partial class Combat
 {
-    /// <summary>The Craterizer's round kind (<see cref="CutParts.CraterizerKind"/>).</summary>
-    public const uint CraterKind = CutParts.CraterizerKind;
+    /// <summary>The Craterizer's round kind (<see cref="CutWeapons.CraterizerKind"/>).</summary>
+    public const uint CraterKind = CutWeapons.CraterizerKind;
 
     /// <summary>The crater: its lip's radius, the bowl's depth and the rim's height, metres.</summary>
     public const float CraterRadius = 5.5f, CraterDepth = 1.5f, CraterRim = 0.35f;

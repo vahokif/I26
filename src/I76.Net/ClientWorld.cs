@@ -482,7 +482,7 @@ public sealed class ClientWorld
                 if (RoundState.WeaponOf(shooter, rs.Weapon) is not { Def.Ordnance: not null } w) continue;
                 // the Unhappiness Delivery System's stream is no round: a round of its is a burning puddle (Combat.UdsPuddles);
                 // a Molotov's fire drops come settled from the start: the patch's kind and ordnance, not the bottle's
-                bool puddle = I76.Formats.Bwd2.RestoredWeapons.IsUds(w.Def);
+                bool puddle = I76.Formats.Bwd2.CutWeapons.IsUds(w.Def);
                 uint kind = puddle || rs.Settled && HandWeapons.IsMolotov(w.Def) ? 0x11u : w.Def.Kind;
                 var ord = HandWeapons.OrdnanceOf(w.Def, kind)!;
                 r = new Round

@@ -336,6 +336,17 @@ public static class HandArt
         (214, 216, 220),   // polished bands
     ];
 
+    /// <summary>A square-sectioned beam from <paramref name="a"/> to <paramref name="b"/>, <paramref name="w"/> wide and <paramref name="h"/> deep.</summary>
+    private static void Beam(List<Tri> o, Mat m, Vector3 a, Vector3 b, float w, float h)
+    {
+        var d = Vector3.Normalize(b - a);
+        var u = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, d));
+        var v = Vector3.Cross(d, u);
+        Vector3 P(int i) => ((i & 4) != 0 ? b : a) + u * ((i & 1) != 0 ? w / 2 : -w / 2) + v * ((i & 2) != 0 ? h / 2 : -h / 2);
+        int[][] faces = [[0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6], [0, 1, 3, 2], [4, 6, 7, 5]];
+        foreach (var f in faces) { o.Add(new(P(f[0]), P(f[1]), P(f[2]), m)); o.Add(new(P(f[0]), P(f[2]), P(f[3]), m)); }
+    }
+
     private static void Box(List<Tri> o, Mat m, float x0, float x1, float y0, float y1, float z0, float z1)
     {
         Vector3 P(int i) => new((i & 1) != 0 ? x1 : x0, (i & 2) != 0 ? y1 : y0, (i & 4) != 0 ? z1 : z0);
@@ -410,7 +421,9 @@ public static class HandArt
                 Cyl(o, Mat.Silver, -0.0095f, 0.024f, 0.0095f, 0.07f, 0.16f, 8); Cyl(o, Mat.Silver, 0.0095f, 0.024f, 0.0095f, 0.07f, 0.16f, 8);
                 Cyl(o, Mat.Bore, -0.0095f, 0.024f, 0.007f, 0.16f, 0.163f, 8); Cyl(o, Mat.Bore, 0.0095f, 0.024f, 0.007f, 0.16f, 0.163f, 8);
                 Box(o, Mat.Metal, -0.012f, 0.012f, 0.04f, 0.05f, 0.05f, 0.16f);
-                Box(o, Mat.Wood, -0.014f, 0.014f, -0.1f, -0.02f, -0.08f, 0.0f);
+                // the cut-down walnut stock, back from the action and down past the hand toward the eye, on the thumb's side (where the
+                // prerelease screenshots show it, beside the sleeve)
+                Beam(o, Mat.Wood, new Vector3(0, -0.012f, -0.02f), new Vector3(-0.034f, -0.12f, -0.17f), 0.026f, 0.034f);
                 break;
             case HandKind.Ingram:
                 // a squat box of a machine pistol, its magazine down through the grip, a stub of a barrel

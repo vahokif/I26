@@ -73,6 +73,8 @@ public partial class Main
                 AllowTurrets = _opt.Turrets ?? I76.Game.Shell.MeleeSetup.Load().HostTurrets,
                 AllowCarReset = _opt.CarReset ?? I76.Game.Shell.ShellSettings.Load().CarReset,
                 AllowCb = _opt.Cb ?? I76.Game.Shell.ShellSettings.Load().CbRadio,
+                // the spectator feed on the game's port (docs/spectator-feed.md): on unless shell.cfg [port] spectator_feed or --no-spectator-feed
+                SpectatorFeed = _opt.SpectatorFeed ?? I76.Game.Shell.ShellSettings.Load().SpectatorFeed,
                 AllowCrosshair = _opt.Crosshair ?? I76.Game.Shell.ShellSettings.Load().HostCrosshair,
                 Turrets1997 = _opt.Turrets1997 ?? I76.Game.Shell.ShellSettings.Load().HostTurrets1997,
                 SmoothTerrain = _opt.HostSmoothTerrain ?? I76.Game.Shell.ShellSettings.Load().HostSmoothTerrain,

@@ -97,11 +97,16 @@ public sealed partial class NetMeleeServer : IDisposable
             // (GetRemainingBytesSpan consumes the reader: taken once)
             var data = reader.GetRemainingBytesSpan();
             if (Anet?.HandleUnconnected(ep, data) == true || MigrationProbe(ep, data)) return;
+            // the spectator feed's (docs/spectator-feed.md): answered when it is on, and with it off ignored as any stray datagram
+            if (_spectators?.Handle(ep, data, type == UnconnectedMessageType.Broadcast) == true) return;
             if (!Discovery.IsQuery(data)) return;
             _msg.Clear();
             Info().Write(_msg);
             _net.SendUnconnectedMessage(_msg.Span, ep);
         };
+        if (o.SpectatorFeed)
+            _spectators = new SpectatorFeedHost(this, (ep, d) => _net.SendUnconnectedMessage(d, ep),
+                batch => { lock (_lock) foreach (var (ep, d) in batch) _net.SendUnconnectedMessage(d, ep); }, m => Log?.Invoke(m));
         _listener.ConnectionRequestEvent += OnRequest;
         _listener.PeerConnectedEvent += OnConnected;
         _listener.PeerDisconnectedEvent += (p, info) =>
@@ -874,6 +879,7 @@ public sealed partial class NetMeleeServer : IDisposable
     public void Dispose()
     {
         Stop();
+        _spectators?.Dispose();
         var w = new NetDataWriter();
         // a game that is over for good (a co-op mission's end; not a melee's pause before its next round) is not handed on
         w.Put(_lobbyOpen ? LobbyClosedText : _mig is not null && !(Host.Over && !CarriesOn) ? I76.Net.HostMigration.HostLeavingReason : "the server closed");

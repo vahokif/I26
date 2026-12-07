@@ -166,6 +166,17 @@ public sealed record ServerOptions
     /// <summary>The observation's vehicle telemetry (cars, positions, damage, loadouts); off with --no-vehicle-telemetry.</summary>
     public bool VehicleTelemetry { get; init; } = true;
     /// <summary>
+    /// The spectator feed (docs/spectator-feed.md): anyone who asks the game's UDP port (and gives back the host's cookie) is sent the
+    /// game as a spectator sees it, the roster with each player's address cut to its prefix, and the CB everyone hears. On by default;
+    /// i26-server's --no-spectator-feed, a listen host's shell.cfg [port] spectator_feed or --no-spectator-feed turn it off, and the
+    /// port then answers none of it. The first reader turns the observation on (<see cref="NetMeleeServer.StartObserving"/>).
+    /// </summary>
+    public bool SpectatorFeed { get; init; } = true;
+    /// <summary>The spectator feed's readers at once; more are not answered.</summary>
+    public int SpectatorReaders { get; init; } = 4;
+    /// <summary>The most the spectator feed sends one reader, bytes a second (a frame that would go over it is left out for that reader).</summary>
+    public int SpectatorBytesPerSecond { get; init; } = 256 * 1024;
+    /// <summary>
     /// A co-op game's Co-op Damage (the host form's, i26-server's --coop-damage; docs/deviations.md): the humans' cars take this
     /// times the damage (<see cref="CoopSetup.DamageFactors"/>). 1, the original's, by default; a melee ignores it.
     /// </summary>

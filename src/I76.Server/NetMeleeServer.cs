@@ -421,8 +421,32 @@ public sealed partial class NetMeleeServer : IDisposable
         _msg.Clear();
         Host.AcceptFor(s).Write(_msg);
         peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
+        SendCraters(peer, s);
         Log?.Invoke($"{s.Name} connected from {peer}");
         if (Host.CbMuted.Contains(s.Name)) TellMuted(s, true);
+    }
+
+    /// <summary>
+    /// The craters made before this client came (the Craterizer's, docs/multiplayer.md): a client stamps a crater from its blast's
+    /// impact however late the event comes (<see cref="ClientWorld"/>), and an impact older than its stale window changes state only,
+    /// so each crater's impact goes to the joiner alone, oldest first, dated two seconds back: stamped, not drawn or heard. The
+    /// others have them already (a second stamp would deepen theirs).
+    /// </summary>
+    private void SendCraters(NetPeer peer, Seat s)
+    {
+        if (Host.Setup.World.Craters is not { Count: > 0 } craters) return;
+        var stamps = new List<I76.Net.NetEvent>(craters.Count);
+        foreach (var c in craters.Stamps)
+        {
+            var at = new System.Numerics.Vector3(c.X, 0, c.Z);   // (the stamp reads its x and z)
+            stamps.Add(new ImpactEvent("null", "null", at, 0, (byte)I76.Sim.Weapons.Combat.CraterKind, at, System.Numerics.Vector3.UnitY, new System.Numerics.Vector3(0, -1, 0)));
+        }
+        uint back = (uint)Options.Rate.TicksFor(2f);
+        _msg.Clear();
+        _msg.Names = s.Names;
+        new EventBatch(Host.Tick > back ? Host.Tick - back : 0, stamps).Write(_msg, _sized);
+        _msg.Names = null;
+        peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
     }
 
     private void Refuse(Waiting w, string why)

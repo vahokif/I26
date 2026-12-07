@@ -2199,9 +2199,10 @@ flames from the snapshot); `I76_NET_DEBUG` adds the shots to its summary. Tested
   crater comes with no message of its own: the blast's `ImpactEvent` (round kind 0x13) carries the crater's centre as exact
   floats (`Hit`) and whether one was made (`N.y` 1, 0 where it lay on a deck or by a structure), and `ClientWorld` stamps the
   same crater (`Combat.StampCrater`) in its copy of the arena however late the event comes, so the own car's prediction drives
-  on the server's ground to the bit (`AClientStampsTheServersCrater`). Not carried: the craters made before a client joined
-  (the snapshot has no crater list; a joiner's ground lacks them until the server's next one, and the server's cars still
-  meet them), the full version's work.
+  on the server's ground to the bit (`AClientStampsTheServersCrater`). A client that joins later (or comes back) is sent the
+  craters already made, with no message of its own either: the accept is followed by each crater's impact, oldest first, to that
+  client alone (the others have them; a second stamp would deepen theirs) and dated two seconds back, older than the client's
+  stale window, so it stamps them and draws and plays nothing of them (`AJoinerGetsTheCratersAlreadyMade`).
 - **The caltrops** (Nitro, kind 0xe) only made their sound, in single player too: `CaltropTyreHit`
   was not modelled. Now a car over one has its nearest tyre set to 25 of 100 and blown (Tire Covers: a quarter off a
   frame instead; `DamageModel.CaltropTyreHit`). On the server that is ordinary sim state: the blown tyre

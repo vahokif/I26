@@ -24,8 +24,12 @@ public sealed partial class NetMeleeServer
         }
     }
 
-    /// <summary>A player's arrival: its order on this server, the name it came in with and its address.</summary>
-    public sealed record HumanJoin(long Sequence, string Name, string? Ip = null);
+    /// <summary>
+    /// A player's arrival: its order on this server, the name it came in with and its address (<see cref="Ip"/>, the control channel's;
+    /// the spectator feed has only <see cref="AddressPrefix"/>).
+    /// </summary>
+    public sealed record HumanJoin(long Sequence, string Name, string? Ip = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? AddressPrefix = null);
     private readonly Queue<HumanJoin> _recentJoins = new();
     // a connection keeps its number after the list of arrivals has moved on
     private readonly Dictionary<int, long> _joinSequences = [];

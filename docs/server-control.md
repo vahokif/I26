@@ -2,7 +2,8 @@
 
 i26-server's control channel lets another program on the same machine (a supervisor: a dashboard that starts one server
 process per room, a recorder, a spectator page) read the game as it goes and ask for a few things, over the process's own
-stdout and stdin. Nothing goes over the network and nothing changes for the players: no wire message, snapshot or
+stdout and stdin. (A program elsewhere that only reads can use the spectator feed on the game's UDP port instead, which
+carries the same JSON with the players' addresses cut to a prefix: docs/spectator-feed.md.) Nothing goes over the network and nothing changes for the players: no wire message, snapshot or
 simulation rule is touched (protocol and savestate versions are unchanged).
 
 The channel is there unless `--no-control-status`, but off until a supervisor turns it on: a server run by hand prints
@@ -39,7 +40,7 @@ console's (`feed`) and the co-op lobby chat's copies, and the CB. A supervisor t
 The log stays as it is; each report is one line of its own, a fixed prefix, a space and a JSON value. JSON property names
 are camelCase (`System.Text.Json`'s web defaults); a field the server cannot fill is left null or out, never zero: a
 reader takes an absent field as "unknown". The C# records that define them are public in `src/I76.Server`
-(`Observation.cs`, `ObservationEffects.cs`, `SpectatorFeed.cs`), so a .NET reader can deserialize into them.
+(`Observation.cs`, `ObservationEffects.cs`, `SpectatorFeed.cs`, `Roster.cs`), so a .NET reader can deserialize into them.
 
 ### `@i26-control` — the roster, once a second
 
@@ -61,7 +62,7 @@ A player: `name`, `car` (the car file; empty without telemetry), `vitals` (`Driv
 zone, the loadout, components, axles, weapons with their shots and hits, armour and chassis, the driving statistics,
 specials, build ratings; null without telemetry or when its reading failed), `alive` (null without telemetry or in a lobby),
 `kills` and `deaths` (the drivers' own tally: a kill of another side's car; a death of the car), `bot` (a server bot),
-`ready` (a lobby member's mark; true for a seat), `ip` (a seat's or lobby member's connection), `team`, `carSerial`,
+`ready` (a lobby member's mark; true for a seat), `ip` (a seat's or lobby member's connection; the spectator feed has `addressPrefix` instead), `team`, `carSerial`,
 `sortOrder` (a race's position, or a CTF flag carrier's: the latest pickup first, negative; null otherwise and in co-op)
 and `joinSequence` (the connection's arrival number, 0 for a bot).
 
@@ -129,7 +130,7 @@ input from the round before, with a tick the new round cannot have reached, is d
 
 ## Failures
 
-Each report is a boundary of its own (`tools/I76.Server/ReportChannel.cs`; the reports and commands are `ControlChannel.cs`): the roster, the observation, the CB, and the
+Each report is a boundary of its own (`src/I76.Server/ReportChannel.cs`, shared with the spectator feed; the reports and commands are `tools/I76.Server/ControlChannel.cs`, the roster `src/I76.Server/Roster.cs`): the roster, the observation, the CB, and the
 roster's optional readings (a race position, a driver's vitals). An exception thrown while one is collected, serialized or
 written drops that sample (or that field: the driver stays, without it); the first is logged with its stack as
 `Reporting error [NAME]; retrying on the next sample: ...`, then at most one line a minute per report. The next sample is

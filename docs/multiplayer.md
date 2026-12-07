@@ -1177,6 +1177,18 @@ supervisor turns it on with a `control-status` line on stdin (or `--control-stat
 refuses it). It changes nothing on the wire or in the simulation; until it is on nothing is written or kept. See
 docs/server-control.md.
 
+## The spectator feed
+
+Both kinds of host (i26-server and a listen host) answer a program that asks their game's UDP port for the game as a
+spectator sees it: the control channel's observation, roster (each player's address cut to its /24 or /48 prefix) and the
+CB everyone hears, read-only, without a seat, after a cookie handshake that keeps the port from being used to flood
+anyone (`"I26F"` unconnected messages; the game's wire and protocol version are unchanged). **It is on by default, and
+anyone who can reach the port can read it**, CB voice included; a host listed on an anet server can be read through the
+same hole punch a player joins with. `i26-server --no-spectator-feed`, or a listen host's shell.cfg `[port] spectator_feed
+= false` (no menu row; `--no-spectator-feed` for one run), turns it off. `--spectator-readers N` (4) and `--spectator-rate KIB`
+(256) limit it. `SpectatorFeedClient` (src/I76.Net) reads it. The wire format, the handshake and the measured sizes are in
+docs/spectator-feed.md.
+
 ## Tests
 
 `tests/I76.Sim.Tests/SessionTests.cs`:

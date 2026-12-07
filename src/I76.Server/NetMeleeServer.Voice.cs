@@ -43,10 +43,16 @@ public sealed partial class NetMeleeServer
             return;
         }
         bool teams = Host.Mode.Rules.TeamPlay;
-        if (ObserveCb && !teams && p.Opus.Length > 0)
+        // the control channel's copy and the spectator feed's: the frames everyone hears
+        if (!teams && p.Opus.Length > 0 && (ObserveCb || _spectators?.WantsCb == true))
         {
-            if (_spectatorCb.Count == 512) _spectatorCb.Dequeue();
-            _spectatorCb.Enqueue(new(++_cbFrameId, DateTime.UtcNow, from.Slot, from.Name, p.Seq, p.Opus));
+            var frame = new ObservedCbFrame(++_cbFrameId, DateTime.UtcNow, from.Slot, from.Name, p.Seq, p.Opus);
+            if (ObserveCb)
+            {
+                if (_spectatorCb.Count == 512) _spectatorCb.Dequeue();
+                _spectatorCb.Enqueue(frame);
+            }
+            _spectators?.Cb(frame);
         }
         _voice.Clear();
         p.WriteDown(_voice);

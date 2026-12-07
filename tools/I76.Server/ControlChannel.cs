@@ -142,59 +142,8 @@ public sealed class ControlChannel
         _out.WriteLine("@i26-observe " + JsonSerializer.Serialize(observation, _json));
     }
 
-    // @i26-control: the roster, the round and its clock. A driver whose optional reading fails stays, without it.
-    private void WriteRoster()
-    {
-        var server = _server;
-        bool telemetry = _telemetry;
-        var state = server.Invoke(h =>
-        {
-            var game = (h.Mode as MeleeMode)?.Game;
-            var standings = telemetry && game?.Rules.Kind == I76.Sim.Missions.MeleeKind.Race
-                ? _rankingReport.Optional(() => ObservationCapture.RaceCards(game)) : null;
-            var ctf = telemetry ? game?.Ctf : null;
-            // a race's position, or a CTF flag carrier's (the latest pickup first); none otherwise
-            int? SortOrder(I76.Sim.Missions.MeleePlayer player, DriverTally tally) =>
-                ctf is null && standings is null ? null : _rankingReport.OptionalValue(() =>
-                    ObservationCapture.FlagCarrierSortOrder(ctf, player, tally.LastFlagPickup) ?? standings?.GetValueOrDefault(player)?.Position);
-            return new
-            {
-                at = DateTime.UtcNow, round = server.Round, arena = h.Arena, over = h.Over, botTarget = (h.Mode as MeleeMode)?.BotLimit,
-                remainingSeconds = server.RemainingSeconds, extensionAt = server.ExtensionAt, extensionMinutes = server.ExtensionMinutes,
-                outcome = (h.Mode as CoopMode)?.Outcome,
-                lobby = server.InLobby,
-                recentJoins = server.RecentJoins,
-                // the address is the seat's (or lobby place's) own connection's; this goes only to the local control pipe
-                players = server.InLobby
-                    ? server.LobbyRoster.Select(p => new
-                    {
-                        name = p.Name, car = telemetry ? p.Car : "", vitals = (DriverVitals?)null,
-                        alive = (bool?)null, deaths = 0, kills = 0, bot = false, ready = p.Ready,
-                        ip = server.LobbyPlayerAddress(p.Id)?.ToString(),
-                        team = 0, carSerial = 0, sortOrder = (int?)null, joinSequence = server.LobbyHumanJoinSequence(p.Id),
-                    }).ToArray()
-                    : h.Seats.Select(s => new
-                    {
-                        name = s.Name, car = telemetry ? s.Actor.CarFile : "",
-                        vitals = telemetry ? _vitalsReport.Optional(() => h.Vitals(s.Actor.Car, s.Actor.CarFile)) : null,
-                        alive = telemetry ? (bool?)!s.Actor.Destroyed : null,
-                        deaths = s.Tally.Deaths, kills = s.Tally.Kills, bot = false, ready = true,
-                        ip = (s.Connection as LiteNetLib.NetPeer)?.Address.ToString(),
-                        team = s.Actor.Team, carSerial = s.CarSerial,
-                        // only a melee seat has a melee player: a co-op seat is never read as one
-                        sortOrder = s.Actor is MeleeActor melee ? SortOrder(melee.Player, s.Tally) : null,
-                        joinSequence = server.HumanJoinSequence(s),
-                    }).Concat(h.Bots.Select(b => new
-                    {
-                        name = b.Name, car = telemetry ? b.Player.CarFile : "",
-                        vitals = telemetry ? _vitalsReport.Optional(() => h.Vitals(b.Player.Car, b.Player.CarFile)) : null,
-                        alive = telemetry ? (bool?)!b.Player.Destroyed : null,
-                        deaths = b.Tally.Deaths, kills = b.Tally.Kills, bot = true, ready = true,
-                        ip = (string?)null, team = b.Player.Team, carSerial = b.CarSerial,
-                        sortOrder = SortOrder(b.Player, b.Tally), joinSequence = 0L,
-                    })).ToArray(),
-            };
-        });
-        _out.WriteLine("@i26-control " + JsonSerializer.Serialize(state, _json));
-    }
+    // @i26-control: the roster, the round and its clock (RosterCapture). A driver whose optional reading fails stays, without it.
+    // The addresses are whole: this goes only to the local control pipe.
+    private void WriteRoster() =>
+        _out.WriteLine("@i26-control " + JsonSerializer.Serialize(RosterCapture.Capture(_server, _telemetry, prefixes: false, _rankingReport, _vitalsReport), _json));
 }

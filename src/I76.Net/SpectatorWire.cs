@@ -226,5 +226,6 @@ public static class SpectatorWire
         }
         catch (InvalidDataException) { return null; }
         catch (IOException) { return null; }
+        catch (InvalidOperationException) { return null; }   // how the Brotli decoder reports some corrupt input
     }
 }

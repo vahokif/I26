@@ -58,4 +58,58 @@ public partial class CombatEffectsTests
             }
         output.WriteLine($"crater at {crater.X:0.00}, {crater.Z:0.00} on the server and the client");
     }
+
+    private static bool CraterImpact(NetEvent e) => e is ImpactEvent { RoundKind: (byte)Combat.CraterKind };
+
+    /// <summary>
+    /// A client that joins after craters were made (or comes back) is sent them by the server, to it alone: its copy of the arena
+    /// then has the server's craters and ground, the batch is older than its stale window (stamped, nothing drawn or played), and
+    /// the client that was there all along is sent nothing (a second stamp would deepen its craters). Over real connections.
+    /// </summary>
+    [Fact]
+    public void AJoinerGetsTheCratersAlreadyMade()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m01", Port = 0 });
+        server.Start();
+        static MeleeClient Join(NetMeleeServer server, string name)
+        {
+            var c = new MeleeClient();
+            c.Connect("127.0.0.1", server.Port, name, "vppirna1.vcf");
+            return c;
+        }
+        static void Pump(Func<bool> until, params MeleeClient[] clients)
+        {
+            for (int t = 0; t < 1500 && !until(); t++) { foreach (var c in clients) c.Poll(); Thread.Sleep(10); }
+        }
+        using var alice = Join(server, "Alice");
+        Pump(() => alice.State == ClientState.Joined, alice);
+        Assert.Equal(ClientState.Joined, alice.State);
+        // two craters while Alice drives (a crater takes a bomb's drop and its 4 s fuse: the game has run a while)
+        Pump(() => server.Invoke(h => h.Tick) > (uint)SimRate.Default.TicksFor(5f), alice);
+        var made = server.Invoke(h =>
+        {
+            var p = h.Seats[0].Player.Car.Pos.ToVector3();
+            var w = h.Setup.World.Craters!;
+            Combat.StampCrater(w, p + new Vector3(30, 0, 0), true);
+            Combat.StampCrater(w, p + new Vector3(-25, 0, 12), true);
+            return w.Stamps.ToArray();
+        });
+        using var bob = Join(server, "Bob");
+        Pump(() => bob.State == ClientState.Joined && bob.Events.SelectMany(b => b.Events).Any(CraterImpact), bob, alice);
+        var batch = Assert.Single(bob.Events, b => b.Events.Any(CraterImpact));
+        var mirror = new ClientWorld(HostTests.Mirror("m01"), bob.Accept!);
+        Assert.True(batch.Tick + mirror.StaleTicks < server.Invoke(h => h.Tick), "the craters' batch is within the client's stale window");
+        for (int t = 0; t < 400 && mirror.Setup.World.Craters!.Count < made.Length; t++) { bob.Poll(); mirror.Advance(.02, bob); Thread.Sleep(5); }
+        Assert.Equal(made, mirror.Setup.World.Craters!.Stamps);
+        foreach (var crater in made)
+            for (float dx = -9; dx <= 9; dx += 3f)
+                for (float dz = -9; dz <= 9; dz += 3f)
+                {
+                    double x = crater.X + dx, z = crater.Z + dz;
+                    Assert.Equal(server.Invoke(h => h.Setup.World.Ground.Query(x, 200, z)), mirror.Setup.World.Ground.Query(x, 200, z));
+                }
+        Pump(() => false, alice);
+        Assert.DoesNotContain(alice.Events.SelectMany(b => b.Events), CraterImpact);
+    }
 }

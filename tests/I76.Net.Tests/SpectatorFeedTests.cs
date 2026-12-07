@@ -413,4 +413,22 @@ public class SpectatorFeedTests(ITestOutputHelper log)
         Assert.Equal("Host", roster.GetProperty("players")[0].GetProperty("name").GetString());
         hostPlayer.Leave();
     }
+
+    [Fact]
+    public void ACorruptPayloadIsDroppedNotThrown()
+    {
+        var good = SpectatorWire.Compress(System.Text.Encoding.UTF8.GetBytes(new string('x', 5000)));
+        var rand = new System.Random(1);
+        for (int n = 0; n < 2000; n++)
+        {
+            var bad = (byte[])good.Clone();
+            for (int k = 0; k < 1 + n % 8; k++) bad[rand.Next(bad.Length)] ^= (byte)(1 + rand.Next(255));
+            var junk = new byte[rand.Next(1, 64)];
+            rand.NextBytes(junk);
+            var plain = SpectatorWire.Decompress(bad);   // either text or null, never an exception
+            Assert.True(plain is null || plain.Length <= 64 << 20);
+            SpectatorWire.Decompress(junk);
+            SpectatorWire.Decompress(good[..(1 + n % good.Length)]);
+        }
+    }
 }

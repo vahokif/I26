@@ -221,7 +221,7 @@ public sealed class CtfGame
     {
         var at = new System.Numerics.Vector3((float)(stand.X - car.Pos.X), (float)(stand.Y - car.Pos.Y), (float)(stand.Z - car.Pos.Z));
         // the car's collider record: an aircraft's model sphere, any other car's COLP box's
-        var (mid, r) = car.ModelSphere ?? car.BodySphere();
+        var (mid, r) = car.ColliderSphere();
         var c = car.Rot.ToWorld(mid);
         if (!Closest(car.Vel, at + b.Bounds - c, r + b.BoundsRadius, dt)) return false;
         if (!Closest(car.Vel, at + b.Origin - c, r + b.Radius, dt)) return false;

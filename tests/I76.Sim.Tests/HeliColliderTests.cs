@@ -11,7 +11,7 @@ using Xunit;
 namespace I76.Sim.Tests;
 
 /// <summary>
-/// A helicopter's collider sphere is its assembled model's, as measured in the original game: centred on the middle of
+/// A helicopter's (and a car's) collider sphere is its assembled model's, as measured in the original game: centred on the middle of
 /// the model's bounds (rotors and weapons included), the radius the farthest model point or the farthest COLP corner +
 /// 0.1. A splash reaches it over its radius + the blast's, horizontally from that centre.
 /// </summary>
@@ -59,12 +59,28 @@ public class HeliColliderTests
         Assert.Equal(2, VehicleFactory.ModelAssemblies(vfs));
     }
 
-    [Fact]
-    public void ACarKeepsTheBoxsSphere()
+    /// <summary>
+    /// A car's collider sphere is its model's too (the original makes every car's and aircraft's record the same way):
+    /// measured in the original, the Street Van's record centre (0.001, 1.193, 0.087) radius 2.92 (its box's sphere would
+    /// be (−0.002, 1.215, 0.113) r 2.893), and the Rattler's radius 2.422 (the box's 2.355), the latter from the
+    /// per-part pre-tests' sums against sh70e_1's post (3.925 − 1.503) and board (3.398 − 0.977).
+    /// </summary>
+    [Theory]
+    [InlineData("vcvan1.vcf", 0.001, 1.193, 0.087, 2.92)]
+    [InlineData("vfratlr1.vcf", double.NaN, double.NaN, double.NaN, 2.422)]
+    public void ACarsSphereIsItsModels(string vcf, double x, double y, double z, double r)
     {
         if (InstallDir is null) return;
-        var v = VehicleFactory.Create(new AssetVfs(new GameInstall(InstallDir)), "vppa01.vcf");
-        Assert.Null(v.ModelSphere);
+        var v = VehicleFactory.Create(new AssetVfs(new GameInstall(InstallDir)), vcf);
+        var (c, radius) = v.ModelSphere!.Value;
+        Assert.Equal(r, radius, 0.01);
+        if (!double.IsNaN(x))
+        {
+            Assert.Equal(x, c.X, 0.01);
+            Assert.Equal(y, c.Y, 0.01);
+            Assert.Equal(z, c.Z, 0.01);
+        }
+        Assert.Equal(v.ModelSphere, v.ColliderSphere());
     }
 
     /// <summary>

@@ -24,7 +24,8 @@ namespace I76.Sim
                 .Structural("the session's options, set by the build", nameof(VehicleStep.NetSession))
                 .Structural("the session's cut-scene test, set by the session", nameof(VehicleStep.ScriptDrives))
                 .Transient("a per-tick output (sounds, the views), cleared at the next tick", nameof(VehicleStep.ObjectHits), nameof(VehicleStep.Impacts),
-                    nameof(VehicleStep.CarHits), nameof(VehicleStep.Landings), nameof(VehicleStep.DriveOns), nameof(VehicleStep.Honks));
+                    nameof(VehicleStep.CarHits), nameof(VehicleStep.Landings), nameof(VehicleStep.DriveOns), nameof(VehicleStep.Honks))
+                .Transient("scratch for one car's object pass, filled and answered within it", "contacts");
         }
 
         internal void Save(SaveWriter w)

@@ -573,18 +573,35 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
     /// trunc(m_car·((−n)·v_car)²·KVehicle) through its own callback.
     /// A type-4 node, the root's or one of a structure's, does
     /// the car nothing, and its impact packet knocks its placement off.
+    /// <paramref name="partFirst"/>: the contact was found by a box part's own points entering the car's box, so the
+    /// node's callback runs before the car's: a sign is knocked off first and the car then takes its own damage as from
+    /// any wall (the original's car callback no longer sees a sign); any other node takes its ram before the car.
     /// </summary>
-    public void StaticContact(Vehicle v, StaticObject o, Contact rec)
+    public void StaticContact(Vehicle v, StaticObject o, Contact rec) => StaticContact(v, o, rec, false);
+
+    /// <inheritdoc cref="StaticContact(Vehicle, StaticObject, Contact)"/>
+    public void StaticContact(Vehicle v, StaticObject o, Contact rec, bool partFirst)
     {
-        if (o.SignPlacement || o.SignNode(rec.Node ?? -1)) { KnockSign(o); return; }
         var impact = DetMath.Neg(v.Vel);
+        if (o.SignPlacement || o.SignNode(rec.Node ?? -1))
+        {
+            KnockSign(o);
+            if (partFirst) VehicleSlot(v, Impact(null, v.P.Mass, KOther, rec.N, impact), rec.C);
+            return;
+        }
         int node = rec.Node ?? (o.Vehicle is null ? NearestNode(o, v.Pos.ToVector3() + v.Rot.ToWorld(rec.C)) : -1);
-        if (node < 0 && o.Type == 4) { KnockSign(o); return; }   // the root itself is the sign
+        if (node < 0 && o.Type == 4)   // the root itself is the sign
+        {
+            KnockSign(o);
+            if (partFirst) VehicleSlot(v, Impact(null, v.P.Mass, KOther, rec.N, impact), rec.C);
+            return;
+        }
         // the car's own damage by the struck node's type: a type-3 node never damages it, a type-2 one of a type-3 placement does
-        if (o.TypeAt(node) != 3) VehicleSlot(v, Impact(null, v.P.Mass, KOther, rec.N, impact), rec.C);
-        if (o.Vehicle is not null) return;   // an emplacement has no collide callback: rams do it no harm
-        var sp = Impact(v, v.P.Mass, KVehicle, DetMath.Neg(rec.N), v.Vel);
-        StaticSlot(o, node, sp);
+        bool hurts = o.TypeAt(node) != 3;
+        if (!partFirst && hurts) VehicleSlot(v, Impact(null, v.P.Mass, KOther, rec.N, impact), rec.C);
+        if (o.Vehicle is null)   // an emplacement has no collide callback: rams do it no harm
+            StaticSlot(o, node, Impact(v, v.P.Mass, KVehicle, DetMath.Neg(rec.N), v.Vel));
+        if (partFirst && hurts) VehicleSlot(v, Impact(null, v.P.Mass, KOther, rec.N, impact), rec.C);
     }
 
     /// <summary>A contact that does not say which node it touched (the modern physics' hull): the live node whose base is nearest.</summary>

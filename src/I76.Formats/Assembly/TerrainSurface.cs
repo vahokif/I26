@@ -20,7 +20,8 @@ namespace I76.Formats.Assembly;
 /// <item>Smooth flanks (ground that bends little, <see cref="KinkLo"/>) are the samples' B-spline within <see cref="SmoothGap"/> of
 /// their bilinear surface; gentle ground (cells nowhere steeper than <see cref="WallGradient"/>) is pulled toward the monotone cubic
 /// through the samples with a fractal relief, within <see cref="Gap"/> and on ground nearly as steep as a car climbs no further off
-/// than keeps it climbable (<see cref="GradeRoom"/>).</item>
+/// than keeps it climbable (<see cref="GradeRoom"/>); where a car drives (<see cref="Held"/>) with no relief, and where it bends
+/// little left the B-spline (a car rode the relief's bumps and the cubic's terraces on the samples' 10 cm steps).</item>
 /// <item>What cars touch (the road ribbons, however steep, gentle ground about the spawns, the cells under a placed object's
 /// ground-standing parts, <see cref="GroundFootprints"/>) is the cubic within <see cref="Tolerance"/> of the original's bilinear,
 /// eased into the rest over <see cref="HoldEase"/> in plan.</item>
@@ -137,6 +138,9 @@ public sealed class TerrainSurface : IMapSurface
     private readonly bool[] _gentle;
     private readonly float[] _grade;
     private readonly float[] _room;
+    // derived: per sample, 1 where none of its cells is ground a car drives on or comes down onto, or pinned (Held), else 0: the relief's
+    // weight (the cars meet the smooth surface and the surface table's bump, not a geometric relief)
+    private readonly float[] _wild;
     // derived: per sample, 1 where a cell steeper than WallGradient lies within NearWall samples (its cells x - NearWall .. x + NearWall - 1), else 0
     private readonly float[] _near;
     // derived: per cell, the ground's lie: the structure tensor's xx, xz and zz, blurred over FlowScale (Flow)
@@ -166,7 +170,7 @@ public sealed class TerrainSurface : IMapSurface
     public string? Key { get; set; }
 
     /// <summary>Changes with anything that changes the surface's arrays: cached surfaces (<see cref="CacheKey"/>) are keyed by it.</summary>
-    public const int Version = 11;
+    public const int Version = 12;
 
     /// <summary>Samples of the outside ground the surface holds round the map's bounds (<see cref="OutsideGround"/>): the cubic and the filters reach this far.</summary>
     public const int OutsidePad = 8;
@@ -216,7 +220,7 @@ public sealed class TerrainSurface : IMapSurface
         (_sx0, _sz0, _w, _h, _openCount) = (head[0], head[1], head[2], head[3], head[4]);
         (_ht, _open, _pin, _rest, _holds, _keep) = (ht, open, pin, rest, holds, keep);
         int n = _w * _h;
-        (_gentle, _grade, _room, _pd, _near) = (new bool[n], new float[n], new float[n], new float[n], new float[n]);
+        (_gentle, _grade, _room, _pd, _near, _wild) = (new bool[n], new float[n], new float[n], new float[n], new float[n], new float[n]);
         (_jxx, _jxz, _jzz, _kink) = (new float[n], new float[n], new float[n], new float[n]);
         (_kxx, _kxz, _kzz) = (new float[n], new float[n], new float[n]);
         (_bw, _bh) = ((_w + HoldBucket - 1) / HoldBucket, (_h + HoldBucket - 1) / HoldBucket);
@@ -453,7 +457,7 @@ public sealed class TerrainSurface : IMapSurface
         }
         _holds = holds.ToArray();
         for (int i = 0; i < n; i++) if (_open[i]) _openCount++;
-        (_gentle, _grade, _room, _pd, _near) = (new bool[n], new float[n], new float[n], new float[n], new float[n]);
+        (_gentle, _grade, _room, _pd, _near, _wild) = (new bool[n], new float[n], new float[n], new float[n], new float[n], new float[n]);
         (_jxx, _jxz, _jzz, _kink) = (new float[n], new float[n], new float[n], new float[n]);
         (_kxx, _kxz, _kzz) = (new float[n], new float[n], new float[n]);
         (_bw, _bh) = ((_w + HoldBucket - 1) / HoldBucket, (_h + HoldBucket - 1) / HoldBucket);
@@ -603,11 +607,17 @@ public sealed class TerrainSurface : IMapSurface
             for (int x = Math.Max(0, x0); x <= Math.Min(w - 1, x1 + 1); x++)
             {
                 double room = Gap;
+                bool held = false;
                 for (int cz = z - 1; cz <= z; cz++)
                     for (int cx = x - 1; cx <= x; cx++)
                         if (cx >= 0 && cz >= 0 && cx < w - 1 && cz < hh - 1)
-                            room = Math.Min(room, GradeRoom * Math.Max(0, WallGradient - _grade[cz * w + cx]));
+                        {
+                            int c = cz * w + cx;
+                            room = Math.Min(room, GradeRoom * Math.Max(0, WallGradient - _grade[c]));
+                            held |= _open[c] || _pin[c] || _rest[c];
+                        }
                 _room[z * w + x] = (float)room;
+                _wild[z * w + x] = held ? 0 : 1;
             }
         });
         // a sample's nearness to a wall: any cell within NearWall of it steeper than a car climbs
@@ -1144,8 +1154,14 @@ public sealed class TerrainSurface : IMapSurface
         if (keep > 0) y += (b - y) * keep;
         if (room > 1e-6)
         {
-            double r = 0.5 * Noise.Fbm(px / 11, s / 11, pz / 11, 2);
-            y += room * DetMath.Tanh((s + r - y) / room);
+            // the relief only where no car drives (an unreached plateau's top), and on the ground a car drives the pull toward the cubic
+            // only as far as the ground bends (a wall's rim and foot, straightened), the B-spline where it bends little: there the relief's
+            // bumps nodded a car on level ground up and down several times a second, and the cubic terraced the samples' 10 cm steps (the
+            // surface's own bump table makes rough ground rough, as in the original)
+            double wild = Bilerp(_wild, fx, fz);
+            double r = wild > 0 ? wild * 0.5 * Noise.Fbm(px / 11, s / 11, pz / 11, 2) : 0;
+            double k = wild + (1 - wild) * q;
+            if (k > 0) y += k * room * DetMath.Tanh((s + r - y) / room);
         }
         // and ground that bends little, or lies further than NearWall from a cell steeper than a car climbs, no further than Gap from the
         // simulation's: only a wall's rim and foot move as straightening puts them

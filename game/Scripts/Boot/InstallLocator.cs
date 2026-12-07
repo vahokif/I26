@@ -155,6 +155,8 @@ public sealed class LaunchOptions
     public bool? IgnitionStaysOn { get; set; }
     /// <summary>--cb / --no-cb: whether a listen server has the CB radio on (null: the setting).</summary>
     public bool? Cb { get; set; }
+    /// <summary>--spectator-feed / --no-spectator-feed: whether a listen server serves the spectator feed on its port (null: the setting, shell.cfg [port] spectator_feed).</summary>
+    public bool? SpectatorFeed { get; set; }
     /// <summary>--crosshair / --no-crosshair: whether a listen server allows the chase crosshair (null: the setting).</summary>
     public bool? Crosshair { get; set; }
     /// <summary>--turrets-1997 / --turrets-1998: whether a listen server's turrets turn as the 1997 CD build's (null: the host form's setting).</summary>
@@ -339,6 +341,8 @@ public sealed class LaunchOptions
                 case "--ignition-off": o.IgnitionStaysOn = false; break;
                 case "--cb": o.Cb = true; break;
                 case "--no-cb": o.Cb = false; break;
+                case "--spectator-feed": o.SpectatorFeed = true; break;
+                case "--no-spectator-feed": o.SpectatorFeed = false; break;
                 case "--crosshair": o.Crosshair = true; break;
                 case "--turrets-1997": o.Turrets1997 = true; break;
                 case "--turrets-1998": o.Turrets1997 = false; break;

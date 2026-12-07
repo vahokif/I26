@@ -50,6 +50,51 @@ public class MeleeMapVehicleTests(ITestOutputHelper log) : IDisposable
         Assert.False(MissionSetup.MapVehicle(P("bhbarn1", 2, "bhbarn1.sdf")));
         Assert.False(MissionSetup.MapVehicle(P("vcpolic1", 0x30, "vcpolic1.vcf")));
         Assert.False(MissionSetup.MapVehicle(P("vppirna1", 1, "vppirna1.vcf", 0x10010)));
+        // a .vcf placed with a scenery class id: the loader opens its name's .sdf and makes nothing (DIVER's BeAsT map, a sign)
+        foreach (uint scenery in new uint[] { 2, 3, 4, 7, 0xa, 0xb, 0xc })
+            Assert.False(MissionSetup.MapVehicle(P("vcpolic1", scenery, "vcpolic1.vcf", 0x20000)));
+    }
+
+    /// <summary>
+    /// A synthetic arena as a custom map can have it: the police car placed with the sign's class id (4) and a building's (2) beside
+    /// one placed as a car, and a street light placed with a car's class id (1). The original's loader adds the extension by the
+    /// class id (.vcf for 1, 8 and 9, .sdf for the rest) and makes nothing when that file is not there: the sign-class car is not
+    /// drawn, not solid, no vehicle and no script object, in a melee and in a mission alike.
+    /// </summary>
+    [Fact]
+    public void AVehiclePlacedWithASceneryClassIdIsNeverMade()
+    {
+        if (Dir("I76_NITRO_INSTALL") is not { } real) return;
+        var install = new GameInstall(Scratch(real));
+        var addon = Path.Combine(_root, "install", "addon");
+        var (project, _) = NewMap.CreateFlat(addon, "signcar", "Sign car", 2, 10, nitro: true);
+        var vfs = new AssetVfs(install);
+        var asm = new ModelAssembler(vfs);
+        var spawn = project.Mission.Objects.First().Position;
+        project.Mission.Objects.Add(MapObject.Create("vcpolic1", 4, spawn + new Vector3(0, 0, 40), 0, 0x20000));
+        project.Mission.Objects.Add(MapObject.Create("vcpolic1", 2, spawn + new Vector3(20, 0, 40), 0, 0x20000));
+        project.Mission.Objects.Add(MapObject.Create("vcpolic1", 1, spawn + new Vector3(-20, 0, 40), 0, 0x20000));
+        project.Mission.Objects.Add(MapObject.Create("bczlite3", 1, spawn + new Vector3(0, 0, -40)));
+        string mission = project.SaveTo(addon).First(f => f.EndsWith(".cbt"));
+
+        var w = new MissionWorld(vfs, asm, mission);
+        var refused = w.Placements.Where(p => p.Refused).Select(p => (p.Object.Name, p.Object.ObjectType, p.Definition)).ToList();
+        Assert.Equal([("vcpolic1", 4u, "vcpolic1.vcf"), ("vcpolic1", 2u, "vcpolic1.vcf"), ("bczlite3", 1u, "bczlite3.sdf")], refused);
+
+        foreach (bool melee in new[] { true, false })
+        {
+            var setup = MissionSetup.Build(vfs, new MissionWorld(vfs, asm, mission), asm, "vppirna1.vcf", script: false, rand: new CrtRand(1),
+                melee: melee ? [] : null, seed: 1);
+            var police = setup.World.Vehicles.Where(v => string.Equals(v.Definition, "vcpolic1.vcf", StringComparison.OrdinalIgnoreCase)).ToList();
+            log.WriteLine($"{(melee ? "melee" : "mission")}: {setup.World.Vehicles.Count} vehicles, police at x {string.Join(", ", police.Select(v => $"{v.Pos.X - spawn.X:0}"))}");
+            Assert.Single(police);
+            Assert.InRange(police[0].Pos.X - spawn.X, -21, -19);                                           // the one placed as a car
+            Assert.DoesNotContain(setup.Statics.Objects, o => o.Name.Equals("vcpolic1", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(setup.Statics.Objects, o => o.Name.Equals("bczlite3", StringComparison.OrdinalIgnoreCase));
+            Assert.Single(setup.Entities, e => e.Name == "vcpolic1");
+            Assert.DoesNotContain(setup.Entities, e => e.Name == "bczlite3");
+            if (melee) Assert.Single(setup.Melee!.MapCars);
+        }
     }
 
     private string Scratch(string real)

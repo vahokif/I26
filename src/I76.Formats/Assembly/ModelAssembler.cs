@@ -130,6 +130,17 @@ public sealed class ModelAssembler(AssetVfs vfs)
         return null;
     }
 
+    /// <summary>
+    /// Resolve a placement's name as the placement loader does for its class id: a vehicle class (1, 8, 9) opens
+    /// <c>name.vcf</c>, a scenery class <c>name.sdf</c>. The other kind's file, when that is all there is, is still given so
+    /// the editor can show what was meant; <see cref="Placement.Refused"/> then says the game makes nothing of it.
+    /// </summary>
+    public string? ResolveDefinition(string name, uint classId)
+    {
+        string first = Placement.VehicleClass(classId) ? ".vcf" : ".sdf", second = first == ".vcf" ? ".sdf" : ".vcf";
+        return vfs.Exists(name + first) ? name + first : vfs.Exists(name + second) ? name + second : null;
+    }
+
     public AssembledModel? Assemble(string definition)
     {
         var data = vfs.TryRead(definition);

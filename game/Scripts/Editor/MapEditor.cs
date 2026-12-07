@@ -419,8 +419,14 @@ public partial class MapEditor : Node
         string stem = Doc.BaseMission.Length > 7 ? Doc.BaseMission[..7] : Doc.BaseMission;
         string suggest = stem + "x";
         for (int n = 2; Install.FindMission(suggest) is not null && n < 100; n++) suggest = stem[..Math.Min(stem.Length, 8 - n.ToString().Length)] + n;
-        ShowDialog(FormDialog.SaveAs(Install, suggest, Doc.Name, (name, listed) => { CloseModal(); DoSave(name, listed); }, CloseModal));
+        // the listed name too: the copy's own (" (edited)", or a number), so the arena lists do not show two maps of one name
+        var taken = I76.Editor.MapSaver.ListedNames(Install);
+        ShowDialog(FormDialog.SaveAs(Install, suggest, I76.Editor.MapSaver.DistinctDisplayName(ListedName(), taken), taken, (name, listed) => { CloseModal(); DoSave(name, listed); }, CloseModal));
     }
+
+    /// <summary>The name the lists show for the map open: its file's, else a base arena's from the game's table (The Crater for m01), else the stem.</summary>
+    private string ListedName() =>
+        Doc.Name.Equals(Doc.BaseMission, StringComparison.OrdinalIgnoreCase) && I76.Formats.Mission.MissionTitles.BaseArenas.FirstOrDefault(a => a.Msn.Equals(Doc.BaseMission, StringComparison.OrdinalIgnoreCase)).Name is { } b ? b : Doc.Name;
 
     private void DoSave(string? name, string? listed)
     {
@@ -710,8 +716,8 @@ public partial class MapEditor : Node
         ApplyLook(look, "map style");
     }
 
-    // saveas:name,Listed name
-    private void SaveAsScripted(string[] a) => DoSave(a[0], a[1]);
+    // saveas:name,Listed name (saveas:name gives the copy a listed name of its own, as the form suggests)
+    private void SaveAsScripted(string[] a) => DoSave(a[0], a.Length > 1 ? a[1] : null);
 
     private int _scriptStrokeEnd = -1;
     private int _scriptStrokeFrames;

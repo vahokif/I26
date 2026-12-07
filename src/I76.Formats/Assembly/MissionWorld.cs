@@ -16,8 +16,22 @@ public sealed record Placement(PlacedObject Object, string? Definition, bool OnL
     /// </summary>
     public static bool Accepted(uint classId) => classId is 1 or 2 or 3 or 4 or 7 or 8 or 9 or 10 or 0xb or 0xc or 0x50 or 0x52 or 0x53;
 
-    /// <summary>An object the original never makes, its class id not <see cref="Accepted"/> (a custom map's): not drawn, never collides, no script object.</summary>
-    public bool Refused => Definition is not null && !Object.IsKeyword && !Accepted(Object.ObjectType);
+    /// <summary>The vehicle class ids (a car 1, a gun emplacement 8, a helicopter 9): the loader opens the name's .vcf for them, the .sdf for the others.</summary>
+    public static bool VehicleClass(uint classId) => classId is 1 or 8 or 9;
+
+    /// <summary>
+    /// Whether the loader finds the file the class id asks for: a vehicle class's .vcf, a scenery class's .sdf. The loader
+    /// adds the extension by the class id, so a car placed with a sign's class (a custom map's) opens <c>name.sdf</c>, finds
+    /// nothing and is not made, and a street light placed with a car's class finds no <c>name.vcf</c>.
+    /// </summary>
+    public static bool FitsClass(uint classId, string definition) =>
+        definition.EndsWith(VehicleClass(classId) ? ".vcf" : ".sdf", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// An object the original never makes (a custom map's): its class id not <see cref="Accepted"/>, or its file not the kind the
+    /// class id opens (<see cref="FitsClass"/>). Not drawn, never collides, no vehicle, no script object.
+    /// </summary>
+    public bool Refused => Definition is not null && !Object.IsKeyword && (!Accepted(Object.ObjectType) || !FitsClass(Object.ObjectType, Definition));
 }
 
 /// <summary>
@@ -74,12 +88,12 @@ public sealed class MissionWorld
         PaletteName = ResolvePalette(vfs, Mission);
         WdefRefs = Mission.WdefRefs();
         Placements = Mission.PlacedObjects()
-            .Select(o => new Placement(o, o.IsKeyword || o.Name.Length == 0 ? null : asm.ResolveDefinition(o.Name)))
+            .Select(o => new Placement(o, o.IsKeyword || o.Name.Length == 0 ? null : asm.ResolveDefinition(o.Name, o.ObjectType)))
             .ToList();
         int lineNo = 0;
         foreach (var line in LineObjects.Read(Mission))
         {
-            var def = asm.ResolveDefinition(line.Name);
+            var def = asm.ResolveDefinition(line.Name, line.Header.Length >= 0x60 ? BitConverter.ToUInt32(line.Header, 0x5c) : 0);
             // the handler sets the model's (first) part on each link, replacing the part's own offset: its centred mesh
             // at the link's midpoint, lifted by the half height of its box (the stock fences' and tyre walls' boxes are centred)
             var (offset, lift) = def is not null && asm.Assemble(def)?.Parts.FirstOrDefault() is { Mesh.Vertices.Length: > 0 } part

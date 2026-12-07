@@ -83,7 +83,7 @@ public static class EditorSession
     /// The hook MissionBuilder runs on the world it has just read (before anything is built from it): wraps the terrain in the
     /// document and puts the carried heights in, so that the editor's view, a playtest's ground and its colliders all stand on them.
     /// </summary>
-    public static void Prepare(MissionWorld world, Func<string, string?> resolveDefinition)
+    public static void Prepare(MissionWorld world, Func<string, uint, string?> resolveDefinition)
     {
         // the map style: the file's look, and the editor's own over it (the palette, sky, ground, horizon and hour the world is built from)
         var fileLook = I76.Formats.Mission.WorldSettings.Read(world.Mission) is { } ws ? I76.Formats.Mission.MapLook.Of(ws) : null;

@@ -459,7 +459,7 @@ public class IntersectionWithObjectsTests
         project.Mission.Objects.AddRange([stock, MapObject.Create("regen", 1, new Vector3(5, 10, 5), 0), after]);
         // the editor: the layer holds every object, the piece store the pieces
         var roads = new RoadStore([]);
-        var layer = new I76.Editor.Objects.ObjectLayer(project.Mission, _ => null, roads);
+        var layer = new I76.Editor.Objects.ObjectLayer(project.Mission, (_, _) => null, roads);
         var pieces = new PieceStore(project.Mission.Objects);
         roads.Pieces = pieces;
         Assert.Single(pieces.Items);

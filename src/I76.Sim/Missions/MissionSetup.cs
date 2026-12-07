@@ -305,8 +305,8 @@ public sealed partial class MissionSetup
     }
 
     /// <summary>
-    /// A placement a melee arena's object loader makes as a vehicle: a .vcf (a car, a helicopter, a gun emplacement) with a class id
-    /// the loader makes, not one of its keywords (spawn, regen and check go into tables). The player's flag (0x10) is left out: the
+    /// A placement a melee arena's object loader makes as a vehicle: a .vcf (a car, a helicopter, a gun emplacement) with a vehicle
+    /// class id (1, 8, 9: a .vcf placed with a scenery class's id is never made, <see cref="Placement.Refused"/>), not one of its keywords (spawn, regen and check go into tables). The player's flag (0x10) is left out: the
     /// melee builds the player at a spawn point, and the original would load such a placement as a second copy of the player's car
     /// (no stock or community arena has one).
     /// </summary>
@@ -416,13 +416,16 @@ public sealed partial class MissionSetup
         var world = new SimWorld(ground, rand) { SmoothTerrain = smoothTerrain };   // before the cars are stood on the ground
 
         static bool IsCar(string? d) => d?.EndsWith(".vcf", StringComparison.OrdinalIgnoreCase) == true;
+        // a .vcf placement the loader makes as a vehicle: one of a vehicle class (Placement.Refused); a car placed with a sign's or
+        // a building's class id opens its name's .sdf and is never made
+        static bool CarPlacement(Placement p) => !p.Refused && IsCar(p.Definition);
         var def = string.IsNullOrEmpty(requested) ? null : requested.EndsWith(".vcf", StringComparison.OrdinalIgnoreCase) ? requested : requested + ".vcf";
         // a melee builds its own cars (the melee flag): the player from a placement of its own, team 1 (0x10010)
         // the requested car (a trip's or a scenario's vehscn.vcf) takes the player's placement's place
-        var at = melee is not null ? null : w.Placements.FirstOrDefault(p => p.Object.IsPlayer && IsCar(p.Definition))
+        var at = melee is not null ? null : w.Placements.FirstOrDefault(p => p.Object.IsPlayer && CarPlacement(p))
                  ?? w.Placements.FirstOrDefault(p => p.Object.Name.Equals("spawn", StringComparison.OrdinalIgnoreCase))
-                 ?? w.Placements.FirstOrDefault(p => def is not null && string.Equals(p.Definition, def, StringComparison.OrdinalIgnoreCase))
-                 ?? w.Placements.FirstOrDefault(p => IsCar(p.Definition));
+                 ?? w.Placements.FirstOrDefault(p => def is not null && CarPlacement(p) && string.Equals(p.Definition, def, StringComparison.OrdinalIgnoreCase))
+                 ?? w.Placements.FirstOrDefault(CarPlacement);
         // no car from the shell: the original seeds vppirna1 at start-up and never loads the mission's own car for the player;
         // a co-op game's "Mission's own car" (seat 0 without a car) is the placement's, as the lobby offers it
         def ??= coop is not null && IsCar(at?.Definition) ? at!.Definition! : "vppirna1.vcf";
@@ -432,7 +435,7 @@ public sealed partial class MissionSetup
         // after the player's car (a network melee's players join later): MapVehicle
         var order = network ? w.Placements.Where(MapVehicle).ToList()
             : melee is not null ? w.Placements.Where(MapVehicle).Prepend(at).ToList()
-            : w.Placements.Where(p => IsCar(p.Definition) && p != at).Prepend(at).ToList();
+            : w.Placements.Where(p => CarPlacement(p) && p != at).Prepend(at).ToList();
         var cars = new List<(Placement, string, Vehicle)>();
         var byPlacement = new Dictionary<Placement, Vehicle>();
         foreach (var p in order)

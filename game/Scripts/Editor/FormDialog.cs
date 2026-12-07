@@ -100,8 +100,11 @@ public partial class FormDialog : Control
         Cancel = cancel,
     };
 
-    /// <summary>The form for Save as: a new name and listed name.</summary>
-    public static FormDialog SaveAs(I76.Formats.Vfs.GameInstall install, string name, string listed, Action<string, string> ok, Action cancel) => new()
+    /// <summary>
+    /// The form for Save as: a new name and listed name. <paramref name="taken"/>: the names the arena lists already show
+    /// (MapSaver.ListedNames); the copy may not take one of them, so the lists never show two maps of one name.
+    /// </summary>
+    public static FormDialog SaveAs(I76.Formats.Vfs.GameInstall install, string name, string listed, ICollection<string> taken, Action<string, string> ok, Action cancel) => new()
     {
         Title = "SAVE AS",
         Text = "Saved to the game's addon folder. The stock maps are never written over.",
@@ -111,6 +114,7 @@ public partial class FormDialog : Control
         {
             if (!I76.Editor.MapSaver.ValidName(v[0])) return "The name is 1 to 8 letters, digits and underscores.";
             if (!I76.Editor.MapSaver.ValidDisplayName(v[1])) return "The listed name is 1 to 15 characters.";
+            if (taken.Contains(v[1].Trim())) return "Another map is listed by that name.";
             return NameTaken(install, v[0]) ? "A map of that name exists." : null;
         },
         Ok = v => ok(v[0], v[1]),

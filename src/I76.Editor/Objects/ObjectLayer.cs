@@ -42,7 +42,7 @@ public readonly record struct LayerChange(ChangeKind Kind, EditObject Item, Plac
 public sealed class ObjectLayer
 {
     private readonly List<EditObject> _items = [];
-    private Func<string, string?> _resolve;
+    private Func<string, uint, string?> _resolve;
     private int _nextId = 1;
 
     /// <summary>The parsed mission file: the records. Only <see cref="ApplyTo"/> puts edits back into a project.</summary>
@@ -50,7 +50,7 @@ public sealed class ObjectLayer
     /// <summary>The map's roads, the road tool's own store: snapping reads it, and a structure placed on a road cuts it through a <see cref="RoadCommand"/>.</summary>
     public RoadStore Roads { get; }
 
-    public ObjectLayer(MapDocument map, Func<string, string?> resolveDefinition, RoadStore roads)
+    public ObjectLayer(MapDocument map, Func<string, uint, string?> resolveDefinition, RoadStore roads)
     {
         Map = map;
         Roads = roads;
@@ -58,8 +58,8 @@ public sealed class ObjectLayer
         foreach (var o in map.Objects) _items.Add(Make(o.Clone()));
     }
 
-    /// <summary>Resolves an object name to its definition file (the game's assembler); replaced when the scene is reloaded.</summary>
-    public Func<string, string?> Resolve { get => _resolve; set => _resolve = value; }
+    /// <summary>Resolves an object name and class id to its definition file as the loader opens it (the game's assembler); replaced when the scene is reloaded.</summary>
+    public Func<string, uint, string?> Resolve { get => _resolve; set => _resolve = value; }
 
     public IReadOnlyList<EditObject> Items => _items;
     public int Version { get; private set; }
@@ -73,7 +73,7 @@ public sealed class ObjectLayer
     {
         string name = o.Name;
         // as MissionWorld resolves them: the keywords and empty names have no definition
-        string? def = name.Length == 0 || name.Equals("spawn", StringComparison.OrdinalIgnoreCase) || name.Equals("regen", StringComparison.OrdinalIgnoreCase) ? null : _resolve(name);
+        string? def = name.Length == 0 || name.Equals("spawn", StringComparison.OrdinalIgnoreCase) || name.Equals("regen", StringComparison.OrdinalIgnoreCase) ? null : _resolve(name, o.ObjectType);
         return new EditObject(_nextId++, o, new Placement(ToPlaced(o), def));
     }
 
@@ -134,7 +134,7 @@ public sealed class ObjectLayer
         var old = e.Placement;
         Array.Copy(payload, e.Data.Payload, Math.Min(payload.Length, e.Data.Payload.Length));
         string n = e.Data.Name;
-        var def = definition ?? (n.Length == 0 || n.Equals("spawn", StringComparison.OrdinalIgnoreCase) || n.Equals("regen", StringComparison.OrdinalIgnoreCase) ? null : _resolve(n));
+        var def = definition ?? (n.Length == 0 || n.Equals("spawn", StringComparison.OrdinalIgnoreCase) || n.Equals("regen", StringComparison.OrdinalIgnoreCase) ? null : _resolve(n, e.Data.ObjectType));
         e.Placement = new Placement(ToPlaced(e.Data), def);
         Version++;
         Changed?.Invoke(new(ChangeKind.Changed, e, old, _items.IndexOf(e)));

@@ -212,6 +212,42 @@ public class HandHeldTests(Xunit.Abstractions.ITestOutputHelper log)
     }
 
     [Fact]
+    public void EverySawedOffPelletCountsAsAShotForTheHostsReports()
+    {
+        if (InstallDir is null) return;
+        var install = new GameInstall(InstallDir!);
+        var vfs = new AssetVfs(install);
+        var asm = new ModelAssembler(vfs);
+        var w = new MissionWorld(vfs, asm, install.Resolve("miss16", "m01.msn")!);
+        var setup = MissionSetup.Build(vfs, w, asm, "vppirna1.vcf", melee: ["vppirna1.vcf"], seed: 7);
+        setup.Melee?.Start();
+        var s = new SimSession(setup);
+        var me = setup.World.Player!;
+        s.AddDriver(me);
+        me.Armory!.AddHandguns(new Bwd2File(vfs.TryRead("vppirnha.vdf")!), true, true, HandKind.SawedOff, vfs);
+        var gun = me.Armory.Handguns[0]!;
+        var foe = setup.World.Vehicles.First(v => v != me && !v.IsEmplacement);
+        int fired = 0, hit = 0, shots = 0, launched = 0;
+        setup.Combat.BulletStat = (v, n, isHit) => { if (v != me) return; if (isHit) hit += n; else fired += n; };
+        setup.Combat.LaunchFlight = (r, _, dt, _) => { if (r.Shooter == me && dt == 0) launched++; };
+        for (int t = 0; t < 30 + 60; t++)
+        {
+            var p = me.Pos.ToVector3() + me.Rot.ToWorld(gun.MuzzlePos) + me.Rot.ToWorld(gun.BaseRot.Forward) * 6f;
+            foe.Pos = new I76.Sim.Math.Double3(p.X, t == 0 ? setup.World.Ground.BareHeight(p.X, p.Z) + 0.5 : foe.Pos.Y, p.Z);
+            foe.Vel = default; foe.Speed = 0;
+            s.Tick([new CarInput { Buttons = CarButtons.Cockpit | CarButtons.RaiseRightArm | (t >= 30 ? CarButtons.Fire : 0) }]);
+            shots += setup.Combat.Events.OfType<ShotFired>().Count(e => e.Shooter == me && e.Weapon == gun);
+            setup.Damage.Events.Clear();
+            setup.Combat.Events.Clear();
+        }
+        log.WriteLine($"{shots} shots, {fired} pellets reported fired, {launched} launched, {hit} hits");
+        Assert.True(shots > 0);
+        Assert.Equal(shots * HandWeapons.Pellets, fired);
+        Assert.Equal(fired, launched);
+        Assert.InRange(hit, 1, fired);
+    }
+
+    [Fact]
     public void TheSawedOffFiresANineRoundConeOnceASecondHardCloseAndNotFar()
     {
         if (InstallDir is null) return;

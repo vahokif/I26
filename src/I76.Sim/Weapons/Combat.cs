@@ -1254,9 +1254,17 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             {
                 Kind = def.Kind, Shooter = shooter, Def = def, Ord = def.Ordnance!, Pos = pos, PrevPos = pos, Rot = pr,
                 LocalVel = new Vector3(0, 0, def.Speed), Life = def.Life, Count = 1, Damage = w.Damage, Target = target,
+                FiringMount = !_cosmetic && MountStat != null && TracksDirectHits(def.Kind) ? w : null,
             };
             (_cosmetic ? PredictedRounds : Rounds).Add(r);
-            if (dtPre != 0) { r.Life -= dtPre; Step(r, dtPre, frameDt); }
+            // each pellet is a shot for the host's reports, as its hit is
+            if (!_cosmetic)
+            {
+                LaunchFlight?.Invoke(r, pos, 0, 1);
+                if (IsBullet(def.Kind)) BulletStat?.Invoke(shooter, 1, false);
+                if (r.FiringMount != null) MountStat?.Invoke(w, 1, false);
+            }
+            if (dtPre != 0) { r.Life -= dtPre; Step(r, dtPre, frameDt, launch: _cosmetic ? null : LaunchFlight); }
         }
     }
 

@@ -100,6 +100,8 @@ public partial class FrameProfiler : Node
         _frame.Clear();
         double gpuTotal = ReadTimestamps();
         if (_frames <= _skip) { _simMs = 0; _gc0 = GC.CollectionCount(0); return; }
+        if (_frames == _skip + 1) _threads0 = ThreadCpu();
+        _walls.Add(wall);
         int n0 = _frames - _skip - 1;   // frames measured before this one: the collections so far, per 100 frames
         foreach (var p in Passes) Add("gpu." + p, _frame.GetValueOrDefault(p));
         foreach (var (k, v) in _frame) if (k.StartsWith("vp") || k.StartsWith("sky:")) Add("gpu." + k, v);
@@ -162,6 +164,7 @@ public partial class FrameProfiler : Node
     public override void _ExitTree()
     {
         if (!_series.TryGetValue("gpu.total", out var tot) || tot.Count == 0) { GD.Print("frame-profile: no frames past the warm-up"); return; }
+        GD.Print("frame-profile-cpu: " + CpuLine());
         if (!_sawTimestamps) GD.Print("frame-profile: no GPU timestamps (run Godot with --gpu-profile; tools/shot.sh adds it when I76_FRAME_PROFILE=1)");
         var sb = new System.Text.StringBuilder($"frame-profile: {tot.Count} frames past the first {_skip}, medians (mean, p90) in ms\n");
         foreach (var k in _order)
@@ -174,6 +177,61 @@ public partial class FrameProfiler : Node
         // the slow frames too: hitches show in the 95th percentile, not the median
         string P95(string k) { var s = _series[k].Order().ToList(); return s[(int)(0.95 * (s.Count - 1))].ToString("0.000", CultureInfo.InvariantCulture); }
         GD.Print("frame-profile-result: frames=" + tot.Count + " " + Line(_ => true) + $" cpu.wall.p95={P95("cpu.wall")} cpu.nodes.p95={P95("cpu.nodes")} gpu.total.p95={P95("gpu.total")}");
+    }
+
+    // the CPU each thread spent over the measured frames (Linux: /proc), and the slow frames
+    private Dictionary<int, (string Comm, long Ticks)> _threads0 = [];
+    private readonly List<double> _walls = [];
+
+    private static Dictionary<int, (string Comm, long Ticks)> ThreadCpu()
+    {
+        var d = new Dictionary<int, (string, long)>();
+        if (!System.IO.Directory.Exists("/proc/self/task")) return d;
+        foreach (var dir in System.IO.Directory.GetDirectories("/proc/self/task"))
+        {
+            try
+            {
+                string st = System.IO.File.ReadAllText(dir + "/stat");
+                int a = st.IndexOf('('), b = st.LastIndexOf(')');
+                var f = st[(b + 2)..].Split(' ');
+                d[int.Parse(System.IO.Path.GetFileName(dir))] = (st[(a + 1)..b], long.Parse(f[11]) + long.Parse(f[12]));
+            }
+            catch (Exception e) when (e is System.IO.IOException or FormatException) { }
+        }
+        return d;
+    }
+
+    /// <summary>
+    /// The frame-profile-cpu line: the main thread's CPU and every other thread's (by name, the busiest), the frames over 33, 50 and
+    /// 100 ms, the slowest, the resident set, its peak and the managed heap, and the drawn pages read back from and written to disk.
+    /// </summary>
+    private string CpuLine()
+    {
+        var now = ThreadCpu();
+        int pid = System.Environment.ProcessId;
+        long main = 0, other = 0;
+        var byName = new Dictionary<string, long>();
+        foreach (var (tid, (comm, t)) in now)
+        {
+            long d = t - (_threads0.TryGetValue(tid, out var o) ? o.Ticks : 0);
+            if (tid == pid) main += d; else { other += d; byName[comm] = byName.GetValueOrDefault(comm) + d; }
+        }
+        const double tick = 10;   // ms a clock tick (USER_HZ 100)
+        string rss = "0", hwm = "0";
+        if (System.IO.File.Exists("/proc/self/status"))
+            foreach (var l in System.IO.File.ReadAllLines("/proc/self/status"))
+            {
+                if (l.StartsWith("VmRSS:")) rss = l[6..].Trim().Split(' ')[0];
+                if (l.StartsWith("VmHWM:")) hwm = l[6..].Trim().Split(' ')[0];
+            }
+        // the last two frames are the quit's
+        var w = _walls.Take(Math.Max(0, _walls.Count - 2)).ToList();
+        var worst = w.Select((ms, i) => (ms, i: i + _skip + 1)).OrderByDescending(x => x.ms).Take(5);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"frames={w.Count} cpu.main.ms={main * tick:0} cpu.other.ms={other * tick:0} over33={w.Count(x => x > 33.4)} over50={w.Count(x => x > 50)} over100={w.Count(x => x > 100)} " +
+            $"worst={string.Join(",", worst.Select(x => $"{x.ms:0}@{x.i}"))} rss.mb={long.Parse(rss) / 1024.0:0} hwm.mb={long.Parse(hwm) / 1024.0:0} " +
+            $"managed.mb={GC.GetTotalMemory(false) / 1048576.0:0} pages.read={I76.Formats.Assembly.DrawnPageStore.Loaded} pages.written={I76.Formats.Assembly.DrawnPageStore.Saved} " +
+            $"threads={string.Join(",", byName.Where(kv => kv.Value > 0).OrderByDescending(kv => kv.Value).Take(6).Select(kv => $"{kv.Key.Replace(' ', '_')}:{kv.Value * tick:0}"))}");
     }
 
     /// <summary>A node that only calls back when it processes.</summary>

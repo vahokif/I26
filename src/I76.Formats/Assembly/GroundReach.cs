@@ -192,18 +192,41 @@ public static class GroundReach
     }
 
     /// <summary>Fills both grids from the same seeds and links, and compares.</summary>
-    public static Result Compare(Grid original, Grid drawn, IReadOnlyList<Vector2> seeds, IReadOnlyList<(Vector3 A, Vector3 B)>? links = null)
+    public static Result Compare(Grid original, Grid drawn, IReadOnlyList<Vector2> seeds, IReadOnlyList<(Vector3 A, Vector3 B)>? links = null) =>
+        Compare(original, drawn, seeds, links, null);
+
+    /// <summary>What a car reaches on one grid (<see cref="Fill"/>) and how many quads, for comparing it with several others.</summary>
+    public sealed record Reached(bool[] Mask, long Count);
+
+    public static Reached Reach(Grid g, IEnumerable<Vector2> seeds, IReadOnlyList<(Vector3 A, Vector3 B)>? links = null)
+    {
+        var m = Fill(g, seeds, links);
+        return new Reached(m, Count(m));
+    }
+
+    private static long Count(bool[] m)
+    {
+        long n = 0;
+        foreach (bool v in m) if (v) n++;
+        return n;
+    }
+
+    /// <summary><see cref="Compare(Grid, Grid, IReadOnlyList{Vector2}, IReadOnlyList{ValueTuple{Vector3, Vector3}}?)"/> with the original's reach made already (<see cref="Reach"/>, from the same seeds and links).</summary>
+    public static Result Compare(Grid original, Grid drawn, IReadOnlyList<Vector2> seeds, IReadOnlyList<(Vector3 A, Vector3 B)>? links, Reached? originalReach)
     {
         // only where both have ground (the drawn chunks reach a vertex past a map's last sample)
         var dy = (float[])drawn.Y.Clone();
         for (int k = 0; k < dy.Length; k++) if (float.IsNaN(original.Y[k])) dy[k] = float.NaN;
         drawn = new Grid(drawn.X0, drawn.Z0, drawn.W, drawn.H, dy);
-        var a = Fill(original, seeds, links);
+        var ra = originalReach ?? Reach(original, seeds, links);
+        var a = ra.Mask;
         var b = Fill(drawn, seeds, links);
-        var gained = Beyond(b, a, original.W, original.H);
-        var lost = Beyond(a, b, original.W, original.H);
-        return new Result(a.LongCount(v => v), b.LongCount(v => v), gained.LongCount(v => v), lost.LongCount(v => v),
-            Patches(gained, drawn), Patches(lost, original), gained, lost) { ReachOriginal = a, ReachDrawn = b };
+        bool[] gained = [], lost = [];
+        List<Patch> gp = [], lp = [];
+        Parallel.Invoke(
+            () => { gained = Beyond(b, a, original.W, original.H); gp = Patches(gained, drawn); },
+            () => { lost = Beyond(a, b, original.W, original.H); lp = Patches(lost, original); });
+        return new Result(ra.Count, Count(b), Count(gained), Count(lost), gp, lp, gained, lost) { ReachOriginal = a, ReachDrawn = b };
     }
 
     /// <summary>
@@ -354,16 +377,32 @@ public static class GroundReach
     }
 
     /// <summary>The quads of <paramref name="mine"/> further than <see cref="Tolerance"/> from every quad of <paramref name="other"/>.</summary>
+    /// <remarks>
+    /// Worked out in bands of rows on every core, each band's <see cref="Distance"/> run over the band and <see cref="BandMargin"/> rows
+    /// either side: a distance up to the tolerance comes down a chain of quads each a step nearer, all within that many rows, which the
+    /// band holds, and the band's passes add the same steps in the same order, so it is the same float; a band can only read a larger
+    /// distance than the whole grid's, so one further than the tolerance stays further. The same quads as one pass over the whole grid.
+    /// </remarks>
     public static bool[] Beyond(bool[] mine, bool[] other, int w, int h)
     {
-        var d = Distance(other, w, h);
         var o = new bool[mine.Length];
-        for (int k = 0; k < o.Length; k++) o[k] = mine[k] && d[k] > Tolerance + 1e-3f;
+        const int band = 64;
+        Parallel.For(0, (h + band - 1) / band, b =>
+        {
+            int r0 = b * band, r1 = Math.Min(h, r0 + band), a0 = Math.Max(0, r0 - BandMargin), a1 = Math.Min(h, r1 + BandMargin);
+            var d = Distance(other.AsSpan(a0 * w, (a1 - a0) * w), w, a1 - a0);
+            for (int k = r0 * w; k < r1 * w; k++) o[k] = mine[k] && d[k - a0 * w] > Tolerance + 1e-3f;
+        });
         return o;
     }
 
+    /// <summary>Rows about a band of <see cref="Beyond"/> its distances read: more than a chain of steps up to the tolerance spans.</summary>
+    private const int BandMargin = (int)Tolerance + 2;
+
     /// <summary>Each quad's chamfer distance (1 and √2 a step, in quads) from the nearest of <paramref name="from"/>.</summary>
-    public static float[] Distance(bool[] from, int w, int h)
+    public static float[] Distance(bool[] from, int w, int h) => Distance(from.AsSpan(), w, h);
+
+    private static float[] Distance(ReadOnlySpan<bool> from, int w, int h)
     {
         var d = new float[from.Length];
         const float big = 1e6f, r2 = 1.41421356f;

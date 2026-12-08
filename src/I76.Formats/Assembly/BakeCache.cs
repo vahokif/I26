@@ -67,7 +67,10 @@ public sealed class BakeCache(string dir, long cap = BakeCache.DefaultCap)
     /// Stores the blobs under the key, then trims the folder. Safe on any thread; failures are ignored. One core
     /// packs them (it runs while the game does), unless <paramref name="parallel"/>.
     /// </summary>
-    public bool Write(string kind, string key, IReadOnlyList<Blob> blobs, bool parallel = false)
+    public bool Write(string kind, string key, IReadOnlyList<Blob> blobs, bool parallel = false) => Write(kind, key, blobs, parallel, trim: true);
+
+    /// <summary><see cref="Write(string, string, IReadOnlyList{Blob}, bool)"/>, leaving the folder's trim to the caller (<see cref="Trim"/>) when it writes many.</summary>
+    public bool Write(string kind, string key, IReadOnlyList<Blob> blobs, bool parallel, bool trim)
     {
         string path = PathOf(kind, key);
         string tmp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
@@ -92,7 +95,7 @@ public sealed class BakeCache(string dir, long cap = BakeCache.DefaultCap)
                 w.Write(Magic);
             }
             File.Move(tmp, path, overwrite: true);
-            Trim();
+            if (trim) Trim();
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

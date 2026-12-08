@@ -143,8 +143,10 @@ public sealed class TerrainSurface : IMapSurface
     private readonly float[] _wild;
     // derived: per sample, 1 where a cell steeper than WallGradient lies within NearWall samples (its cells x - NearWall .. x + NearWall - 1), else 0
     private readonly float[] _near;
-    // derived: per cell, the ground's lie: the structure tensor's xx, xz and zz, blurred over FlowScale (Flow)
-    private readonly float[] _jxx, _jxz, _jzz, _kxx, _kxz, _kzz;
+    // derived: per cell, the ground's lie: the structure tensor's xx, xz and zz blurred over FlowScale, then over SmallScale (Flow), six
+    // floats a cell side by side (Way reads all six of four cells)
+    private readonly float[] _lie;
+    private const int LieStride = 6;
     /// <summary>
     /// Where the lie read over <see cref="FlowScale"/> runs several ways (a mesa, a tower or a pit a few samples across: coherence
     /// under 0.8, fully under 0.4), the way is read over this many samples instead, and the line runs <see cref="SmallReach"/> each way:
@@ -221,8 +223,7 @@ public sealed class TerrainSurface : IMapSurface
         (_ht, _open, _pin, _rest, _holds, _keep) = (ht, open, pin, rest, holds, keep);
         int n = _w * _h;
         (_gentle, _grade, _room, _pd, _near, _wild) = (new bool[n], new float[n], new float[n], new float[n], new float[n], new float[n]);
-        (_jxx, _jxz, _jzz, _kink) = (new float[n], new float[n], new float[n], new float[n]);
-        (_kxx, _kxz, _kzz) = (new float[n], new float[n], new float[n]);
+        (_lie, _kink) = (new float[n * LieStride], new float[n]);
         (_bw, _bh) = ((_w + HoldBucket - 1) / HoldBucket, (_h + HoldBucket - 1) / HoldBucket);
         _bucket = new int[_bw * _bh][];
         Derived();
@@ -257,6 +258,7 @@ public sealed class TerrainSurface : IMapSurface
     private TerrainSurface(TerrainTiles tiles, IEnumerable<Vector2>? seeds, (int X0, int Z0, int W, int H) rect, OutsideGround? outside, IReadOnlyList<GroundBox>? pins,
         IReadOnlyList<(Vector3 A, Vector3 B)>? links, IReadOnlyList<RoadSpan>? roads, IReadOnlyList<Vector2>? spawns)
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         (_sx0, _sz0, _w, _h) = rect;
         int n = _w * _h;
         var raw = new int[n];
@@ -458,16 +460,26 @@ public sealed class TerrainSurface : IMapSurface
         _holds = holds.ToArray();
         for (int i = 0; i < n; i++) if (_open[i]) _openCount++;
         (_gentle, _grade, _room, _pd, _near, _wild) = (new bool[n], new float[n], new float[n], new float[n], new float[n], new float[n]);
-        (_jxx, _jxz, _jzz, _kink) = (new float[n], new float[n], new float[n], new float[n]);
-        (_kxx, _kxz, _kzz) = (new float[n], new float[n], new float[n]);
+        (_lie, _kink) = (new float[n * LieStride], new float[n]);
         (_bw, _bh) = ((_w + HoldBucket - 1) / HoldBucket, (_h + HoldBucket - 1) / HoldBucket);
         _bucket = new int[_bw * _bh][];
         _keep = new float[n];
+        double tFill = clock.Elapsed.TotalMilliseconds;
         Derived();
+        double tDerived = clock.Elapsed.TotalMilliseconds;
         if (seedList is { Count: > 0 } && !FreeAll && RepairOn) Repair(tiles, seedList, links);
+        BuildReport = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{_w}x{_h} samples in {clock.Elapsed.TotalMilliseconds:0} ms: reach and holds {tFill:0}, derived {tDerived - tFill:0}, repair {clock.Elapsed.TotalMilliseconds - tDerived:0} ({RepairReport})");
     }
 
+    /// <summary>Where the build's time went (I76_BUILD_TRACE): null for a surface read back from the bake cache.</summary>
+    public string? BuildReport { get; private set; }
+    private string RepairReport = "none";
+
     private static readonly bool RepairOn = Environment.GetEnvironmentVariable("I76_TERRAIN_NOREPAIR") != "1";
+
+    /// <summary>The switches that reshape the drawn points of the same arrays (for what keeps those points: DrawnPageStore).</summary>
+    public static string ShapeKey => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"gap {Gap:R} free {FreeAll} repair {RepairOn}");
     /// <summary>A patch of ground one surface reaches and the other does not (beyond <see cref="GroundReach.Tolerance"/>) from which it is repaired, square metres.</summary>
     public const double RepairArea = 100;
     /// <summary>Samples about a way in that opens or closes within which the ground is the original's, and over which that eases out; wider each pass after.</summary>
@@ -502,14 +514,22 @@ public sealed class TerrainSurface : IMapSurface
                 }
             });
         }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         Draw(0, gh - 1);
+        double tDraw = clock.Elapsed.TotalMilliseconds, tCompare = 0;
+        int passes = 0, redrawn = 0;
         var starts = new List<Vector2>(seeds);
         if (links is not null) foreach (var (la, lb) in links) { starts.Add(new(la.X, la.Z)); starts.Add(new(lb.X, lb.Z)); }
+        // the original's reach is the same every pass
+        var originalReach = GroundReach.Reach(original, seeds, links);
         double reach = RepairReach;
         for (int pass = 0; pass < RepairPasses; pass++, reach *= 1.5)
         {
-            var res = GroundReach.Compare(original, new GroundReach.Grid(original.X0, original.Z0, gw, gh, y), seeds, links);
-            int z0 = int.MaxValue, z1 = int.MinValue;
+            double c0 = clock.Elapsed.TotalMilliseconds;
+            var res = GroundReach.Compare(original, new GroundReach.Grid(original.X0, original.Z0, gw, gh, y), seeds, links, originalReach);
+            tCompare += clock.Elapsed.TotalMilliseconds - c0; passes++;
+            // the samples whose keep grew (a box per gate): only the points whose cells read them are drawn again
+            var boxes = new List<(int X0, int Z0, int X1, int Z1)>();
             bool any = false;
             foreach (var (patches, mine, other, beyond) in new[] { (res.GainedPatches, res.ReachDrawn, res.ReachOriginal, res.GainedMask), (res.LostPatches, res.ReachOriginal, res.ReachDrawn, res.LostMask) })
                 foreach (var p in patches)
@@ -539,6 +559,7 @@ public sealed class TerrainSurface : IMapSurface
                         // the gate's quad's middle, in sample coordinates
                         double gx = rect.X0 + (g % gw + 0.5) / GroundReach.PerSample, gz = rect.Z0 + (g / gw + 0.5) / GroundReach.PerSample;
                         double r = reach + RepairEase;
+                        int bx0 = int.MaxValue, bz0 = int.MaxValue, bx1 = int.MinValue, bz1 = int.MinValue;
                         for (int sz = (int)Math.Floor(gz - r); sz <= (int)Math.Ceiling(gz + r); sz++)
                             for (int sx = (int)Math.Floor(gx - r); sx <= (int)Math.Ceiling(gx + r); sx++)
                             {
@@ -546,14 +567,51 @@ public sealed class TerrainSurface : IMapSurface
                                 if (x < 0 || z < 0 || x >= _w || z >= _h) continue;
                                 double d = Math.Sqrt((sx - gx) * (sx - gx) + (sz - gz) * (sz - gz));
                                 float k = (float)(1 - SmoothStep(reach, reach + RepairEase, d));
-                                if (k > _keep[z * _w + x]) { _keep[z * _w + x] = k; any = true; }
+                                if (k > _keep[z * _w + x])
+                                {
+                                    _keep[z * _w + x] = k; any = true;
+                                    bx0 = Math.Min(bx0, sx); bx1 = Math.Max(bx1, sx); bz0 = Math.Min(bz0, sz); bz1 = Math.Max(bz1, sz);
+                                }
                             }
-                        z0 = Math.Min(z0, (int)Math.Floor((gz - r - 1 - rect.Z0) * GroundReach.PerSample));
-                        z1 = Math.Max(z1, (int)Math.Ceiling((gz + r + 1 - rect.Z0) * GroundReach.PerSample));
+                        if (bx1 >= bx0) boxes.Add((bx0, bz0, bx1, bz1));
                     }
                 }
             if (!any) break;
-            Draw(z0, z1);
+            redrawn += Redraw(boxes);
+        }
+        RepairReport = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{gw}x{gh} points drawn in {tDraw:0} ms, {passes} compares {tCompare:0} ms, {redrawn} points drawn again, {RepairNotes.Count} patches");
+
+        // the points whose cells read a sample of the boxes (sample coordinates, inclusive; two samples about them for the arrays' clamped
+        // edge), each once
+        int Redraw(List<(int X0, int Z0, int X1, int Z1)> boxes)
+        {
+            int count = 0;
+            const int pad = 2, ps = GroundReach.PerSample;
+            var rows = new List<(int I0, int I1)>?[gh];
+            foreach (var (bx0, bz0, bx1, bz1) in boxes)
+            {
+                int i0 = Math.Max(0, (bx0 - pad - rect.X0) * ps), i1 = Math.Min(gw - 1, (bx1 + pad + 1 - rect.X0) * ps);
+                int j0 = Math.Max(0, (bz0 - pad - rect.Z0) * ps), j1 = Math.Min(gh - 1, (bz1 + pad + 1 - rect.Z0) * ps);
+                if (i1 < i0) continue;
+                for (int j = j0; j <= j1; j++) (rows[j] ??= []).Add((i0, i1));
+            }
+            Parallel.For(0, gh, j =>
+            {
+                if (rows[j] is not { } spans) return;
+                spans.Sort();
+                int done = -1;
+                foreach (var (a0, a1) in spans)
+                    for (int i = Math.Max(a0, done + 1); i <= a1; i++)
+                    {
+                        int k = j * gw + i;
+                        y[k] = float.IsNaN(original.Y[k]) ? float.NaN
+                            : Point(rect.X0 + (double)i / GroundReach.PerSample, rect.Z0 + (double)j / GroundReach.PerSample, out _).Y;
+                        done = i;
+                        Interlocked.Increment(ref count);
+                    }
+            });
+            return count;
         }
     }
 
@@ -643,11 +701,11 @@ public sealed class TerrainSurface : IMapSurface
     /// </summary>
     private void Lie(int x0, int z0, int x1, int z1)
     {
-        Lie(x0, z0, x1, z1, FlowScale, _jxx, _jxz, _jzz);
-        Lie(x0, z0, x1, z1, SmallScale, _kxx, _kxz, _kzz);
+        Lie(x0, z0, x1, z1, [FlowScale, SmallScale]);
     }
 
-    private void Lie(int x0, int z0, int x1, int z1, double scale, float[] oxx, float[] oxz, float[] ozz)
+    /// <summary>The lie over each scale (the band and the tensor read once for both), into <see cref="_lie"/>: scale s's three at 3 s.</summary>
+    private void Lie(int x0, int z0, int x1, int z1, double[] scales)
     {
         int w = _w, cw = _w - 1, ch = _h - 1;
         if (cw <= 0 || ch <= 0) return;
@@ -661,8 +719,8 @@ public sealed class TerrainSurface : IMapSurface
             return k;
         }
         var kb = Kernel(BandScale);
-        var kf = Kernel(scale);
-        int rb = kb.Length / 2, rf = kf.Length / 2;
+        var kfs = scales.Select(Kernel).ToArray();
+        int rb = kb.Length / 2, rf = kfs.Max(k => k.Length) / 2;
         x0 = Math.Max(0, x0); z0 = Math.Max(0, z0); x1 = Math.Min(cw - 1, x1); z1 = Math.Min(ch - 1, z1);
         if (x1 < x0 || z1 < z0) return;
         // the region each pass reads: the output, the flow blur about it, the slope's one cell, the band blur
@@ -719,35 +777,41 @@ public sealed class TerrainSurface : IMapSurface
                 raw[0][j * aw + i] = gx * gx; raw[1][j * aw + i] = gx * gz; raw[2][j * aw + i] = gz * gz;
             }
         });
-        // blurred over FlowScale into the output
+        // blurred over each scale into the output
         int bw = x1 - x0 + 1;
         var mid = new double[C][];
         for (int c = 0; c < C; c++) mid[c] = new double[bw * ah];
-        Parallel.For(0, ah, j =>
+        var lie = _lie;
+        for (int si = 0; si < scales.Length; si++)
         {
-            for (int i = 0; i < bw; i++)
-                for (int c = 0; c < C; c++)
-                {
-                    double s = 0;
-                    for (int t = -rf; t <= rf; t++) s += kf[t + rf] * raw[c][j * aw + Ax(x0 + i + t)];
-                    mid[c][j * bw + i] = s;
-                }
-        });
-        var outs = new[] { oxx, oxz, ozz };
-        Parallel.For(z0, z1 + 1, z =>
-        {
-            Span<double> o = stackalloc double[C];
-            for (int i = 0; i < bw; i++)
+            var kf = kfs[si];
+            int rs = kf.Length / 2, off = si * 3;
+            Parallel.For(0, ah, j =>
             {
-                for (int c = 0; c < C; c++)
+                for (int i = 0; i < bw; i++)
+                    for (int c = 0; c < C; c++)
+                    {
+                        double s = 0;
+                        for (int t = -rs; t <= rs; t++) s += kf[t + rs] * raw[c][j * aw + Ax(x0 + i + t)];
+                        mid[c][j * bw + i] = s;
+                    }
+            });
+            Parallel.For(z0, z1 + 1, z =>
+            {
+                Span<double> o = stackalloc double[C];
+                for (int i = 0; i < bw; i++)
                 {
-                    double s = 0;
-                    for (int t = -rf; t <= rf; t++) s += kf[t + rf] * mid[c][Az(z + t) * bw + i];
-                    o[c] = s;
+                    for (int c = 0; c < C; c++)
+                    {
+                        double s = 0;
+                        for (int t = -rs; t <= rs; t++) s += kf[t + rs] * mid[c][Az(z + t) * bw + i];
+                        o[c] = s;
+                    }
+                    int q = (z * w + x0 + i) * LieStride + off;
+                    for (int c = 0; c < 3; c++) lie[q + c] = (float)o[c];
                 }
-                for (int c = 0; c < 3; c++) outs[c][z * w + x0 + i] = (float)o[c];
-            }
-        });
+            });
+        }
     }
 
     /// <summary>
@@ -935,13 +999,25 @@ public sealed class TerrainSurface : IMapSurface
         return (mn - (float)Gap - 0.01f, mx + (float)Gap + 0.01f);
     }
 
-    private double Bilerp(float[] f, double fx, double fz)
+    private double Bilerp(float[] f, double fx, double fz) => CellAt(fx, fz).Lerp(f);
+
+    /// <summary>A point's cell: its four samples' indices (clamped to the arrays, as <see cref="Idx"/>) and its place in it.</summary>
+    private readonly struct Cell(int i00, int i10, int i01, int i11, double tx, double tz)
+    {
+        public readonly int I00 = i00, I10 = i10, I01 = i01, I11 = i11;
+        public readonly double Tx = tx, Tz = tz;
+        /// <summary>Bilinear in the cell, as every per-sample array is read.</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public double Lerp(float[] f) => Lerp4(f[I00], f[I10], f[I01], f[I11], Tx, Tz);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private Cell CellAt(double fx, double fz)
     {
         int ix = (int)Math.Floor(fx), iz = (int)Math.Floor(fz);
-        double tx = fx - ix, tz = fz - iz;
-        double a = f[Idx(ix, iz)] + (f[Idx(ix + 1, iz)] - f[Idx(ix, iz)]) * tx;
-        double b = f[Idx(ix, iz + 1)] + (f[Idx(ix + 1, iz + 1)] - f[Idx(ix, iz + 1)]) * tx;
-        return a + (b - a) * tz;
+        int x0 = Math.Clamp(ix - _sx0, 0, _w - 1), x1 = Math.Clamp(ix + 1 - _sx0, 0, _w - 1);
+        int r0 = Math.Clamp(iz - _sz0, 0, _h - 1) * _w, r1 = Math.Clamp(iz + 1 - _sz0, 0, _h - 1) * _w;
+        return new Cell(r0 + x0, r0 + x1, r1 + x0, r1 + x1, fx - ix, fz - iz);
     }
 
     /// <summary>
@@ -1055,11 +1131,36 @@ public sealed class TerrainSurface : IMapSurface
     /// <summary>The bilinear surface on the (needle-filtered) samples, metres: the simulation's own.</summary>
     public double Bilinear(double fx, double fz)
     {
+        var (a, b, c, d, tx, tz) = Corners(fx, fz);
+        return Lerp4(a, b, c, d, tx, tz);
+    }
+
+    /// <summary>The four samples of the cell over (fx, fz) (clamped to the arrays, as <see cref="H"/>) and the point's place in it.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private (float A, float B, float C, float D, double Tx, double Tz) Corners(double fx, double fz)
+    {
         int ix = (int)Math.Floor(fx), iz = (int)Math.Floor(fz);
-        double tx = fx - ix, tz = fz - iz;
-        double a = H(ix, iz) + (H(ix + 1, iz) - H(ix, iz)) * tx;
-        double b = H(ix, iz + 1) + (H(ix + 1, iz + 1) - H(ix, iz + 1)) * tx;
-        return a + (b - a) * tz;
+        int x0 = Math.Clamp(ix - _sx0, 0, _w - 1), x1 = Math.Clamp(ix + 1 - _sx0, 0, _w - 1);
+        int r0 = Math.Clamp(iz - _sz0, 0, _h - 1) * _w, r1 = Math.Clamp(iz + 1 - _sz0, 0, _h - 1) * _w;
+        var ht = _ht;
+        return (ht[r0 + x0], ht[r0 + x1], ht[r1 + x0], ht[r1 + x1], fx - ix, fz - iz);
+    }
+
+    /// <summary>Bilinear between a cell's four values (a float difference along x, as every reader of the arrays has it), in doubles.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static double Lerp4(float a, float b, float c, float d, double tx, double tz)
+    {
+        double p = a + (b - a) * tx, q = c + (d - c) * tx;
+        return p + (q - p) * tz;
+    }
+
+    /// <summary><see cref="Triangles"/> on a cell's four samples.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static double Tri(double a, double b, double c, double d, double tx, double tz)
+    {
+        if (Math.Abs(a - d) < Math.Abs(b - c))
+            return tx >= tz ? a + (b - a) * tx + (d - b) * tz : a + (c - a) * tz + (d - c) * tx;
+        return tx + tz <= 1 ? a + (b - a) * tx + (c - a) * tz : d + (c - d) * (1 - tx) + (b - d) * (1 - tz);
     }
 
     private static double Slope(double a, double b) => a * b <= 0 ? 0 : 2 * a * b / (a + b);
@@ -1072,38 +1173,54 @@ public sealed class TerrainSurface : IMapSurface
         return (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * m1;
     }
 
-    private double Smooth(float[] f, double fx, double fz)
+    private double Smooth(float[] f, double fx, double fz) => Smooth(f, WindowAt(fx, fz));
+
+    /// <summary>A point's 4 × 4 samples about its cell (columns ix − 1 .. ix + 2 and rows iz − 1 .. iz + 2, clamped as <see cref="Idx"/>) and its place in the cell.</summary>
+    private readonly struct Window(int c0, int c1, int c2, int c3, int r0, int r1, int r2, int r3, double tx, double tz)
+    {
+        public readonly int C0 = c0, C1 = c1, C2 = c2, C3 = c3, R0 = r0, R1 = r1, R2 = r2, R3 = r3;
+        public readonly double Tx = tx, Tz = tz;
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private Window WindowAt(double fx, double fz)
     {
         int ix = (int)Math.Floor(fx), iz = (int)Math.Floor(fz);
-        double tx = fx - ix, tz = fz - iz;
-        Span<double> row = stackalloc double[4];
-        for (int k = 0; k < 4; k++)
-        {
-            int z = iz - 1 + k;
-            row[k] = Pchip(f[Idx(ix - 1, z)], f[Idx(ix, z)], f[Idx(ix + 1, z)], f[Idx(ix + 2, z)], tx);
-        }
-        return Pchip(row[0], row[1], row[2], row[3], tz);
+        int C(int x) => Math.Clamp(x - _sx0, 0, _w - 1);
+        int R(int z) => Math.Clamp(z - _sz0, 0, _h - 1) * _w;
+        return new Window(C(ix - 1), C(ix), C(ix + 1), C(ix + 2), R(iz - 1), R(iz), R(iz + 1), R(iz + 2), fx - ix, fz - iz);
+    }
+
+    private static double Smooth(float[] f, in Window w)
+    {
+        double tx = w.Tx;
+        int c0 = w.C0, c1 = w.C1, c2 = w.C2, c3 = w.C3;
+        double r0 = Pchip(f[w.R0 + c0], f[w.R0 + c1], f[w.R0 + c2], f[w.R0 + c3], tx);
+        double r1 = Pchip(f[w.R1 + c0], f[w.R1 + c1], f[w.R1 + c2], f[w.R1 + c3], tx);
+        double r2 = Pchip(f[w.R2 + c0], f[w.R2 + c1], f[w.R2 + c2], f[w.R2 + c3], tx);
+        double r3 = Pchip(f[w.R3 + c0], f[w.R3 + c1], f[w.R3 + c2], f[w.R3 + c3], tx);
+        return Pchip(r0, r1, r2, r3, w.Tz);
     }
 
     /// <summary>The uniform cubic B-spline on the samples (C², through none of them: each pulled toward its neighbours by a sixth of their curvature), metres.</summary>
-    public double BSpline(double fx, double fz)
+    public double BSpline(double fx, double fz) => BSpline(WindowAt(fx, fz));
+
+    private double BSpline(in Window w)
     {
-        int ix = (int)Math.Floor(fx), iz = (int)Math.Floor(fz);
-        double tx = fx - ix, tz = fz - iz;
-        static void Basis(double t, Span<double> b)
+        static (double, double, double, double) Basis(double t)
         {
             double u = 1 - t, t2 = t * t, t3 = t2 * t;
-            b[0] = u * u * u / 6; b[1] = (3 * t3 - 6 * t2 + 4) / 6; b[2] = (-3 * t3 + 3 * t2 + 3 * t + 1) / 6; b[3] = t3 / 6;
+            return (u * u * u / 6, (3 * t3 - 6 * t2 + 4) / 6, (-3 * t3 + 3 * t2 + 3 * t + 1) / 6, t3 / 6);
         }
-        Span<double> bx = stackalloc double[4], bz = stackalloc double[4];
-        Basis(tx, bx); Basis(tz, bz);
+        var (x0, x1, x2, x3) = Basis(w.Tx);
+        var (z0, z1, z2, z3) = Basis(w.Tz);
+        var ht = _ht;
+        int c0 = w.C0, c1 = w.C1, c2 = w.C2, c3 = w.C3;
         double sum = 0;
-        for (int k = 0; k < 4; k++)
-        {
-            int z = iz - 1 + k;
-            double row = bx[0] * H(ix - 1, z) + bx[1] * H(ix, z) + bx[2] * H(ix + 1, z) + bx[3] * H(ix + 2, z);
-            sum += bz[k] * row;
-        }
+        sum += z0 * (x0 * ht[w.R0 + c0] + x1 * ht[w.R0 + c1] + x2 * ht[w.R0 + c2] + x3 * ht[w.R0 + c3]);
+        sum += z1 * (x0 * ht[w.R1 + c0] + x1 * ht[w.R1 + c1] + x2 * ht[w.R1 + c2] + x3 * ht[w.R1 + c3]);
+        sum += z2 * (x0 * ht[w.R2 + c0] + x1 * ht[w.R2 + c1] + x2 * ht[w.R2 + c2] + x3 * ht[w.R2 + c3]);
+        sum += z3 * (x0 * ht[w.R3 + c0] + x1 * ht[w.R3 + c1] + x2 * ht[w.R3 + c2] + x3 * ht[w.R3 + c3]);
         return sum;
     }
 
@@ -1114,6 +1231,46 @@ public sealed class TerrainSurface : IMapSurface
     /// The smooth surface's normal over a broad span (game frame): its slope averaged over 20 m along each axis and 10 m
     /// across, for paved road, which the samples' own lumps (a few metres each) would otherwise shade as a bumpy track.
     /// </summary>
+    /// <summary>
+    /// <see cref="BroadNormal"/> over a grid, each smooth height read once: with a stride that divides a sample, the points BroadNormal reads
+    /// (2 samples along, 1 across) lie on the grid itself, at the very same coordinates, so the sums are the same to the bit.
+    /// </summary>
+    public Vector3[] BroadNormals(int x0, int z0, double stride, int n)
+    {
+        int s1 = (int)Math.Round(1 / stride);
+        var o = new Vector3[n * n];
+        if (s1 < 1 || s1 * stride != 1)
+        {
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++) o[j * n + i] = BroadNormal(x0 + i * stride, z0 + j * stride);
+            return o;
+        }
+        const double d = 2;
+        int a = 2 * s1, gw = n + 2 * a;
+        var g = new double[gw * gw];
+        // the points a broad normal reads: (fx ± 2, fz + k) and (fx + k, fz ± 2), k = -1, 0, 1; the corners are never read
+        for (int b = 0; b < gw; b++)
+            for (int c = 0; c < gw; c++)
+            {
+                bool rowBand = b >= a - s1 && b < n + a + s1, colBand = c >= a - s1 && c < n + a + s1;
+                // (exact: every coordinate here is a multiple of the stride, a power of two, far inside a double's precision)
+                if (rowBand || colBand) g[b * gw + c] = Smooth(_ht, x0 + (c - a) * stride, z0 + (b - a) * stride);
+            }
+        double scale = 1 / (3 * 2 * d * Spacing);
+        for (int j = 0; j < n; j++)
+            for (int ii = 0; ii < n; ii++)
+            {
+                double gx = 0, gz = 0;
+                for (int k = -1; k <= 1; k++)
+                {
+                    gx += g[(j + a + k * s1) * gw + ii + 2 * a] - g[(j + a + k * s1) * gw + ii];
+                    gz += g[(j + 2 * a) * gw + ii + a + k * s1] - g[j * gw + ii + a + k * s1];
+                }
+                o[j * n + ii] = Vector3.Normalize(new Vector3((float)(-gx * scale), 1, (float)(-gz * scale)));
+            }
+        return o;
+    }
+
     public Vector3 BroadNormal(double fx, double fz)
     {
         const double d = 2;   // samples either side
@@ -1135,22 +1292,25 @@ public sealed class TerrainSurface : IMapSurface
     public Vector3 Point(double fx, double fz, out double shadeY)
     {
         double px = fx * Spacing, pz = fz * Spacing;
-        double b = Bilinear(fx, fz);
-        double room = Bilerp(_room, fx, fz);
-        double hold = Hold(fx, fz);
-        double s = Smooth(_ht, fx, fz);
+        var cell = CellAt(fx, fz);
+        var win = WindowAt(fx, fz);
+        double b = cell.Lerp(_ht);
+        double room = cell.Lerp(_room);
+        double hold = Hold(fx, fz, cell);
+        double s = Smooth(_ht, win);
         // a wall, a bank or a step: the original's, its contours straightened (Flow); a smooth flank (the ground bends little) the
         // B-spline within SmoothGap of the bilinear; between them a blend. About a way straightening would open or close, the original's
         // (Repair). Gentle ground then pulled toward the cubic and a fractal relief within the room it has (Gap; less on ground nearly as
         // steep as a car climbs, none on steeper)
-        double q = SmoothStep(KinkLo, KinkHi, Bilerp(_kink, fx, fz));
-        double y = q > 0 ? Flow(fx, fz) : 0;
+        double kink = cell.Lerp(_kink);
+        double q = SmoothStep(KinkLo, KinkHi, kink);
+        double y = q > 0 ? Flow(fx, fz, kink) : 0;
         if (q < 1)
         {
-            double sm = b + SmoothGap * DetMath.Tanh((BSpline(fx, fz) - b) / SmoothGap);
+            double sm = b + SmoothGap * DetMath.Tanh((BSpline(win) - b) / SmoothGap);
             y = sm + q * (y - sm);
         }
-        double keep = Bilerp(_keep, fx, fz);
+        double keep = cell.Lerp(_keep);
         if (keep > 0) y += (b - y) * keep;
         if (room > 1e-6)
         {
@@ -1158,14 +1318,14 @@ public sealed class TerrainSurface : IMapSurface
             // only as far as the ground bends (a wall's rim and foot, straightened), the B-spline where it bends little: there the relief's
             // bumps nodded a car on level ground up and down several times a second, and the cubic terraced the samples' 10 cm steps (the
             // surface's own bump table makes rough ground rough, as in the original)
-            double wild = Bilerp(_wild, fx, fz);
+            double wild = cell.Lerp(_wild);
             double r = wild > 0 ? wild * 0.5 * Noise.Fbm(px / 11, s / 11, pz / 11, 2) : 0;
             double k = wild + (1 - wild) * q;
             if (k > 0) y += k * room * DetMath.Tanh((s + r - y) / room);
         }
         // and ground that bends little, or lies further than NearWall from a cell steeper than a car climbs, no further than Gap from the
         // simulation's: only a wall's rim and foot move as straightening puts them
-        double free = q * Bilerp(_near, fx, fz);
+        double free = q * cell.Lerp(_near);
         if (free < 1)
         {
             double g = Gap / (1 - free);
@@ -1192,12 +1352,8 @@ public sealed class TerrainSurface : IMapSurface
     /// </summary>
     public double Triangles(double fx, double fz)
     {
-        int ix = (int)Math.Floor(fx), iz = (int)Math.Floor(fz);
-        double tx = fx - ix, tz = fz - iz;
-        double a = H(ix, iz), b = H(ix + 1, iz), c = H(ix, iz + 1), d = H(ix + 1, iz + 1);
-        if (Math.Abs(a - d) < Math.Abs(b - c))
-            return tx >= tz ? a + (b - a) * tx + (d - b) * tz : a + (c - a) * tz + (d - c) * tx;
-        return tx + tz <= 1 ? a + (b - a) * tx + (c - a) * tz : d + (c - d) * (1 - tx) + (b - d) * (1 - tz);
+        var (a, b, c, d, tx, tz) = Corners(fx, fz);
+        return Tri(a, b, c, d, tx, tz);
     }
 
     /// <summary>
@@ -1205,10 +1361,12 @@ public sealed class TerrainSurface : IMapSurface
     /// it), within <see cref="StrictReach"/> of a spawn where the ground is gentle (the room for the cubic there tells), and on a pinned
     /// cell; easing out over <see cref="HoldEase"/>.
     /// </summary>
-    public double Hold(double fx, double fz)
+    public double Hold(double fx, double fz) => Hold(fx, fz, CellAt(fx, fz));
+
+    private double Hold(double fx, double fz, in Cell cell)
     {
         if (FreeAll) return 0;
-        double h = 1 - SmoothStep(0, HoldEase, Bilerp(_pd, fx, fz));
+        double h = 1 - SmoothStep(0, HoldEase, cell.Lerp(_pd));
         if (h >= 1) return 1;
         int bx = (int)Math.Floor((fx - _sx0) / HoldBucket), bz = (int)Math.Floor((fz - _sz0) / HoldBucket);
         if (bx < 0 || bz < 0 || bx >= _bw || bz >= _bh) return h;
@@ -1221,7 +1379,7 @@ public sealed class TerrainSurface : IMapSurface
             double c = 1 - SmoothStep(r, r + HoldEase, d);
             if (_holds[o + 5] != 0)
             {
-                if (gentle < 0) gentle = SmoothStep(0, 0.05, Bilerp(_room, fx, fz));
+                if (gentle < 0) gentle = SmoothStep(0, 0.05, cell.Lerp(_room));
                 c *= gentle;
             }
             h = Math.Max(h, c);
@@ -1262,15 +1420,17 @@ public sealed class TerrainSurface : IMapSurface
         int ix = Math.Min((int)ux, Math.Max(0, _w - 3)), iz = Math.Min((int)uz, Math.Max(0, _h - 3));
         double tx = ux - ix, tz = uz - iz;
         int i = iz * _w + ix, i1 = _w > 2 ? i + 1 : i, i2 = _h > 2 ? i + _w : i, i3 = _w > 2 && _h > 2 ? i + _w + 1 : i;
-        double L(float[] f) { double p = f[i] + (f[i1] - f[i]) * tx, q = f[i2] + (f[i3] - f[i2]) * tx; return p + (q - p) * tz; }
-        double a = L(_jxx), b = L(_jxz), c = L(_jzz);
+        var lie = _lie;
+        int o0 = i * LieStride, o1 = i1 * LieStride, o2 = i2 * LieStride, o3 = i3 * LieStride;
+        double L(int c) => Lerp4(lie[o0 + c], lie[o1 + c], lie[o2 + c], lie[o3 + c], tx, tz);
+        double a = L(0), b = L(1), c = L(2);
         double tr = a + c, d = a - c, r = Math.Sqrt(d * d + 4 * b * b);
         double reach = FlowReach;
         if (tr > 1e-9)
         {
             // where the broad lie runs several ways (a mesa or a pit a few samples across), the narrow one's way, normalised
             double w = SmoothStep(0.4, 0.8, r / tr);
-            double a1 = L(_kxx), b1 = L(_kxz), c1 = L(_kzz), t1 = a1 + c1;
+            double a1 = L(3), b1 = L(4), c1 = L(5), t1 = a1 + c1;
             if (w < 1 && t1 > 1e-9)
             {
                 a = a / tr * w + a1 / t1 * (1 - w); b = b / tr * w + b1 / t1 * (1 - w); c = c / tr * w + c1 / t1 * (1 - w);
@@ -1292,15 +1452,20 @@ public sealed class TerrainSurface : IMapSurface
     /// several (a corner keeps its own). A median reorders heights and mixes none: a wall keeps its levels and its face its steepness,
     /// while the samples' steps along a wall at a slant (a sample across every one, two or three along) even out to the wall's line.
     /// </summary>
-    private double Base(double fx, double fz, double kappa) => kappa <= 0 ? Bilinear(fx, fz) : kappa >= 1 ? Triangles(fx, fz)
-        : Bilinear(fx, fz) + kappa * (Triangles(fx, fz) - Bilinear(fx, fz));
+    private double Base(double fx, double fz, double kappa)
+    {
+        var (a, b, c, d, tx, tz) = Corners(fx, fz);
+        if (kappa >= 1) return Tri(a, b, c, d, tx, tz);
+        double bl = Lerp4(a, b, c, d, tx, tz);
+        return kappa <= 0 ? bl : bl + kappa * (Tri(a, b, c, d, tx, tz) - bl);
+    }
 
-    private double Flow(double fx, double fz)
+    private double Flow(double fx, double fz, double kink)
     {
         var (tx, tz, coh, along) = Way(fx, fz);
         // the triangles where a wall is a few metres high (its face as steep as the original's at a slant, where that decides what a car
         // climbs); the bilinear surface elsewhere (its slope runs smooth across a cell, the triangles' turns at their diagonals)
-        double kink = Bilerp(_kink, fx, fz), kappa = SmoothStep(TriLo, TriHi, kink) * (1 - SmoothStep(TriTop, TriOff, kink));
+        double kappa = SmoothStep(TriLo, TriHi, kink) * (1 - SmoothStep(TriTop, TriOff, kink));
         double b = Base(fx, fz, kappa);
         // the samples' steps along a wall repeat every 1 / sin(its angle off the grid) samples: a wall near the grid's way reads further
         double reach = along * SmoothStep(0, 1, coh);
@@ -1308,23 +1473,59 @@ public sealed class TerrainSurface : IMapSurface
         if (reach < 1e-3 || n <= 0) return b;
         double step = reach / n;
         int m = 2 * n + 1;
-        Span<double> v = stackalloc double[m], wt = stackalloc double[m];
-        v[0] = b; wt[0] = 1;
-        int k = 1;
+        Span<HeightWeight> v = stackalloc HeightWeight[m];
+        var steps = StepWeights;
+        v[0] = new(b, 1);
         double x0 = _sx0, x1 = _sx0 + _w - 1, z0 = _sz0, z1 = _sz0 + _h - 1;
-        for (int sgn = -1; sgn <= 1; sgn += 2)
+        // the two ways along the line, stepped side by side (independent: the processor overlaps them); heights in the order back, then on
+        double xa = fx, za = fz, dxa = tx * -1, dza = tz * -1;
+        double xb = fx, zb = fz, dxb = tx * 1, dzb = tz * 1;
+        for (int i = 1; i <= n; i++)
         {
-            double x = fx, z = fz, dx = tx * sgn, dz = tz * sgn;
-            for (int i = 1; i <= n; i++)
-            {
-                var (ux, uz, _, _) = Way(x + dx * step * 0.5, z + dz * step * 0.5);
-                if (ux * dx + uz * dz < 0) { ux = -ux; uz = -uz; }
-                x = Math.Clamp(x + ux * step, x0, x1); z = Math.Clamp(z + uz * step, z0, z1);
-                (dx, dz) = (ux, uz);
-                v[k] = Base(x, z, kappa); wt[k] = 1 - (double)i / (n + 1); k++;
-            }
+            var (uax, uaz, _, _) = Way(xa + dxa * step * 0.5, za + dza * step * 0.5);
+            var (ubx, ubz, _, _) = Way(xb + dxb * step * 0.5, zb + dzb * step * 0.5);
+            if (uax * dxa + uaz * dza < 0) { uax = -uax; uaz = -uaz; }
+            if (ubx * dxb + ubz * dzb < 0) { ubx = -ubx; ubz = -ubz; }
+            xa = Math.Clamp(xa + uax * step, x0, x1); za = Math.Clamp(za + uaz * step, z0, z1);
+            xb = Math.Clamp(xb + ubx * step, x0, x1); zb = Math.Clamp(zb + ubz * step, z0, z1);
+            (dxa, dza) = (uax, uaz);
+            (dxb, dzb) = (ubx, ubz);
+            v[i] = new(Base(xa, za, kappa), steps[i]);
+            v[n + i] = new(Base(xb, zb, kappa), steps[i]);
         }
-        return Median(v, wt);
+        return Median(v);
+    }
+
+    private readonly record struct HeightWeight(double V, double W);
+
+    /// <summary>The weight of the line's i-th step each way, 1 − i / (<see cref="FlowSteps"/> + 1).</summary>
+    private static readonly double[] StepWeights = Enumerable.Range(0, FlowSteps + 1).Select(i => 1 - (double)i / (FlowSteps + 1)).ToArray();
+
+    /// <summary><see cref="Median(Span{double}, Span{double})"/> on pairs (the same order, the same sums).</summary>
+    private static double Median(Span<HeightWeight> v)
+    {
+        int m = v.Length;
+        for (int i = 1; i < m; i++)
+        {
+            var a = v[i];
+            int j = i - 1;
+            while (j >= 0 && v[j].V > a.V) { v[j + 1] = v[j]; j--; }
+            v[j + 1] = a;
+        }
+        double tot = 0;
+        for (int i = 0; i < m; i++) tot += v[i].W;
+        double half = tot * 0.5, acc = 0, prevC = 0, prevV = v[0].V;
+        for (int i = 0; i < m; i++)
+        {
+            double c = acc + v[i].W * 0.5;
+            if (c >= half)
+            {
+                if (i == 0) return v[0].V;
+                return prevV + (v[i].V - prevV) * ((half - prevC) / (c - prevC));
+            }
+            acc += v[i].W; prevC = c; prevV = v[i].V;
+        }
+        return v[m - 1].V;
     }
 
     /// <summary>

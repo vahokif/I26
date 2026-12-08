@@ -698,6 +698,46 @@ public sealed class ClassicTerrainSurface : IMapSurface
     /// The smooth surface's normal over a broad span (game frame): its slope averaged over 20 m along each axis and 10 m
     /// across, for paved road, which the samples' own lumps (a few metres each) would otherwise shade as a bumpy track.
     /// </summary>
+    /// <summary>
+    /// <see cref="BroadNormal"/> over a grid, each smooth height read once: with a stride that divides a sample, the points BroadNormal reads
+    /// (2 samples along, 1 across) lie on the grid itself, at the very same coordinates, so the sums are the same to the bit.
+    /// </summary>
+    public Vector3[] BroadNormals(int x0, int z0, double stride, int n)
+    {
+        int s1 = (int)Math.Round(1 / stride);
+        var o = new Vector3[n * n];
+        if (s1 < 1 || s1 * stride != 1)
+        {
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++) o[j * n + i] = BroadNormal(x0 + i * stride, z0 + j * stride);
+            return o;
+        }
+        const double d = 2;
+        int a = 2 * s1, gw = n + 2 * a;
+        var g = new double[gw * gw];
+        // the points a broad normal reads: (fx ± 2, fz + k) and (fx + k, fz ± 2), k = -1, 0, 1; the corners are never read
+        for (int b = 0; b < gw; b++)
+            for (int c = 0; c < gw; c++)
+            {
+                bool rowBand = b >= a - s1 && b < n + a + s1, colBand = c >= a - s1 && c < n + a + s1;
+                // (exact: every coordinate here is a multiple of the stride, a power of two, far inside a double's precision)
+                if (rowBand || colBand) g[b * gw + c] = Smooth(_ht, x0 + (c - a) * stride, z0 + (b - a) * stride);
+            }
+        double scale = 1 / (3 * 2 * d * Spacing);
+        for (int j = 0; j < n; j++)
+            for (int ii = 0; ii < n; ii++)
+            {
+                double gx = 0, gz = 0;
+                for (int k = -1; k <= 1; k++)
+                {
+                    gx += g[(j + a + k * s1) * gw + ii + 2 * a] - g[(j + a + k * s1) * gw + ii];
+                    gz += g[(j + 2 * a) * gw + ii + a + k * s1] - g[j * gw + ii + a + k * s1];
+                }
+                o[j * n + ii] = Vector3.Normalize(new Vector3((float)(-gx * scale), 1, (float)(-gz * scale)));
+            }
+        return o;
+    }
+
     public Vector3 BroadNormal(double fx, double fz)
     {
         const double d = 2;   // samples either side

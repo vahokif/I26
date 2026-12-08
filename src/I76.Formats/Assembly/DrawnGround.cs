@@ -12,8 +12,9 @@ namespace I76.Formats.Assembly;
 /// too (its relief along the softened surface's normal, at most <see cref="Reach"/>), so the height at (x, z) is that of the
 /// highest triangle over it in plan: a fold (an overhang of the relief) stands as a wall down to the ground under it.
 /// <para>
-/// A chunk's page is made the first time a query needs it (about 17 000 points; a few milliseconds over the cores) and its
-/// neighbours are made then on the pool, so a car rarely waits for one; the least used are let go past <see cref="MaxPages"/>.
+/// A chunk's page is made the first time a query needs it (about 17 000 points; a few milliseconds over the cores), and a query near a
+/// chunk's edge has the page across it made in the background (<see cref="Ahead"/>: one thread, one page at a time), so a car rarely
+/// waits for one; the least used are let go past <see cref="MaxPages"/>.
 /// Every page is a pure function of the surface, so when or on which thread it is made changes nothing: the same bits on every
 /// machine (the surface's maths are DetMath's), which multiplayer and replays need.
 /// </para>
@@ -99,7 +100,6 @@ public sealed class DrawnGround
     private readonly TerrainTiles _tiles;
     private readonly Lazy<Page>?[][] _pages = new Lazy<Page>?[Levels][];
     private readonly long[][] _used = new long[Levels][];
-    private readonly bool[] _touched = new bool[Grid * Grid];
     private readonly object _trim = new();
     private long _tick;
     private readonly int[] _count = new int[Levels];
@@ -111,6 +111,9 @@ public sealed class DrawnGround
     private int MaxPagesAt(int level) => MaxPages << (2 * level);
 
     public ITerrainSurface Surface => _surf;
+
+    /// <summary>Where the finest pages are kept between visits (null: nowhere); set before the first page is asked for.</summary>
+    public DrawnPageStore? Store { get; set; }
     /// <summary>The finest level's pages made.</summary>
     public int PageCount => Volatile.Read(ref _count[0]);
     public int PageCountAt(int level) => Volatile.Read(ref _count[level]);
@@ -157,20 +160,28 @@ public sealed class DrawnGround
     }
 
     /// <summary>The page of chunk (cx, cz), made now if it is not there (<see cref="Covers"/> it first).</summary>
-    public Page Get(int cx, int cz) => Get(cx, cz, 0, prefetch: true);
+    public Page Get(int cx, int cz) => Get(cx, cz, 0);
 
-    /// <summary>
-    /// A level's page of chunk (cx, cz), made now if it is not there (<see cref="Covers"/> it first); with <paramref name="prefetch"/>
-    /// the first query on a finest page starts its neighbours on the pool (a car drives on to them).
-    /// </summary>
-    public Page Get(int cx, int cz, int level, bool prefetch = false)
+    /// <summary>A level's page of chunk (cx, cz), made now if it is not there (<see cref="Covers"/> it first).</summary>
+    public Page Get(int cx, int cz, int level)
     {
         int k = cz * Grid + cx;
         var p = Slot(cx, cz, level, out bool made).Value;
         _used[level][k] = Interlocked.Increment(ref _tick);
-        if (prefetch && level == 0 && !_touched[k]) { _touched[k] = true; Prefetch(cx, cz); }
         if (made && Volatile.Read(ref _count[level]) > MaxPagesAt(level)) Trim(level, k);
         return p;
+    }
+
+    /// <summary>
+    /// Chunk (cx, cz)'s finest page if it is made or kept (<see cref="Store"/>: then read back now, on the caller's thread), else null
+    /// (nothing is worked out).
+    /// </summary>
+    public Page? PeekOrKept(int cx, int cz)
+    {
+        if (Peek(cx, cz, 0) is { } p) return p;
+        if (Store is null || !Covers(cx, cz) || Store.Load(cx, cz) is not { } kept) return null;
+        Offer(kept);
+        return Peek(cx, cz, 0) ?? kept;
     }
 
     /// <summary>A level's page of chunk (cx, cz) if it is made, else null (nothing is made).</summary>
@@ -223,23 +234,78 @@ public sealed class DrawnGround
         var lz = new Lazy<Page>(() => p);
         _ = lz.Value;
         if (Interlocked.CompareExchange(ref _pages[p.Level][k], lz, null) is not null) return;
+        if (p.Level == 0) Store?.Save(p);
         Interlocked.Increment(ref _count[p.Level]);
         _used[p.Level][k] = Interlocked.Increment(ref _tick);
         if (Volatile.Read(ref _count[p.Level]) > MaxPagesAt(p.Level)) Trim(p.Level, k);
     }
 
-    /// <summary>Makes the pages about chunk (cx, cz) on the pool (the ones not made yet).</summary>
+    /// <summary>Makes the pages about chunk (cx, cz) in the background (the ones not made yet), one at a time (<see cref="Ahead"/>).</summary>
     public void Prefetch(int cx, int cz, int radius = 1)
     {
         for (int dz = -radius; dz <= radius; dz++)
-            for (int dx = -radius; dx <= radius; dx++)
-            {
-                int x = cx + dx, z = cz + dz;
-                if (!Covers(x, z) || Volatile.Read(ref _pages[0][z * Grid + x]) is not null) continue;
-                var lazy = Slot(x, z, 0, out bool made);
-                if (made) Task.Run(() => { _ = lazy.Value; _used[0][z * Grid + x] = Interlocked.Increment(ref _tick); });
-            }
+            for (int dx = -radius; dx <= radius; dx++) Ahead(cx + dx, cz + dz);
     }
+
+    /// <summary>
+    /// How near a chunk's edge (samples) a query starts the page across it (and across the corner, near both): the way a car is going.
+    /// At 40 m/s a car crosses it in a second; a page takes a few milliseconds.
+    /// </summary>
+    public const double AheadMargin = Chunk / 4.0;
+
+    /// <summary>Starts chunk (cx, cz)'s finest page on the background builder if the map has it and it is not made or being made.</summary>
+    public void Ahead(int cx, int cz)
+    {
+        if (!Covers(cx, cz) || Volatile.Read(ref _pages[0][cz * Grid + cx]) is not null) return;
+        var lazy = Slot(cx, cz, 0, out bool made);
+        if (!made) return;
+        int k = cz * Grid + cx;
+        Background.Enqueue(() => { _ = lazy.Value; _used[0][k] = Interlocked.Increment(ref _tick); });
+    }
+
+    /// <summary>
+    /// The pages made ahead of need (<see cref="Ahead"/>): one thread for every drawn ground, below normal priority, the newest asked first
+    /// (the way the cars go now), each page on that thread alone (no fan-out over the cores, which the frame needs). A query that needs a
+    /// page meanwhile makes it at once (or waits for the one being made).
+    /// </summary>
+    private static class Background
+    {
+        private static readonly System.Collections.Concurrent.ConcurrentStack<Action> Work = new();
+        private static readonly SemaphoreSlim Signal = new(0);
+        private static Thread? _thread;
+        private static readonly object Gate = new();
+        [ThreadStatic] public static bool OnIt;
+
+        public static void Enqueue(Action a)
+        {
+            Work.Push(a);
+            if (_thread is null)
+                lock (Gate)
+                    if (_thread is null)
+                    {
+                        _thread = new Thread(Run) { IsBackground = true, Name = "DrawnGround pages", Priority = ThreadPriority.BelowNormal };
+                        _thread.Start();
+                    }
+            Signal.Release();
+        }
+
+        private static void Run()
+        {
+            OnIt = true;
+            while (true)
+            {
+                Signal.Wait();
+                if (!Work.TryPop(out var a)) continue;
+                try { a(); } catch (Exception) { }   // a page that cannot be made is made again (and fails) where it is needed
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a page made on this thread fans its rows out over the cores: on the thread that needs it now (the simulation's), not on the
+    /// background builder's or the pool's (the plants', what is laid on the ground: they make theirs while the frame goes on).
+    /// </summary>
+    private static bool FanOut => !Background.OnIt && !Thread.CurrentThread.IsThreadPoolThread;
 
     /// <summary>Makes every page within <paramref name="radius"/> metres of (x, z) now, over the cores (a mission's start about its cars).</summary>
     public void Warm(double x, double z, double radius)
@@ -269,7 +335,6 @@ public sealed class DrawnGround
             foreach (int k in made.OrderBy(k => used[k]).Take(Volatile.Read(ref _count[level]) - max * 3 / 4))
             {
                 Volatile.Write(ref pages[k], null);
-                if (level == 0) _touched[k] = false;
                 Interlocked.Decrement(ref _count[level]);
             }
         }
@@ -283,6 +348,14 @@ public sealed class DrawnGround
     /// level's, so they are taken from a finer page of the chunk that is already made.
     /// </summary>
     public Page Build(int cx, int cz, int level)
+    {
+        if (level == 0 && Store?.Load(cx, cz) is { } kept) return kept;
+        var p = Compute(cx, cz, level);
+        if (level == 0) Store?.Save(p);
+        return p;
+    }
+
+    private Page Compute(int cx, int cz, int level)
     {
         int x0 = cx * Chunk, z0 = cz * Chunk;
         int q = QuadsAt(level), n = q + 1;
@@ -315,7 +388,7 @@ public sealed class DrawnGround
                 moved[j * n + i] = Math.Sqrt(dx * dx + dz * dz);
             }
         }
-        if (finer is null && level == 0) Parallel.For(0, n, Row);
+        if (finer is null && level == 0 && FanOut) Parallel.For(0, n, Row);
         else for (int j = 0; j < n; j++) Row(j);
         var split = new TerrainSplit.Window(surf, x0, z0, Chunk);
         var main = new bool[q * q];
@@ -380,7 +453,7 @@ public sealed class DrawnGround
         int hx = (int)Math.Floor(fx / Chunk), hz = (int)Math.Floor(fz / Chunk);
         Page? Take(int cx, int cz)
         {
-            if (build) return Get(cx, cz, level, prefetch: true);
+            if (build) return Get(cx, cz, level);
             if (Peek(cx, cz, level) is { } p) return p;
             missing = true;
             Request(cx, cz, level);
@@ -389,6 +462,14 @@ public sealed class DrawnGround
         if (Covers(hx, hz) && Take(hx, hz) is { } home) Scan(home, fx, fz, ref best, ref bn, ref found);
         // the chunks about it whose moved points might reach it (none moves further than Reach): only near a chunk's edge
         double ux = fx - hx * Chunk, uz = fz - hz * Chunk;
+        // the simulation's query near an edge: the page across it, made in the background before the car is there
+        if (build && level == 0)
+        {
+            int ax = ux < AheadMargin ? -1 : ux > Chunk - AheadMargin ? 1 : 0, az = uz < AheadMargin ? -1 : uz > Chunk - AheadMargin ? 1 : 0;
+            if (ax != 0) Ahead(hx + ax, hz);
+            if (az != 0) Ahead(hx, hz + az);
+            if (ax != 0 && az != 0) Ahead(hx + ax, hz + az);
+        }
         int cx0 = ux < rs ? hx - 1 : hx, cx1 = ux > Chunk - rs ? hx + 1 : hx, cz0 = uz < rs ? hz - 1 : hz, cz1 = uz > Chunk - rs ? hz + 1 : hz;
         for (int cz = cz0; cz <= cz1; cz++)
             for (int cx = cx0; cx <= cx1; cx++)

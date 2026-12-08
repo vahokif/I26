@@ -18,6 +18,17 @@ public interface ITerrainSurface
     double Sample(int sx, int sz) => Bilinear(sx, sz);
     /// <summary>The smooth surface's normal over a broad span (game frame).</summary>
     Vector3 BroadNormal(double fx, double fz);
+    /// <summary>
+    /// <see cref="BroadNormal"/> at the n × n points (x0 + i stride, z0 + j stride), row by row: the same values (a surface reads the
+    /// smooth heights they share once).
+    /// </summary>
+    Vector3[] BroadNormals(int x0, int z0, double stride, int n)
+    {
+        var o = new Vector3[n * n];
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++) o[j * n + i] = BroadNormal(x0 + i * stride, z0 + j * stride);
+        return o;
+    }
     /// <summary>Whether the cell with corner (sx, sz) is drivable ground.</summary>
     bool Open(int sx, int sz);
     /// <summary>Done once what a query near sample (sx, sz) reads is ready (a <see cref="BlockedSurface"/> makes its block meanwhile, off the caller's thread); a whole surface is always ready.</summary>

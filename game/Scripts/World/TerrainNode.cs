@@ -85,6 +85,8 @@ public partial class TerrainNode : Node3D
     private static readonly int EnvFinest = Math.Clamp(int.TryParse(OS.GetEnvironment("I76_TERRAIN_LOD"), out int fl) ? fl : 0, 0, TerrainLodMesh.Levels - 1);
     /// <summary>The coarsest level a chunk casts its sun shadow from: the 5 m grid, as the shadows always were.</summary>
     private const int CasterCoarsest = 2;
+    /// <summary>Smooth Terrain: how far (metres) the next coarser level may stand off a chunk's drawn level for it to cast the chunk's shadow.</summary>
+    private const float CasterProud = 0.25f;
     private const float CasterReach = 3000f;
     private int _finest;
     /// <summary>
@@ -205,7 +207,13 @@ public partial class TerrainNode : Node3D
         var surf = editor ? MakeSurface(world) : Made.GetValue(world, w => new Lazy<ITerrainSurface>(() => MakeSurface(w))).Value;
         // its drawn points, shared by the meshes, the plants, what is laid on the ground and Smooth Terrain (not the editor's: it
         // changes the surface in place, and the pages would keep the old ground)
-        if (!editor) DrawnGround.For(surf, world.Terrain);
+        if (!editor)
+        {
+            var pages = DrawnGround.For(surf, world.Terrain);
+            // the finest pages kept between visits, beside the surface's own bake (the smoothed surface's: the classic one's points are cheap)
+            if (pages.Store is null && surf is TerrainSurface { Key: { } key } && MissionBuilder.HeightCache is { } cache && PageStoreOn)
+                lock (pages) pages.Store ??= new DrawnPageStore(cache, key, TerrainSurface.ShapeKey);
+        }
         if (TerrainSurface.FreeAll && world.SmoothTerrain) ReportFreeGap(world, surf);   // (the smoothed surface's switch)
         return surf;
     }
@@ -254,6 +262,9 @@ public partial class TerrainNode : Node3D
         });
     }
 
+    /// <summary>I76_PAGE_STORE=0: no drawn pages kept on disk (DrawnPageStore).</summary>
+    private static readonly bool PageStoreOn = OS.GetEnvironment("I76_PAGE_STORE") != "0";
+
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MissionWorld, Lazy<ITerrainSurface>> Made = new();
 
     private static ITerrainSurface MakeSurface(MissionWorld world)
@@ -264,8 +275,15 @@ public partial class TerrainNode : Node3D
         var cache = MissionBuilder.HeightCache;
         bool session = I76.Formats.Vfs.SessionStore.Active;
         string? key = cache is null && !session ? null : made.CacheKey();
-        if (cache is not null && key is not null && cache.Read("surface", key) is { } blobs && made.FromBlobs(blobs) is { } hit) { hit.Key = key; return hit; }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        if (cache is not null && key is not null && cache.Read("surface", key) is { } blobs && made.FromBlobs(blobs) is { } hit)
+        {
+            hit.Key = key;
+            if (MissionBuilder.TraceOn) GD.Print($"terrain: surface read back from the bake cache in {clock.ElapsedMilliseconds} ms");
+            return hit;
+        }
         var surf = made.Make();
+        if (MissionBuilder.TraceOn) GD.Print($"terrain: surface made in {clock.ElapsedMilliseconds} ms{(surf is TerrainSurface { BuildReport: { } r } ? ": " + r : "")}");
         surf.Key = key;
         if (cache is not null && key is not null) MissionBuilder.Background(() => cache.Write("surface", key, surf.ToBlobs()));
         return surf;
@@ -1098,9 +1116,12 @@ public partial class TerrainNode : Node3D
             {
                 // the shadow map takes the next coarser level, built or not yet (the coarsest always is)
                 // (past the 5 m grid the drawn level itself: the sun's shadows end well inside the 800 m level)
-                // (Smooth Terrain's surface casts from the level drawn: its walls are as steep as the original's, and a coarser level's
-                // triangles cut across a face stand metres proud of it, so the face was shadowed in blobs)
-                var m = Surface is TerrainSurface && !CoarseCasters ? c.Lod[c.Level] : c.Lod[Math.Min(c.Level + 1, Math.Max(c.Level, CasterCoarsest))] ?? c.Lod[c.Level];
+                // (Smooth Terrain's surface casts from the level drawn where the coarser one stands off it: its walls are as steep as the
+                // original's, and a coarser level's triangles cut across a face stand metres proud of it, so the face was shadowed in blobs;
+                // a chunk whose drawn level lies within CasterProud of the next one's surface casts from that, as the classic surface does)
+                var drawn = c.Lod[c.Level];
+                var m = c.Lod[Math.Min(c.Level + 1, Math.Max(c.Level, CasterCoarsest))] ?? drawn;
+                if (Surface is TerrainSurface && !CoarseCasters && drawn is not null && m != drawn && TerrainLodMesh.ProudOfMesh(drawn) > CasterProud) m = drawn;
                 if (c.CasterMesh != m) c.Caster.Mesh = c.CasterMesh = m;   // (reading Mesh back is an engine call)
                 // none past the shadow map's reach (1.5 km) and the longest shadow that can fall into it: half the Far draw's calls were these
                 bool cast = _modern && c.Distance < CasterReach;   // (the 1997 look has no shadow map)

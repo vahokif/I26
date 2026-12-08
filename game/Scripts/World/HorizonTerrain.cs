@@ -222,6 +222,38 @@ public partial class HorizonTerrain : Node3D
         return grid;
     }
 
+    /// <summary>
+    /// <see cref="FloorGrid"/> from the bake cache (keyed by the surface's own key and what the grid is laid over), else made and kept: the
+    /// drawn points it reads along the map's edge cost seconds on a big map, every load. A hit needs no surface at all.
+    /// </summary>
+    private static float[] FloorGridCached(MissionWorld world, (float X0, float Z0, float X1, float Z1)[] tiles, (float X0, float Z0, float X1, float Z1) bounds, System.Numerics.Vector2 centre, out bool[] rim)
+    {
+        var cache = MissionBuilder.HeightCache;
+        string? surfaceKey = cache is null || world.Terrain.Huge ? null : I76.Formats.Assembly.ModernTerrain.Of(world).CacheKey();
+        if (cache is null || surfaceKey is null) return FloorGrid(world, TerrainNode.SurfaceFor(world), tiles, bounds, centre, out rim);
+        string key;
+        using (var k = new I76.Formats.Assembly.BakeCache.Key("horizon-floor"))
+        {
+            k.Add(surfaceKey).Add(FloorTexel).Add(FloorMargin).Add(bounds.X0).Add(bounds.Z0).Add(bounds.X1).Add(bounds.Z1).Add(centre.X).Add(centre.Y);
+            foreach (var t in tiles) k.Add(t.X0).Add(t.Z0).Add(t.X1).Add(t.Z1);
+            key = k.Finish();
+        }
+        int w = (int)MathF.Ceiling((bounds.X1 - bounds.X0) / FloorTexel), h = (int)MathF.Ceiling((bounds.Z1 - bounds.Z0) / FloorTexel);
+        if (cache.Read("horizon", key) is { Count: 2 } b && b[0].Data.Length == w * h * 4 && b[1].Data.Length == w * h)
+        {
+            rim = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, bool>(b[1].Data).ToArray();
+            return System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(b[0].Data).ToArray();
+        }
+        var grid = FloorGrid(world, TerrainNode.SurfaceFor(world), tiles, bounds, centre, out rim);
+        var blobs = new List<I76.Formats.Assembly.BakeCache.Blob>
+        {
+            new(0, 0, System.Runtime.InteropServices.MemoryMarshal.AsBytes(grid.AsSpan()).ToArray()),
+            new(1, 0, System.Runtime.InteropServices.MemoryMarshal.AsBytes(rim.AsSpan()).ToArray()),
+        };
+        MissionBuilder.Background(() => cache.Write("horizon", key, blobs));
+        return grid;
+    }
+
     private (float X0, float Z0, float X1, float Z1)[] _tiles = [], _holes = [];
     private (float X0, float Z0, float X1, float Z1) _bounds;
     private float _base;
@@ -337,7 +369,7 @@ public partial class HorizonTerrain : Node3D
                     holes.Add((c * tileW - _centre.X, r * tileW - _centre.Y, (c + 1) * tileW - _centre.X, (r + 1) * tileW - _centre.Y));
         _holes = holes.ToArray();
         _bounds = (c0 * tileW - _centre.X, r0 * tileW - _centre.Y, (c1 + 1) * tileW - _centre.X, (r1 + 1) * tileW - _centre.Y);
-        _floor = FloorGrid(world, TerrainNode.SurfaceFor(world), _tiles, _bounds, _centre, out _rim);
+        _floor = FloorGridCached(world, _tiles, _bounds, _centre, out _rim);
         float farCorner = outside.FarCorner;
         _base = outside.Base;
 

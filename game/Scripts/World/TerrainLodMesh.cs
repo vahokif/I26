@@ -52,6 +52,14 @@ public sealed class TerrainLodMesh
     public float[] Custom2 = [];
     public int[] Indices = [];
     public Aabb Bounds;
+    /// <summary>
+    /// How far (metres, in height) the level's vertices stand from the next coarser level's surface under them (where they morph to):
+    /// how far that level, as a shadow caster, stands off what is drawn (TerrainNode's casters). 0 for the coarsest.
+    /// </summary>
+    public float Proud;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ArrayMesh, System.Runtime.CompilerServices.StrongBox<float>> ProudOf = new();
+    /// <summary>A mesh made by <see cref="ToMesh"/>: its <see cref="Proud"/>; 0 for any other.</summary>
+    public static float ProudOfMesh(ArrayMesh m) => ProudOf.TryGetValue(m, out var b) ? b.Value : 0;
 
     /// <summary>Quads along a chunk's edge at a level: 128, 64, 32 (the sample grid), 16, 8.</summary>
     public static int Quads(int level) => TerrainNode.Chunk * 4 >> level;
@@ -97,7 +105,12 @@ public sealed class TerrainLodMesh
         var fine = new DrawnGround.Page?[9];
         if (shared is not null)
             for (int k = 0; k < 9; k++)
-                fine[k] = shared.Peek(x0 / TerrainNode.Chunk + k % 3 - 1, z0 / TerrainNode.Chunk + k / 3 - 1, 0) is { Shade: not null } fp ? fp : null;
+            {
+                int fcx = x0 / TerrainNode.Chunk + k % 3 - 1, fcz = z0 / TerrainNode.Chunk + k / 3 - 1;
+                // the finest level reads its own and its neighbours' kept pages back (DrawnPageStore) rather than work them out again
+                var fp0 = level == 0 ? shared.PeekOrKept(fcx, fcz) : shared.Peek(fcx, fcz, 0);
+                fine[k] = fp0 is { Shade: not null } fp ? fp : null;
+            }
         for (int j = 0; j < m; j++)
             for (int i = 0; i < m; i++)
             {
@@ -150,6 +163,7 @@ public sealed class TerrainLodMesh
         float ox = x0 * (float)TerrainSurface.Spacing, oz = z0 * (float)TerrainSurface.Spacing;
         Vector3 Local(System.Numerics.Vector3 g) => new(g.X - ox, g.Y, -(g.Z - oz));
         bool morph = level < Levels - 1;
+        var broad = surf.BroadNormals(x0, z0, stride, n);
         Vector3 min = new(float.MaxValue, float.MaxValue, float.MaxValue), max = -min;
         for (int j = 0; j < n; j++)
             for (int i = 0; i < n; i++)
@@ -162,7 +176,7 @@ public sealed class TerrainLodMesh
                 var nn = N(i, j, 1);
                 mesh.Normals[k] = new Vector3(nn.X, nn.Y, -nn.Z);
                 mesh.Uv[k] = new Vector2(g.X / (float)TerrainSurface.Spacing, g.Z / (float)TerrainSurface.Spacing);
-                var bn = surf.BroadNormal(x0 + i * stride, z0 + j * stride);
+                var bn = broad[k];
                 mesh.Custom2[k * 2] = bn.X; mesh.Custom2[k * 2 + 1] = bn.Z;
                 if (!morph) continue;
                 // where the next level has this point: its own vertex, an edge's midpoint, or the diagonal's
@@ -176,6 +190,7 @@ public sealed class TerrainLodMesh
                 tn = System.Numerics.Vector3.Normalize(tn);
                 var tl = Local(tp);
                 min = min.Min(tl); max = max.Max(tl);
+                mesh.Proud = MathF.Max(mesh.Proud, MathF.Abs(g.Y - tp.Y));
                 mesh.Custom0[k * 4] = tl.X; mesh.Custom0[k * 4 + 1] = tl.Y; mesh.Custom0[k * 4 + 2] = tl.Z;
                 mesh.Custom0[k * 4 + 3] = level + 1;
                 mesh.Custom1[k * 4] = tn.X; mesh.Custom1[k * 4 + 1] = tn.Y; mesh.Custom1[k * 4 + 2] = -tn.Z;
@@ -234,6 +249,7 @@ public sealed class TerrainLodMesh
                                      | ((long)Mesh.ArrayCustomFormat.RgFloat << (int)Mesh.ArrayFormat.FormatCustom2Shift));
         var mesh = new ArrayMesh();
         mesh.AddSurfaceArrays(Mesh.PrimitiveType.Triangles, arrays, flags: flags);
+        ProudOf.AddOrUpdate(mesh, new(Proud));
         return mesh;
     }
 }

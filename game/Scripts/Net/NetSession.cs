@@ -72,11 +72,11 @@ public partial class NetSession : Node
     /// This player can take over the game if its host leaves (a client-hosted game names a successor; a dedicated server
     /// never does, and nothing of this acts then). The takeover's server becomes <see cref="Server"/>, as a listen host's.
     /// </summary>
-    public void EnableMigration(string install)
+    public void EnableMigration(string install, bool spectatorFeed)
     {
         if (Standby is not null) return;
         if (!_logging) { _logging = true; Client.Log += m => GD.Print($"network: {m}"); }
-        Standby = new MigrationStandby(install, m => GD.Print($"[server] {m}"));
+        Standby = new MigrationStandby(install, m => GD.Print($"[server] {m}")) { SpectatorFeed = spectatorFeed };
         Client.CanHost = true;
         Client.Standby = Standby;
         Client.HostTakenOver += () =>

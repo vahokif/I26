@@ -74,7 +74,7 @@ using I76.Server;
 //                         ID is 32 hex digits the supervisor picks. A report that fails is dropped and logged; the game goes on.
 //         [--observe-incremental] observations leave out what the last one carried, a full one every 5 s (ObservationPipe);
 //         [--observe-scenery-changes] the damaged scenery only when it changed; [--no-vehicle-telemetry] no cars, positions or loadouts.
-//   The spectator feed (docs/spectator-feed.md) is on the game's own UDP port unless [--no-spectator-feed]: any program that asks the
+//   The spectator feed (docs/spectator-feed.md) is off unless [--spectator-feed]: then any program that asks the game's own UDP
 //                         port and gives back the server's cookie is sent the game as a spectator sees it, the roster (each player's address
 //                         cut to its /24 or /48 prefix) and the CB everyone hears, read-only and without a seat. Anyone who can reach the port
 //                         can read it. [--spectator-readers 4] readers at once; [--spectator-rate 256] KiB/s at most to each.
@@ -84,7 +84,7 @@ string? Arg(string name) => a.IndexOf(name) is >= 0 and var i && i + 1 < a.Count
 int IntArg(string name, int d) => Arg(name) is { } s ? int.Parse(s, CultureInfo.InvariantCulture) : d;
 if (a.Contains("--help") || a.Contains("-h"))
 {
-    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--once] [--round-pause 15] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry] [--no-spectator-feed] [--spectator-readers 4] [--spectator-rate 256]");
+    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--once] [--round-pause 15] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry] [--spectator-feed] [--spectator-readers 4] [--spectator-rate 256]");
     return 0;
 }
 if (a.Contains("--control-status") && a.Contains("--no-control-status")) { Console.Error.WriteLine("--control-status or --no-control-status, not both"); return 2; }
@@ -197,8 +197,8 @@ var o = new ServerOptions
     // the control channel's observation (docs/server-control.md) from the start; otherwise the host keeps none until control-status
     Observe = a.Contains("--control-status"),
     VehicleTelemetry = !a.Contains("--no-vehicle-telemetry"),
-    // the spectator feed on the game's port (docs/spectator-feed.md): on unless --no-spectator-feed
-    SpectatorFeed = !a.Contains("--no-spectator-feed"),
+    // the spectator feed on the game's port (docs/spectator-feed.md): off unless --spectator-feed (it reads out the players' CB and address prefixes)
+    SpectatorFeed = a.Contains("--spectator-feed") && !a.Contains("--no-spectator-feed"),
     SpectatorReaders = Math.Clamp(IntArg("--spectator-readers", 4), 1, 64),
     SpectatorBytesPerSecond = Math.Clamp(IntArg("--spectator-rate", 256), 16, 100_000) * 1024,
 };
@@ -220,8 +220,8 @@ else Log($"{o.Arena} ready in {sw.ElapsedMilliseconds} ms: {server.Host.Setup.Wo
     $"listening on UDP {server.Port}, up to {o.MaxPlayers} players{(o.TeamPlay ? ", teams" : "")}{(o.MaxScore > 0 ? $", to {o.MaxScore} points" : "")}{(o.TimeLimit > 0 ? $", {o.TimeLimit} s" : "")}{(o.Password.Length > 0 ? ", password-protected" : "")}{(o.Restrictions.IsEmpty ? "" : $", restricted {o.Restrictions}")}{(o.AllowHidden ? ", hidden weapons and cars allowed" : "")}");
 if (server.MapNote is { } mapNote) Log(mapNote);
 Log(o.SpectatorFeed
-    ? $"spectator feed on UDP {server.Port}: anyone who can reach the port can read the game, the roster (addresses cut to their prefix) and the CB; up to {o.SpectatorReaders} readers ({o.SpectatorBytesPerSecond / 1024} KiB/s each); --no-spectator-feed turns it off"
-    : "spectator feed off (--no-spectator-feed)");
+    ? $"spectator feed on UDP {server.Port}: anyone who can reach the port can read the game, the roster (addresses cut to their prefix) and the CB; up to {o.SpectatorReaders} readers ({o.SpectatorBytesPerSecond / 1024} KiB/s each)"
+    : "spectator feed off (--spectator-feed turns it on)");
 var anet = new List<(string, int)>();
 for (int i = 0; i < a.Count - 1; i++)
 {

@@ -49,7 +49,7 @@ public class SpectatorFeedTests(ITestOutputHelper log)
 
     private static NetMeleeServer Server(string install, int bots = 2, Func<ServerOptions, ServerOptions>? with = null)
     {
-        var o = new ServerOptions { Install = install, Arena = "m01", Port = 0, Ai = 0, Bots = bots, Seed = 5 };
+        var o = new ServerOptions { Install = install, Arena = "m01", Port = 0, Ai = 0, Bots = bots, Seed = 5, SpectatorFeed = true };
         var server = new NetMeleeServer(with?.Invoke(o) ?? o);
         server.Start();
         return server;
@@ -377,7 +377,9 @@ public class SpectatorFeedTests(ITestOutputHelper log)
     public void WithTheFeedOffThePortSaysNothing()
     {
         if (HostTests.InstallDir is not { } install) return;
-        using var server = Server(install, with: o => o with { SpectatorFeed = false });
+        // off unless asked for: the options' default
+        using var server = Server(install, with: o => o with { SpectatorFeed = new ServerOptions { Install = install }.SpectatorFeed });
+        Assert.False(server.Options.SpectatorFeed);
         using var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         var to = new IPEndPoint(IPAddress.Loopback, server.Port);
         udp.Send(Unconnected(SpectatorWire.Subscribe(1)), to);

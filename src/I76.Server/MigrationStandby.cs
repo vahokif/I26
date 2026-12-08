@@ -16,6 +16,11 @@ public sealed class MigrationStandby(string install, Action<string>? log = null)
     public NetMeleeServer? Server { get; private set; }
     /// <summary>Called with the server once it listens (on the takeover's thread), before the client rejoins it.</summary>
     public Action<NetMeleeServer>? Started { get; set; }
+    /// <summary>
+    /// This player's own spectator feed setting: a game taken over serves the feed only when its host's did and this is on too, so
+    /// a player who never turned it on does not start reading the game out from their own address.
+    /// </summary>
+    public bool SpectatorFeed { get; set; }
     /// <summary>A packet layer under the server's socket, as the client's had (the tests' NAT); null for none.</summary>
     public Func<LiteNetLib.Layers.PacketLayerBase?>? Layer { get; set; }
 
@@ -34,7 +39,7 @@ public sealed class MigrationStandby(string install, Action<string>? log = null)
         int round;
         try { (o, round, _) = NetMeleeServer.ReadMigrationOptions(state, install); }
         catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException or WireException or I76.Sim.Save.SnapshotMismatchException or I76.Sim.Save.SnapshotFormatException) { log?.Invoke($"host migration: an unreadable savestate ({e.Message})"); return; }
-        o = o with { MapDir = MapDir };
+        o = o with { MapDir = MapDir, SpectatorFeed = o.SpectatorFeed && SpectatorFeed };
         var key = KeyOf(o, round);
         lock (_lock)
         {

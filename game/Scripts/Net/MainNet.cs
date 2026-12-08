@@ -73,7 +73,7 @@ public partial class Main
                 AllowTurrets = _opt.Turrets ?? I76.Game.Shell.MeleeSetup.Load().HostTurrets,
                 AllowCarReset = _opt.CarReset ?? I76.Game.Shell.ShellSettings.Load().CarReset,
                 AllowCb = _opt.Cb ?? I76.Game.Shell.ShellSettings.Load().CbRadio,
-                // the spectator feed on the game's port (docs/spectator-feed.md): on unless shell.cfg [port] spectator_feed or --no-spectator-feed
+                // the spectator feed on the game's port (docs/spectator-feed.md): off unless shell.cfg [port] spectator_feed or --spectator-feed
                 SpectatorFeed = _opt.SpectatorFeed ?? I76.Game.Shell.ShellSettings.Load().SpectatorFeed,
                 AllowCrosshair = _opt.Crosshair ?? I76.Game.Shell.ShellSettings.Load().HostCrosshair,
                 Turrets1997 = _opt.Turrets1997 ?? I76.Game.Shell.ShellSettings.Load().HostTurrets1997,
@@ -142,7 +142,7 @@ public partial class Main
             (host, port) = colon > 0 ? (hp[..colon], int.Parse(hp[(colon + 1)..])) : (hp, Protocol.DefaultPort);
         }
         // a client-hosted game goes on under another player when its host leaves (docs/multiplayer.md "Host migration")
-        if (!carried) _net.EnableMigration(_opt.Install!);
+        if (!carried) _net.EnableMigration(_opt.Install!, _opt.SpectatorFeed ?? I76.Game.Shell.ShellSettings.Load().SpectatorFeed);
         if (!carried) JoinServer(host, port);
         ulong t0 = Time.GetTicksMsec();
         string? stage = null;

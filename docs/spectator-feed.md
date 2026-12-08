@@ -4,7 +4,7 @@ A running network game can be watched by another program (a spectator web page, 
 the game's own UDP port: no player seat, no command, nothing a player sees changes. The program asks the port, gives back
 the host's cookie, and is sent the game as a spectator sees it, the roster and the CB everyone hears, in the JSON of
 i26-server's control channel (docs/server-control.md), until it stops asking. Both kinds of host serve it: i26-server and a
-game hosted from the game's host form (the listen host). It is on by default.
+game hosted from the game's host form (the listen host). It is off by default: the host turns it on.
 
 The game's own traffic is untouched: no message of the game, snapshot or simulation rule changes, the protocol version is
 the same (32), a stock client never sends the feed's datagrams and a host without the feed ignores them (they are not a
@@ -25,23 +25,24 @@ session query). Nothing is sent until a reader asks.
 
 A host whose port can be reached from the internet (a forwarded port, a server) can be read from anywhere; a host behind a
 NAT that is listed on an anet server can be read by anyone who can see the listing, through the same hole punch a player
-joins with ("Behind a NAT", below). Players are not told in the game.
+joins with ("Behind a NAT", below). Players are not told in the game, which is why it is off unless the host turns it on.
 
-To turn it off:
+To turn it on:
 
 | Host | How |
 |---|---|
-| i26-server | `--no-spectator-feed` |
-| Listen host | shell.cfg `[port] spectator_feed = false` (no menu row), or `--no-spectator-feed` for one run (`--spectator-feed` turns it on for one run) |
+| i26-server | `--spectator-feed` |
+| Listen host | shell.cfg `[port] spectator_feed = true` (no menu row), or `--spectator-feed` for one run (`--no-spectator-feed` turns it off for one run) |
 
 Off, the port answers none of it: a subscribe gets no answer, as from a host that has never heard of the feed. A host
-migration's successor keeps the setting of the game it takes over (it is in the game's options).
+migration's successor serves it only when the game it takes over did (it is in the game's options) and its own player's
+setting is on too.
 
 ## Options
 
 | Option (`ServerOptions`) | i26-server | Default | What |
 |---|---|---|---|
-| `SpectatorFeed` | `--no-spectator-feed` | on | The feed on the game's port. |
+| `SpectatorFeed` | `--spectator-feed` | off | The feed on the game's port. |
 | `SpectatorReaders` | `--spectator-readers N` | 4 | Readers at once (1–64); a reader past them is not taken and not told. |
 | `SpectatorBytesPerSecond` | `--spectator-rate KIB` | 256 KiB/s | The most sent to one reader; a frame that would go over is left out for it. |
 

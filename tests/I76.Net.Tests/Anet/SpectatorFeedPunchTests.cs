@@ -33,7 +33,7 @@ public class SpectatorFeedPunchTests(ITestOutputHelper output)
         using var srv = new FakeAnetServer();
         using var natA = new NatBox(1, NatBox.Mapping.EndpointIndependent);
         using var natB = new NatBox(2, NatBox.Mapping.EndpointIndependent);
-        using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m01", Port = 0, Name = "Watched melee", Bots = 2, Seed = 4 }, natA.Tunnel());
+        using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m01", Port = 0, Name = "Watched melee", Bots = 2, Seed = 4, SpectatorFeed = true }, natA.Tunnel());
         server.Log += m => log.WriteLine($"server: {m}");
         server.ListOn([("127.0.0.1", srv.Port)], natA.PrivateOf(server.Port));
         server.Start();

@@ -7,11 +7,11 @@ namespace I76.ServerTool;
 /// <summary>Whether a supervisor may turn the control channel on (docs/server-control.md).</summary>
 public enum ControlAvailability
 {
-    /// <summary>Off until a control-status line on stdin turns it on (the default).</summary>
+    /// <summary>Off until a control-status line on stdin turns it on (--control-status-on-request).</summary>
     Available,
     /// <summary>On from the start (--control-status).</summary>
     On,
-    /// <summary>Never on: control-status is refused, the commands are the console's lines as before (--no-control-status).</summary>
+    /// <summary>Never on: control-status is refused, the commands are the console's lines as before (the default).</summary>
     Refused,
 }
 

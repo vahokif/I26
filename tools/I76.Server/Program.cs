@@ -64,9 +64,10 @@ using I76.Server;
 //                         The players gather in a lobby first (docs/multiplayer.md "The co-op lobby"): each picks a car and marks ready, and the
 //                         server starts the mission when every player there is ready and at least --start-when N (1) are. The console's
 //                         start forces it. --autostart has no lobby: the first player's first input starts the mission, as before protocol 20.
-//   The control channel for a supervising program (docs/server-control.md; ControlChannel.cs) is off until a line "control-status" on
-//                         stdin turns it on (answered "@i26-control-status on"), or from the start with [--control-status]; [--no-control-status]
-//                         refuses it ("@i26-control-status refused"). Off, nothing of it is printed or kept. On, stdout carries besides the log
+//   The control channel for a supervising program (docs/server-control.md; ControlChannel.cs) is off unless asked for: on from the start
+//                         with [--control-status], or with [--control-status-on-request] once a line "control-status" on stdin turns it on
+//                         (answered "@i26-control-status on"); without either it is refused ("@i26-control-status refused"; [--no-control-status]
+//                         says so explicitly). Off, nothing of it is printed or kept. On, stdout carries besides the log
 //                         "@i26-control JSON" (the roster, once a second), "@i26-observe JSON" (the game as a spectator sees it, ten
 //                         times a second; the first whole) and "@i26-cb JSON" (the CB frames everyone hears); stdin takes its commands, each answered:
 //                         custom-map|playlist-map|playlist-reset|playlist-reset-at ID ARENA (a new map now, the drivers carried; "@i26-reset
@@ -84,10 +85,14 @@ string? Arg(string name) => a.IndexOf(name) is >= 0 and var i && i + 1 < a.Count
 int IntArg(string name, int d) => Arg(name) is { } s ? int.Parse(s, CultureInfo.InvariantCulture) : d;
 if (a.Contains("--help") || a.Contains("-h"))
 {
-    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--once] [--round-pause 15] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry] [--spectator-feed] [--spectator-readers 4] [--spectator-rate 256]");
+    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--once] [--round-pause 15] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--control-status-on-request|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry] [--spectator-feed] [--spectator-readers 4] [--spectator-rate 256]");
     return 0;
 }
-if (a.Contains("--control-status") && a.Contains("--no-control-status")) { Console.Error.WriteLine("--control-status or --no-control-status, not both"); return 2; }
+if (new[] { "--control-status", "--control-status-on-request", "--no-control-status" }.Count(a.Contains) > 1)
+{
+    Console.Error.WriteLine("one of --control-status, --control-status-on-request and --no-control-status");
+    return 2;
+}
 // testing: only the headless players, joining a game on this machine (a listen server's: --bots-to PORT --bots N)
 if (Arg("--bots-to") is { } botsTo)
 {
@@ -209,7 +214,8 @@ var sw = System.Diagnostics.Stopwatch.StartNew();
 using var server = new NetMeleeServer(o);
 server.Log += Log;
 var control = new I76.ServerTool.ControlChannel(server,
-    o.Observe ? I76.ServerTool.ControlAvailability.On : a.Contains("--no-control-status") ? I76.ServerTool.ControlAvailability.Refused : I76.ServerTool.ControlAvailability.Available,
+    // off unless asked for: --control-status on from the start, --control-status-on-request once a supervisor's control-status turns it on
+    o.Observe ? I76.ServerTool.ControlAvailability.On : a.Contains("--control-status-on-request") ? I76.ServerTool.ControlAvailability.Available : I76.ServerTool.ControlAvailability.Refused,
     a.Contains("--observe-incremental"), a.Contains("--observe-scenery-changes"), Console.Out, Log);
 if (rotation.Count > 0) Log($"rounds rotate through {string.Join(", ", rotation)}");
 if (coop is not null)

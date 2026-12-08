@@ -6,16 +6,16 @@ stdout and stdin. (A program elsewhere that only reads can use the spectator fee
 carries the same JSON with the players' addresses cut to a prefix: docs/spectator-feed.md.) Nothing goes over the network and nothing changes for the players: no wire message, snapshot or
 simulation rule is touched (protocol and savestate versions are unchanged).
 
-The channel is there unless `--no-control-status`, but off until a supervisor turns it on: a server run by hand prints
-nothing new. Off, the server writes, keeps and accepts none of it.
+The channel is off unless the server is started with `--control-status` or `--control-status-on-request`: a server run by
+hand, or one a supervisor did not ask for, prints nothing new. Off, the server writes, keeps and accepts none of it.
 
 ## Turning it on
 
 | How | What happens |
 |---|---|
-| (nothing) | Off. A line `control-status` (exactly that; a leading `/` optional) on stdin turns it on in the game under way and is answered `@i26-control-status on`; the reports follow it, the first `@i26-observe` whole. Sent again, it is answered the same and changes nothing. |
+| (nothing), or `--no-control-status` | Never on: `control-status` is answered `@i26-control-status refused`, the commands below are the console's lines (chat) and the server is as without the channel. |
+| `--control-status-on-request` | Off until a line `control-status` (exactly that; a leading `/` optional) on stdin turns it on in the game under way, answered `@i26-control-status on`; the reports follow it, the first `@i26-observe` whole. Sent again, it is answered the same and changes nothing. |
 | `--control-status` | On from the start (as if the line were the first): what the host keeps for the reports starts with the first round. `control-status` is still answered `on`. |
-| `--no-control-status` | Never on: `control-status` is answered `@i26-control-status refused`, the commands below are the console's lines (chat) and the server is as without the channel. |
 
 The channel stays on until the server stops, through the rounds after. Turned on in a game under way
 (`NetMeleeServer.StartObserving`, between two ticks), the reports read what the game holds then (the cars, their damage,
@@ -30,7 +30,8 @@ console's (`feed`) and the co-op lobby chat's copies, and the CB. A supervisor t
 | Option | What it does |
 |---|---|
 | `--control-status` | The channel on from the start: the reports below, the commands, and what the host keeps for them (`ServerOptions.Observe`; `NetMeleeServer.ObserveCb`). |
-| `--no-control-status` | The channel refused (above). Not with `--control-status`. |
+| `--control-status-on-request` | The channel there, off until `control-status` on stdin (above). |
+| `--no-control-status` | The channel refused (above; the default). Only one of the three. |
 | `--observe-incremental` | `@i26-observe` lines leave out what the previous line carried (below, "Deltas"). |
 | `--observe-scenery-changes` | Without `--observe-incremental`: the damaged scenery only when it changed. |
 | `--no-vehicle-telemetry` | No cars, positions, loadouts or vitals in the reports, and no car in the session listing either (`ServerOptions.VehicleTelemetry`). |

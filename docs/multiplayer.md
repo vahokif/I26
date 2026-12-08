@@ -1319,7 +1319,8 @@ commands is held to the chat's own rate (5 lines in 5 s).
 - **Votes.** One proposal is open at a time. It passes when more than half of the players connected (seated, or in the co-op
   lobby; server bots are not players) have said yes, the proposer's yes counted, so a player alone passes it at once; it is
   rejected as soon as the no votes leave no majority possible, and closes unchanged after 30 s, when the map ends, or with no
-  yes left (the proposer gone). A map voted for is the next round at once (`StartNextRound` with the map: everyone carried as
+  yes left (the proposer gone). A player whose proposal was rejected or ran out proposes again only 30 s later, so one
+  player cannot keep the vote taken. A map voted for is the next round at once (`StartNextRound` with the map: everyone carried as
   between rounds, `NextRound` then the accept, no pause), its kind and goal as the rotation's would bring; the rotation carries
   on from it. If it cannot be built the game goes on unchanged. Proposals are announced to everyone with the count to pass.
   Every seat is dealt before any accept is written, so each accept names every player's car. The new round's seats ignore

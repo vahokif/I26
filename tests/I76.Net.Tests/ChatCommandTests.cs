@@ -222,6 +222,26 @@ public class ChatCommandTests(ITestOutputHelper output)
         Assert.Equal("m01", g.Server.Host.Arena);
     }
 
+    /// <summary>A proposal that did not pass holds its proposer back for the vote's length: one player cannot keep the vote taken.</summary>
+    [Fact]
+    public void ARejectedProposerWaitsBeforeProposingAgain()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var g = new Room(Versus(install, "m01", "m01", "m02", "m05"), output);
+        var ann = g.Join("Ann");
+        var bob = g.Join("Bob", "vcgcour1.vcf");
+        ann.SendChat("/next");
+        Assert.True(g.Wait(() => Saw(bob, "proposes the next map")));
+        bob.SendChat("/no");
+        Assert.True(g.Wait(() => Saw(ann, "*** Vote rejected. No changes.")));
+        ann.SendChat("/random");
+        Assert.True(g.Wait(() => Saw(ann, "*** Your last proposal did not pass. Propose again in 30s.")));
+        Assert.DoesNotContain(Lines(bob), l => l.Text.Contains("proposes a random map"));
+        // the others may still propose
+        bob.SendChat("/previous");
+        Assert.True(g.Wait(() => Saw(ann, "*** Bob proposes the previous map (Slick Track (M05)).")));
+    }
+
     [Fact]
     public void WithoutARotationThereIsNothingToVoteFor()
     {

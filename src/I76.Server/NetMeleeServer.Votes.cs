@@ -18,8 +18,10 @@ public sealed partial class NetMeleeServer
     public const string ChatHelp = "Commands: /map, /maps [search], /time, /go, /next, /previous, /random, /extend 1-15, /retry, /yes, /no, /help.";
 
     /// <summary>An open proposal: minutes to add, or a map to play (<see cref="Retry"/>: the co-op mission being played, again).</summary>
-    private sealed record MapVote(int Minutes, string? Target, string Proposal, double Started, HashSet<NetPeer> Yes, HashSet<NetPeer> No, bool Retry = false);
+    private sealed record MapVote(NetPeer Proposer, int Minutes, string? Target, string Proposal, double Started, HashSet<NetPeer> Yes, HashSet<NetPeer> No, bool Retry = false);
     private MapVote? _mapVote;
+    /// <summary>A player whose proposal was rejected or ran out proposes again only after <see cref="VoteSeconds"/> (server clock).</summary>
+    private readonly Dictionary<NetPeer, double> _proposeAfter = [];
 
     /// <summary>The chat commands and announcements are on: a dedicated server's.</summary>
     private bool ServerCommands => !Options.ListenHost;
@@ -167,7 +169,10 @@ public sealed partial class NetMeleeServer
         ExpireMapVote();
         if (MapIsEnding()) { reply(retry ? "The mission is over." : "This map is ending. Try again on the next map."); return; }
         if (_mapVote is { } open) { reply($"A vote for {open.Proposal} is open. Vote /yes or /no."); return; }
-        var vote = _mapVote = new MapVote(minutes, target, proposal, Now, [peer], [], retry);
+        foreach (var (p, until) in _proposeAfter.ToList()) if (Now >= until) _proposeAfter.Remove(p);
+        if (_proposeAfter.TryGetValue(peer, out double after))
+        { reply($"Your last proposal did not pass. Propose again in {Math.Ceiling(after - Now):0}s."); return; }
+        var vote = _mapVote = new MapVote(peer, minutes, target, proposal, Now, [peer], [], retry);
         reply($"Requested {vote.Proposal}. Your YES is counted.");
         Log?.Invoke($"vote: {name} proposes {vote.Proposal}");
         if (!CheckMapVote()) Announce($"{name} proposes {vote.Proposal}. Vote /yes or /no within {VoteSeconds:0}s.");
@@ -181,6 +186,7 @@ public sealed partial class NetMeleeServer
         if (_mapVote is { } vote && (Now - vote.Started >= VoteSeconds || MapIsEnding()))
         {
             _mapVote = null;
+            if (!MapIsEnding()) _proposeAfter[vote.Proposer] = Now + VoteSeconds;
             Announce("Vote closed without changes.");
         }
     }
@@ -195,7 +201,13 @@ public sealed partial class NetMeleeServer
         foreach (var s in _byPeer.Values) Count((NetPeer)s.Connection!);
         foreach (var m in _lobby) Count(m.Peer);
         if (yes == 0) { _mapVote = null; Announce("Vote closed: no yes votes remain."); return true; }
-        if (players - no <= players / 2) { _mapVote = null; Announce("Vote rejected. No changes."); return true; }
+        if (players - no <= players / 2)
+        {
+            _mapVote = null;
+            _proposeAfter[vote.Proposer] = Now + VoteSeconds;
+            Announce("Vote rejected. No changes.");
+            return true;
+        }
         if (yes <= players / 2) return false;
         _mapVote = null;
         Log?.Invoke($"vote: {vote.Proposal} passed ({yes}/{players})");

@@ -2102,7 +2102,8 @@ almost all, and 24 Mbit/s of upload. What takes it to 64 (protocol 13 was still 
 - **Events at scale** (`EventInterest`). At 64 players the events were 12 KiB/s to each client, nearly all of them
   shots, impacts and explosions on the far side of the arena. Each client now gets its own batch: what changes its game
   (damage, deaths, wrecks, tyres, structures, cars and players coming and going, scores, kills, renewals, chat, the end)
-  as before; shots, impacts, debris and flung parts within 600 m; collision, landing and click sounds within 400 m (a
+  as before; shots, impacts, debris and flung parts within 600 m (a Craterizer blast's impact that made a crater to everyone: it
+  carries the crater); collision, landing and click sounds within 400 m (a
   car's sounds are silent past 300 m); explosions within 2 km; a misfire to its driver only; the own car's always. The
   effect and sound names go once per connection and by number after (`NameTable`). 4–5 KiB/s at 64 players.
   `ServerOptions.EventInterest` turns it off. A deviation: the original's far impacts were heard, held at a quarter of
@@ -2199,7 +2200,8 @@ flames from the snapshot); `I76_NET_DEBUG` adds the shots to its summary. Tested
   crater comes with no message of its own: the blast's `ImpactEvent` (round kind 0x13) carries the crater's centre as exact
   floats (`Hit`) and whether one was made (`N.y` 1, 0 where it lay on a deck or by a structure), and `ClientWorld` stamps the
   same crater (`Combat.StampCrater`) in its copy of the arena however late the event comes, so the own car's prediction drives
-  on the server's ground to the bit (`AClientStampsTheServersCrater`). A client that joins later (or comes back) is sent the
+  on the server's ground to the bit (`AClientStampsTheServersCrater`); that impact goes to every client however far
+  (`AFarClientIsSentTheCrater`). A client that joins later (or comes back) is sent the
   craters already made, with no message of its own either: the accept is followed by each crater's impact, oldest first, to that
   client alone (the others have them; a second stamp would deepen theirs) and dated two seconds back, older than the client's
   stale window, so it stamps them and draws and plays nothing of them (`AJoinerGetsTheCratersAlreadyMade`).

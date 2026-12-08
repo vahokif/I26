@@ -110,6 +110,8 @@ public static class EventInterest
     {
         int car = CarOf(e);
         if (car != 0 && car == own) return true;
+        // a Craterizer blast's impact carries its crater, which every client's ground takes (ClientWorld), however far
+        if (e is ImpactEvent { RoundKind: (byte)I76.Sim.Weapons.Combat.CraterKind } crater && crater.N.Y > 0.5f) return true;
         (Vector3? at, float range) = e switch
         {
             ShotEvent s => (s.Muzzle, CosmeticMetres),

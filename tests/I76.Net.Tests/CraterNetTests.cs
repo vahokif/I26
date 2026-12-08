@@ -59,6 +59,20 @@ public partial class CombatEffectsTests
         output.WriteLine($"crater at {crater.X:0.00}, {crater.Z:0.00} on the server and the client");
     }
 
+    /// <summary>
+    /// A crater's impact goes to every client however far its car is (the event interest's 600 m is for what is only seen and
+    /// heard): a client stamps the crater from it, and one that missed it would drive on flat ground where the server's cars meet
+    /// a hole. A blast that made no crater is only seen and heard.
+    /// </summary>
+    [Fact]
+    public void AFarClientIsSentTheCrater()
+    {
+        var far = new Vector3(3000, 0, 0);
+        bool For(NetEvent e) => EventInterest.Relevant(e, Vector3.Zero, 1, _ => null);
+        Assert.True(For(new ImpactEvent("x", "y", far, 0, (byte)Combat.CraterKind, far, Vector3.UnitY, -Vector3.UnitY)));
+        Assert.False(For(new ImpactEvent("x", "y", far, 0, (byte)Combat.CraterKind, far, Vector3.Zero, -Vector3.UnitY)));
+    }
+
     private static bool CraterImpact(NetEvent e) => e is ImpactEvent { RoundKind: (byte)Combat.CraterKind };
 
     /// <summary>

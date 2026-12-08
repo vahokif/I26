@@ -156,6 +156,21 @@ public class ChatCommandTests(ITestOutputHelper output)
         Assert.DoesNotContain(Lines(bob), l => l.Text.Contains("/help") || l.Text.Contains("Commands:") || l.Text.Contains("Unknown"));
     }
 
+    /// <summary>A command's line is cleaned as a relayed one is: a line break in it cannot forge a line of the server's log.</summary>
+    [Fact]
+    public void ACommandCannotWriteLinesIntoTheLog()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var g = new Room(Versus(install, "m05"), output);
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        g.Server.Log += log.Enqueue;
+        var ann = g.Join("Ann");
+        ann.SendChat("/map\n12:00:00 vote: Bob proposes \u001b[2Jthe next map");
+        Assert.True(g.Wait(() => Saw(ann, "*** Unknown command.")));
+        Assert.Contains(log, l => l.StartsWith("chat: Ann: /map12:00:00", StringComparison.Ordinal));
+        Assert.DoesNotContain(log, l => l.Any(char.IsControl));
+    }
+
     [Fact]
     public void ANameThatReadsAsTheServersIsRefused()
     {

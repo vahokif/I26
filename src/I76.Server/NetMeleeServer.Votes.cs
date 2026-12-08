@@ -58,6 +58,8 @@ public sealed partial class NetMeleeServer
     /// <summary>A seated player's chat line: true when it was a command (answered, not relayed).</summary>
     private bool ChatCommand(Seat seat, string text)
     {
+        // cleaned as a relayed line is: no control characters (a line break) reach the log
+        text = MeleeHost.Clean(text, Protocol.MaxChat);
         if (!ServerCommands || CommandWords(text) is not { } words) return false;
         if (!seat.ChatRate.Allow(Host.Tick * Host.Session.TickSeconds, out bool first))
         {

@@ -800,7 +800,7 @@ public sealed partial class MeleeHost : IModeHost
         else _pending.Add(e);
     }
 
-    private static string Clean(string s, int max)
+    internal static string Clean(string s, int max)
     {
         var c = new string(s.Where(ch => !char.IsControl(ch)).ToArray()).Trim();
         return c.Length > max ? c[..max] : c;

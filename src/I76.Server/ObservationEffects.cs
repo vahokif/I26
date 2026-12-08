@@ -9,8 +9,23 @@ using I76.Sim.Vehicles;
 namespace I76.Server;
 
 public sealed record DrivingStats(double Meters, int TopMph, double LifeSeconds, long Hits, long Fired, int Kills);
+/// <summary>A finished life (/last): its driving stats, and what ended it as far as the server saw.</summary>
+public sealed class LifeRecord
+{
+    public DrivingStats? Stats { get; internal set; }
+    /// <summary>The driver, bot or AI car credited with the kill; null for none.</summary>
+    public string? Killer { get; internal set; }
+    public bool Teammate { get; internal set; }
+    public bool Self { get; internal set; }
+    public DeathCause Cause { get; internal set; }
+}
 public sealed class DriverTally
 {
+    /// <summary>The last life that ended on this map (/last), complete once the car is down.</summary>
+    internal LifeRecord? LastLife { get; private set; }
+    private LifeRecord? _ending;
+    /// <summary>What is ending the current life: the kill credit and the mode's cause arrive around the death tick.</summary>
+    internal LifeRecord Ending => _ending ??= new();
     public int LastFlagPickup { get; internal set; }
     public int Kills { get; internal set; }
     public int Deaths { get; internal set; }
@@ -48,6 +63,13 @@ public sealed class DriverTally
             _longest = Math.Max(_longest, _seconds);
             _lifePeak = Math.Max(_lifePeak, (int)Math.Round(Math.Abs(car.Speed) * 2.2369363));
             _matchPeak = Math.Max(_matchPeak, _lifePeak);
+            if (!alive)
+            {
+                // the record stays open: the mode tells a fall or a rollover after this tick
+                var ended = Ending;
+                ended.Stats = Life;
+                LastLife = ended;
+            }
         }
         else if (alive) Respawn();
         _awaitingRespawn = !alive;
@@ -60,6 +82,7 @@ public sealed class DriverTally
         _priorFired = Fired;
         _priorKills = Kills;
         _awaitingRespawn = false;
+        _ending = null;
     }
     internal DrivingStats Life => new(_lifeMeters, _lifePeak, _seconds, Hits - _priorHits, Fired - _priorFired, Kills - _priorKills);
     internal DrivingStats Match => new(_matchMeters, _matchPeak, _longest, Hits, Fired, Kills);
@@ -181,6 +204,8 @@ public sealed partial class MeleeHost
 {
     /// <summary>The vehicle part of the observation is kept (<see cref="ServerOptions.VehicleTelemetry"/>).</summary>
     private bool Telemetry => Options.Observe && Options.VehicleTelemetry;
+    /// <summary>The drivers' tallies are kept without the observation: a dedicated server's, for the chat's /stats and /last.</summary>
+    private bool Tallying => !Options.ListenHost;
 
     /// <summary>
     /// <see cref="ServerOptions.Observe"/> from now on, in a game under way (the control channel's control-status): the hooks are
@@ -208,10 +233,7 @@ public sealed partial class MeleeHost
             ObserveDamaging(v, p);
         };
         damage.Recorded += (victim, attacker, kind, _) => ObserveContact(victim, attacker, kind.ToString());
-        damage.Killed += victim => { if (DriverOf(victim) is { } d) d.Tally.Deaths++; };
-        damage.KilledBy += RecordDriverKill;
-        combat.BulletStat = CountBullet;
-        combat.MountStat = CountMount;
+        TallyFrom();
         Session.UprightResetApplied += ObserveUpright;
         if (Telemetry)
         {
@@ -230,6 +252,21 @@ public sealed partial class MeleeHost
         }
         ObserveScenery();
     }
+
+    /// <summary>
+    /// The drivers' own tallies (<see cref="DriverTally"/>: deaths, kills, shots and hits) are counted: under the observation,
+    /// and on a dedicated server from the round's start, for its players' /stats and /last. Once only.
+    /// </summary>
+    private void TallyFrom()
+    {
+        if (_tallying) return;
+        _tallying = true;
+        Setup.Damage.Killed += victim => { if (DriverOf(victim) is { } d) d.Tally.Deaths++; };
+        Setup.Damage.KilledBy += RecordDriverKill;
+        Setup.Combat.BulletStat = CountBullet;
+        Setup.Combat.MountStat = CountMount;
+    }
+    private bool _tallying;
 
     private void BeginTallies()
     {
@@ -582,6 +619,7 @@ public sealed partial class MeleeHost
     private void ObserveFlagScore(Vehicle car) => _flagScores.AddOrUpdate(car, new(car.NetGeneration, CueTime()));
     void IModeHost.ObserveDriverLifecycle(Vehicle car, bool respawn, bool regen, DeathCause cause)
     {
+        if (!respawn && !regen && cause != DeathCause.Unspecified && DriverOf(car) is { } driver) driver.Tally.Ending.Cause = cause;
         if (!Options.VehicleTelemetry) return;
         string? label = cause switch
         {
@@ -660,16 +698,26 @@ public sealed partial class MeleeHost
     }
     private void RecordDriverKill(I76.Sim.Vehicles.Vehicle victim, object? attacker)
     {
+        // what ended the victim's life (/last): the driver, bot or AI car credited, or its own
+        if (DriverOf(victim) is { } dead && attacker is I76.Sim.Vehicles.Vehicle by)
+        {
+            var ending = dead.Tally.Ending;
+            ending.Self = by == victim;
+            var credited = ending.Self ? null : DriverOf(by);
+            ending.Killer = ending.Self ? null
+                : Seats.FirstOrDefault(s => s.Actor.Car == by)?.Name ?? Bots.FirstOrDefault(b => b.Player.Car == by)?.Name ?? AiCarName(by);
+            ending.Teammate = credited is { } k && (Options.Coop != null || Mode.Rules.TeamPlay && k.Team == dead.Team);
+        }
         if (attacker is not I76.Sim.Vehicles.Vehicle car || car == victim) return;
         if (DriverOf(car) is { } killer)
         {
             var target = DriverOf(victim);
             if (Options.Coop != null && Setup.World.IsPlayerSide(victim) || Mode.Rules.TeamPlay && target?.Team == killer.Team) return;
             killer.Tally.Kills++;
-            if (Options.VehicleTelemetry)
+            if (Telemetry)
                 _driverKills.AddOrUpdate(car, new(car.NetGeneration, CueTime()));
         }
-        ObserveContact(victim, car, "kill");
+        if (Options.Observe) ObserveContact(victim, car, "kill");
     }
     private sealed class GunCount { public long Fired, Hits; }
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<I76.Sim.Vehicles.Vehicle, GunCount> _gunCounts = new();

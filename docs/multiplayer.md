@@ -1304,10 +1304,13 @@ commands is held to the chat's own rate (5 lines in 5 s).
 
 | Command | What it does |
 |---|---|
-| `/help` | lists the commands |
+| `/help` | lists the commands (two lines) |
 | `/map` | "Now playing Slick Track (M05)." (the title and code as the editor's list gives them) |
 | `/maps [words]` | a list of the room's maps (those whose title holds every word), paged through with the car's controls while parked (below) |
 | `/time` | the map's time left (a timed rotation's, else a melee's `--time-limit`) and the rotation's next map: "Dunes (M02): 7:12 until the next map, Slick Track (M05)."; between rounds, the pause left |
+| `/stats` | the sender's totals on this map: "This map: 1 kill, 2 deaths, 30/77 hits (39%), 1.0 mi, top 88 mph, longest life 2:41." |
+| `/last` | the sender's last life that ended on this map, and what ended it: "Last life 1:35, 1.5 mi, top 64 mph, 3/12 hits (25%), 0 kills. Killed by Bob." (or teamkilled, an AI car by its model, the driver's own car, a fall or a rollover) |
+| `/car` | the sender's build ratings as the observation's `DriverPerformance` gives them: weight, power and lb/hp, flat-road top speed, forward armour stripped and fire damage a second |
 | `/go` | a ten second countdown to a race start agreed in chat (below) |
 | `/next`, `/previous`, `/random` | proposes the rotation's next or previous arena, or another at random; with no rotation there is none |
 | `/extend N` | proposes N more minutes (1–15) of a timed rotation (`--map-minutes`) |
@@ -1338,6 +1341,13 @@ commands is held to the chat's own rate (5 lines in 5 s).
   lines); the roster and the world's events are not. It closes after 60 s untouched, on a wreck or at the map's end. A
   versus list leaves out the arena being played; a co-op list holds every mission, the current one marked `[Current]`,
   which cannot be proposed.
+- **`/stats`, `/last`, `/car`.** A seated player's own numbers, answered to the sender alone: the driver tally
+  (`DriverTally`: deaths, kills of another side's car, gun shots and hits, distance, top speed, the life's time) that the
+  observation keeps (docs/server-control.md). A dedicated server keeps the tally from each round's start whether anything
+  observes it or not (`MeleeHost.TallyFrom`: the damage model's kill and death and the guns' shot hooks; the observation
+  turned on later takes them as they are); a listen host keeps none. A finished life is kept with the credit the damage
+  model gave (a driver or bot by name, a mission's AI car by its model) or the mode's cause (a fall, a rollover) until the
+  next life ends.
 - **`/go`.** Everyone (in the game or the lobby) gets a line a second: "Race starts in 10 seconds", 9 to 4, then 3, READY,
   SET and GO. Other chat (the players', the server's, private answers) is held from the first line to 2 s after GO, then
   delivered in order to those still there, so the cues are not pushed out of the console. One countdown a room every 30 s.

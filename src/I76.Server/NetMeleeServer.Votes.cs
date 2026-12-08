@@ -15,7 +15,9 @@ public sealed partial class NetMeleeServer
 {
     public const double VoteSeconds = 30;
     public const int MaxExtendMinutes = 15;
-    public const string ChatHelp = "Commands: /map, /maps [search], /time, /go, /next, /previous, /random, /extend 1-15, /retry, /yes, /no, /help.";
+    // two lines, each within the chat's Protocol.MaxChat
+    public const string ChatHelp = "Commands: /map, /maps [search], /time, /go, /next, /previous, /random, /extend 1-15, /retry, /yes, /no.";
+    public const string DriverHelp = "Your driving: /stats (this map), /last (your last life), /car (your build). /help repeats this.";
 
     /// <summary>An open proposal: minutes to add, or a map to play (<see cref="Retry"/>: the co-op mission being played, again).</summary>
     private sealed record MapVote(int Minutes, string? Target, string Proposal, double Started, HashSet<NetPeer> Yes, HashSet<NetPeer> No, bool Retry = false);
@@ -96,7 +98,12 @@ public sealed partial class NetMeleeServer
         var cmd = words[0].ToLowerInvariant();
         switch (cmd)
         {
-            case "/help": reply(ChatHelp); return;
+            case "/help": reply(ChatHelp); reply(DriverHelp); return;
+            case "/stats" or "/last" or "/car":
+                if (words.Length != 1) reply($"Usage: {cmd}");
+                else if (seat is null) reply($"{cmd} answers once you are driving.");
+                else reply(cmd switch { "/stats" => Host.StatsLine(seat), "/last" => Host.LastLine(seat), _ => Host.CarLine(seat) });
+                return;
             case "/map": reply(words.Length == 1 ? $"Now playing {Host.MapLabel(Host.Arena)}." : "Usage: /map"); return;
             case "/maps":
                 if (seat is not null) OpenMapBrowser(seat, words[1..]);
@@ -109,7 +116,7 @@ public sealed partial class NetMeleeServer
                 else StartRaceCountdown(reply);
                 return;
             case "/next" or "/previous" or "/random" or "/extend" or "/retry" or "/yes" or "/no": break;
-            default: reply("Unknown command. " + ChatHelp); return;
+            default: reply("Unknown command. Type /help for the list."); return;
         }
         ExpireMapVote();
         if (cmd is "/yes" or "/no")

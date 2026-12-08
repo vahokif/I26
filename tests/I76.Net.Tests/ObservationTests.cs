@@ -346,18 +346,21 @@ public class ObservationTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.StartsWith("only:", sample.Variant);
     }
 
-    [Fact]
-    public void WithoutTheOptionTheHostKeepsNothing()
+    // a dedicated server still keeps its drivers' tallies, for the chat's /stats and /last; a listen host keeps nothing
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WithoutTheOptionTheHostKeepsNothing(bool listenHost)
     {
         var install = HostTests.InstallDir; if (install is null) return;
-        using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m01", Port = 0, Seed = 76 });
+        using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m01", Port = 0, Seed = 76, ListenHost = listenHost });
         var h = server.Host;
         var seat = h.Join("driver", "vppirna1.vcf", 0);
-        Assert.Null(h.Setup.Combat.BulletStat); Assert.Null(h.Setup.Combat.LaunchFlight); Assert.Null(h.Setup.Combat.FlightEnded);
+        Assert.Equal(listenHost, h.Setup.Combat.BulletStat is null); Assert.Null(h.Setup.Combat.LaunchFlight); Assert.Null(h.Setup.Combat.FlightEnded);
         h.Setup.Combat.Explode("x1_carx1", seat.Player.Car.Pos.ToVector3(), null);
         h.Setup.Damage.Destroy(seat.Player.Car);
         h.Step();
-        Assert.Equal(0, seat.Tally.Deaths);
+        Assert.Equal(listenHost ? 0 : 1, seat.Tally.Deaths);
         var sample = ObservationCapture.Capture(server);
         Assert.Empty(sample.Effects!); Assert.Null(sample.Feed); Assert.Null(sample.Scenery);
         Assert.Empty(server.RecentJoins);

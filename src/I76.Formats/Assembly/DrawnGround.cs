@@ -12,9 +12,9 @@ namespace I76.Formats.Assembly;
 /// too (its relief along the softened surface's normal, at most <see cref="Reach"/>), so the height at (x, z) is that of the
 /// highest triangle over it in plan: a fold (an overhang of the relief) stands as a wall down to the ground under it.
 /// <para>
-/// A chunk's page is made the first time a query needs it (about 17 000 points; a few milliseconds over the cores), and a query near a
-/// chunk's edge has the page across it made in the background (<see cref="Ahead"/>: one thread, one page at a time), so a car rarely
-/// waits for one; the least used are let go past <see cref="MaxPages"/>.
+/// A chunk's page is made the first time a query needs it (about 17 000 points; a few milliseconds over the cores), and the chunks each
+/// car is heading for are made in the background first (<see cref="AheadOf"/>: one thread, one page at a time), so a car rarely waits for
+/// one; the least used are let go past <see cref="MaxPages"/>.
 /// Every page is a pure function of the surface, so when or on which thread it is made changes nothing: the same bits on every
 /// machine (the surface's maths are DetMath's), which multiplayer and replays need.
 /// </para>
@@ -248,10 +248,22 @@ public sealed class DrawnGround
     }
 
     /// <summary>
-    /// How near a chunk's edge (samples) a query starts the page across it (and across the corner, near both): the way a car is going.
-    /// At 40 m/s a car crosses it in a second; a page takes a few milliseconds.
+    /// A car at world (x, z) going (vx, vz) metres a second: the pages of the chunks it will be on over the next <see cref="AheadSeconds"/>
+    /// made in the background before it is there (<see cref="Ahead"/>). The simulation calls it for each car every tick; it changes nothing
+    /// a query returns (a page is the same whenever it is made), only when the work is done.
     /// </summary>
-    public const double AheadMargin = Chunk / 4.0;
+    public void AheadOf(double x, double z, double vx, double vz)
+    {
+        for (int k = 0; k <= AheadSteps; k++)
+        {
+            double t = AheadSeconds * k / AheadSteps;
+            Ahead(ChunkOf(x + vx * t), ChunkOf(z + vz * t));
+        }
+    }
+
+    /// <summary>How far ahead in time a car's pages are made (<see cref="AheadOf"/>), and in how many steps along its way.</summary>
+    public const double AheadSeconds = 2;
+    private const int AheadSteps = 4;
 
     /// <summary>Starts chunk (cx, cz)'s finest page on the background builder if the map has it and it is not made or being made.</summary>
     public void Ahead(int cx, int cz)
@@ -462,14 +474,6 @@ public sealed class DrawnGround
         if (Covers(hx, hz) && Take(hx, hz) is { } home) Scan(home, fx, fz, ref best, ref bn, ref found);
         // the chunks about it whose moved points might reach it (none moves further than Reach): only near a chunk's edge
         double ux = fx - hx * Chunk, uz = fz - hz * Chunk;
-        // the simulation's query near an edge: the page across it, made in the background before the car is there
-        if (build && level == 0)
-        {
-            int ax = ux < AheadMargin ? -1 : ux > Chunk - AheadMargin ? 1 : 0, az = uz < AheadMargin ? -1 : uz > Chunk - AheadMargin ? 1 : 0;
-            if (ax != 0) Ahead(hx + ax, hz);
-            if (az != 0) Ahead(hx, hz + az);
-            if (ax != 0 && az != 0) Ahead(hx + ax, hz + az);
-        }
         int cx0 = ux < rs ? hx - 1 : hx, cx1 = ux > Chunk - rs ? hx + 1 : hx, cz0 = uz < rs ? hz - 1 : hz, cz1 = uz > Chunk - rs ? hz + 1 : hz;
         for (int cz = cz0; cz <= cz1; cz++)
             for (int cx = cx0; cx <= cx1; cx++)

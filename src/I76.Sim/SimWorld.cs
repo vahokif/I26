@@ -92,6 +92,10 @@ public sealed partial class SimWorld(IGround ground, CrtRand rand)
     public void Frame(float frameDelta)
     {
         Time += frameDelta;
+        // Smooth Terrain: the drawn ground's pages where each car is going, made in the background (nothing the simulation reads changes)
+        if (TerrainOf(Ground)?.Drawn is { } drawn)
+            foreach (var v in Vehicles)
+                if (!v.Wreck) drawn.AheadOf(v.Pos.X, v.Pos.Z, v.Vel.X, v.Vel.Z);
         // the gates' pass-A tick: they slide while the script has them moving
         if (Ground is Collision.IHasStatics hs) hs.World.TickGates(frameDelta);
         foreach (var (v, (ai, target)) in Ai)

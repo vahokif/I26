@@ -187,6 +187,34 @@ public class NetRulesTests(Xunit.Abstractions.ITestOutputHelper output)
     /// configuration (the old car stays); taken, the next respawn brings the new car on the server and on both clients (the
     /// player's own, rebuilt in place, predicted as before; the other's copy).
     /// </summary>
+    /// <summary>The build's ratings (the observation's vitals, /car) follow a reconfigured respawn, which rebuilds the same car object.</summary>
+    [Fact]
+    public void TheBuildRatingsFollowAReconfiguredRespawn()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        var host = new MeleeHost(new ServerOptions { Install = install, Arena = "m01" });
+        var a = host.Join("a", "vppirna1.vcf", 0);
+        var b = host.Join("b", "vppirna1.vcf", 0);
+        var rig = new Rig(host);
+        rig.Add(a);
+        var cb = rig.Add(b);
+        rig.Run(1);
+        var car = b.Player.Car;
+        var before = host.Vitals(car, b.Player.CarFile).Performance;
+        Assert.NotNull(before);
+        Kill(host, car, a.Player.Car);
+        rig.Run(1);
+        Assert.Null(host.Reconfigure(b, "vcgcour1.vcf", null, out _));
+        rig.Run(5);
+        rig.Tick(c => c == cb ? new CarInput { Commands = CarCommands.RaiseDead } : default);
+        rig.Run(1, c => c == cb ? new CarInput { Buttons = CarButtons.ThrottleUp } : default);
+        Assert.Same(car, b.Player.Car);
+        Assert.Equal("vcgcour1.vcf", car.Definition, ignoreCase: true);
+        var after = host.Vitals(car, b.Player.CarFile).Performance;
+        Assert.NotNull(after);
+        Assert.NotEqual(before!.WeightLb, after!.WeightLb);
+    }
+
     [Fact]
     public void AReconfiguredCarIsCheckedAndTheRespawnBringsIt()
     {

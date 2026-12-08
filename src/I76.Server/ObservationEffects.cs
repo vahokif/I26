@@ -767,11 +767,17 @@ public sealed partial class MeleeHost
              // The same test the observation's rotor uses (ObservedAnimation.RotorRunning).
              v.IsHeli ? ((uint)v.Flags & (0x80 | (uint)VehicleFlags.Dead)) == 0 : null, TireHitPoints(v), ChassisHitCounts(v), Performance(v));
     }
-    // A build's ratings hold for the car's life: the top speed runs the drive model to rest once per car.
-    private sealed record PerformanceEntry(DriverPerformance? Value);
+    // A build's ratings hold for the build: the top speed runs the drive model to rest once per car and definition (a reconfigured
+    // respawn rebuilds the same Vehicle object in place with another).
+    private sealed record PerformanceEntry(string? Definition, DriverPerformance? Value);
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Vehicle, PerformanceEntry> _performance = new();
-    private DriverPerformance? Performance(Vehicle v) => _performance.GetValue(v, car => new(DriverPerformance.FromVehicle(car,
-        Setup.World.Ground.Surface(DriverPerformance.AsphaltSurface), Setup.Combat.Effects))).Value;
+    private DriverPerformance? Performance(Vehicle v)
+    {
+        if (_performance.TryGetValue(v, out var entry) && entry.Definition == v.Definition) return entry.Value;
+        entry = new(v.Definition, DriverPerformance.FromVehicle(v, Setup.World.Ground.Surface(DriverPerformance.AsphaltSurface), Setup.Combat.Effects));
+        _performance.AddOrUpdate(v, entry);
+        return entry.Value;
+    }
     // A bounded read-only copy for the control plane: never consumes multiplayer events.
     private readonly Queue<ObservedEffect> _observedEffects = [];
     private long _observedEffectId;

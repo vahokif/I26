@@ -31,8 +31,8 @@ public sealed record MeleeRules
         : Kind == MeleeKind.Race ? MeleeGoal.Laps : Kind == MeleeKind.Ctf ? MeleeGoal.Captures : MeleeGoal.Points;
     /// <summary>The limit in force (the goal value, else the points limit for a points goal); 0 for none: unlimited laps or captures end only by the time limit.</summary>
     public int ResolvedValue => GoalValue > 0 ? GoalValue : ResolvedGoal == MeleeGoal.Points ? MaxScore : 0;
-    /// <summary>The melee ends at this mission time (seconds); 0 for no limit.</summary>
-    public float TimeLimit { get; init; }
+    /// <summary>The melee ends at this mission time (seconds); 0 for no limit. A dedicated server's administrator may extend it.</summary>
+    public float TimeLimit { get; set; }
     /// <summary>
     /// A destroyed player may ask for a new car (RAISE_DEAD) this long after the death: a press before is
     /// refused (the death time + 5 s). There is no automatic respawn for a player in the original.

@@ -28,7 +28,7 @@ public sealed partial class MeleeGame
                 nameof(MeleePlayer.OffPad), nameof(MeleePlayer.Death), nameof(MeleePlayer.BotSkill), nameof(MeleePlayer.BotSlot), nameof(MeleePlayer.NextCar), nameof(MeleePlayer.CarEpoch), nameof(MeleePlayer.RespawnWanted), nameof(MeleePlayer.Paint));
         a.For<CtfGame>()
             .Saved(nameof(CtfGame.Flags), nameof(CtfGame.TeamCaptures))
-            .Transient("the host's hooks", nameof(CtfGame.Message), nameof(CtfGame.Captured));
+            .Transient("the host's hooks", nameof(CtfGame.Message), nameof(CtfGame.Captured), nameof(CtfGame.FlagPickedUp), nameof(CtfGame.FlagScored));
         a.For<CtfFlag>()
             .Saved(nameof(CtfFlag.State), nameof(CtfFlag.Pos), nameof(CtfFlag.Carrier))
             .Structural("the flag's placement", nameof(CtfFlag.Number), nameof(CtfFlag.Team), nameof(CtfFlag.HomePos), nameof(CtfFlag.Base));

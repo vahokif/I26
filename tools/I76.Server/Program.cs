@@ -70,15 +70,30 @@ using I76.Server;
 //                         The players gather in a lobby first (docs/multiplayer.md "The co-op lobby"): each picks a car and marks ready, and the
 //                         server starts the mission when every player there is ready and at least --start-when N (1) are. The console's
 //                         start forces it. --autostart has no lobby: the first player's first input starts the mission, as before protocol 20.
+//   The control channel for a supervising program (docs/server-control.md; ControlChannel.cs) is off until a line "control-status" on
+//                         stdin turns it on (answered "@i26-control-status on"), or from the start with [--control-status]; [--no-control-status]
+//                         refuses it ("@i26-control-status refused"). Off, nothing of it is printed or kept. On, stdout carries besides the log
+//                         "@i26-control JSON" (the roster, once a second), "@i26-observe JSON" (the game as a spectator sees it, ten
+//                         times a second; the first whole) and "@i26-cb JSON" (the CB frames everyone hears); stdin takes its commands, each answered:
+//                         custom-map|playlist-map|playlist-reset|playlist-reset-at ID ARENA (a new map now, the drivers carried; "@i26-reset
+//                         ID ROUND", -1 when refused) and extend ID MINUTES (1-15 more of the time limit; "@i26-command ID ok|REASON").
+//                         ID is 32 hex digits the supervisor picks. A report that fails is dropped and logged; the game goes on.
+//         [--observe-incremental] observations leave out what the last one carried, a full one every 5 s (ObservationPipe);
+//         [--observe-scenery-changes] the damaged scenery only when it changed; [--no-vehicle-telemetry] no cars, positions or loadouts.
+//   The spectator feed (docs/spectator-feed.md) is on the game's own UDP port unless [--no-spectator-feed]: any program that asks the
+//                         port and gives back the server's cookie is sent the game as a spectator sees it, the roster (each player's address
+//                         cut to its /24 or /48 prefix) and the CB everyone hears, read-only and without a seat. Anyone who can reach the port
+//                         can read it. [--spectator-readers 4] readers at once; [--spectator-rate 256] KiB/s at most to each.
 
 var a = args.ToList();
 string? Arg(string name) => a.IndexOf(name) is >= 0 and var i && i + 1 < a.Count ? a[i + 1] : null;
 int IntArg(string name, int d) => Arg(name) is { } s ? int.Parse(s, CultureInfo.InvariantCulture) : d;
 if (a.Contains("--help") || a.Contains("-h"))
 {
-    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--map-minutes N] [--once] [--round-pause 15] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256]");
+    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--map-minutes N] [--once] [--round-pause 15] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry] [--no-spectator-feed] [--spectator-readers 4] [--spectator-rate 256]");
     return 0;
 }
+if (a.Contains("--control-status") && a.Contains("--no-control-status")) { Console.Error.WriteLine("--control-status or --no-control-status, not both"); return 2; }
 // testing: only the headless players, joining a game on this machine (a listen server's: --bots-to PORT --bots N)
 if (Arg("--bots-to") is { } botsTo)
 {
@@ -186,6 +201,13 @@ var o = new ServerOptions
     ShareMaps = !a.Contains("--no-share-maps"),
     MapMaxBytes = (long)Math.Clamp(IntArg("--map-max-mb", 16), 1, 256) << 20,
     MapBytesPerSecond = Math.Clamp(IntArg("--map-rate", MapTransferLimits.DefaultBytesPerSecond / 1024), 8, 100_000) * 1024,
+    // the control channel's observation (docs/server-control.md) from the start; otherwise the host keeps none until control-status
+    Observe = a.Contains("--control-status"),
+    VehicleTelemetry = !a.Contains("--no-vehicle-telemetry"),
+    // the spectator feed on the game's port (docs/spectator-feed.md): on unless --no-spectator-feed
+    SpectatorFeed = !a.Contains("--no-spectator-feed"),
+    SpectatorReaders = Math.Clamp(IntArg("--spectator-readers", 4), 1, 64),
+    SpectatorBytesPerSecond = Math.Clamp(IntArg("--spectator-rate", 256), 16, 100_000) * 1024,
 };
 if (o.MapMinutes is < 0 or > 1440 || o.MapMinutes > 0 && (!o.Rounds || o.Rotation.Count == 0))
 { Console.Error.WriteLine("--map-minutes: 1 to 1440, with a versus --rotate list (and not --once)"); return 2; }
@@ -195,6 +217,9 @@ Log($"{o.Name}: building {o.Arena} from {o.Install}, seed {o.Seed}");
 var sw = System.Diagnostics.Stopwatch.StartNew();
 using var server = new NetMeleeServer(o);
 server.Log += Log;
+var control = new I76.ServerTool.ControlChannel(server,
+    o.Observe ? I76.ServerTool.ControlAvailability.On : a.Contains("--no-control-status") ? I76.ServerTool.ControlAvailability.Refused : I76.ServerTool.ControlAvailability.Available,
+    a.Contains("--observe-incremental"), a.Contains("--observe-scenery-changes"), Console.Out, Log);
 if (rotation.Count > 0) Log($"rounds rotate through {string.Join(", ", rotation)}{(o.MapMinutes > 0 ? $", every {o.MapMinutes} min" : "")}");
 if (coop is not null)
     Log($"co-op mission {coop} ready in {sw.ElapsedMilliseconds} ms: {server.Host.Setup.World.Vehicles.Count} cars; listening on UDP {server.Port}, up to {o.MaxPlayers} players" +
@@ -203,6 +228,9 @@ if (coop is not null)
 else Log($"{o.Arena} ready in {sw.ElapsedMilliseconds} ms: {server.Host.Setup.World.Vehicles.Count - server.Host.Bots.Count} AI cars{(server.Host.Bots.Count > 0 ? $", {server.Host.Bots.Count} bots" : "")}, {server.Host.Game.Spawns.Count} spawn points; " +
     $"listening on UDP {server.Port}, up to {o.MaxPlayers} players{(o.TeamPlay ? ", teams" : "")}{(o.MaxScore > 0 ? $", to {o.MaxScore} points" : "")}{(o.TimeLimit > 0 ? $", {o.TimeLimit} s" : "")}{(o.Password.Length > 0 ? ", password-protected" : "")}{(o.Restrictions.IsEmpty ? "" : $", restricted {o.Restrictions}")}{(o.AllowHidden ? ", hidden weapons and cars allowed" : "")}");
 if (server.MapNote is { } mapNote) Log(mapNote);
+Log(o.SpectatorFeed
+    ? $"spectator feed on UDP {server.Port}: anyone who can reach the port can read the game, the roster (addresses cut to their prefix) and the CB; up to {o.SpectatorReaders} readers ({o.SpectatorBytesPerSecond / 1024} KiB/s each); --no-spectator-feed turns it off"
+    : "spectator feed off (--no-spectator-feed)");
 var anet = new List<(string, int)>();
 for (int i = 0; i < a.Count - 1; i++)
 {
@@ -242,6 +270,8 @@ bool Command(string t)
 {
     var parts = t.TrimStart('/').Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
     string cmd = parts.Length > 0 ? parts[0].ToLowerInvariant() : "", arg = parts.Length > 1 ? parts[1].Trim() : "";
+    // the control channel's: control-status, and its commands once it is on
+    if (control.Command(cmd, arg)) return true;
     switch (cmd)
     {
         case "kick" or "boot" when arg.Length > 0:
@@ -283,10 +313,11 @@ bool Command(string t)
     if (t.StartsWith('/')) { Log($"unknown command {t}; /help lists them"); return true; }
     return false;
 }
-while (!done.Wait(1000))
+while (!done.Wait(control.On ? 100 : 1000))
 {
     if (server.Fault is not null) { Log("the server stopped on an error (above)"); return 1; }
     if (server.AnetStatus is { } st && st != lastAnet) { Log($"anet: {st}"); lastAnet = st; }
+    control.Sample(Environment.TickCount64);
     if (!server.CarriesOn && server.OverAt is { } over && System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency - over > 20) break;
 }
 Log("stopping");

@@ -129,6 +129,10 @@ public sealed partial class SimSession
     /// game or co-op where the host allows it (the host form's Car Reset, i26-server's --no-car-reset).
     /// </summary>
     public bool ResetUprightAllowed { get; set; } = true;
+    /// <summary>A car was set upright by the reset key. For observers.</summary>
+    public event Action<Vehicle>? UprightResetApplied;
+    /// <summary>A keyed special went on (its sound). For observers.</summary>
+    public event Action<Vehicle, string>? SpecialActivated;
 
     /// <summary>
     /// The host's rule that the engine stays on (#108): the ignition key starts an engine that is off but never switches one off.
@@ -291,7 +295,11 @@ public sealed partial class SimSession
                 }
         if ((c & CarCommands.SelfDestruct) != 0 && (p.Flags & VehicleFlags.Dead) == 0) (Combat?.Damage as Damage.DamageModel)?.Destroy(p);
         // RESET_UPRIGHT: not in a cut-scene (the script holds the car), not dead, and where the host allows it
-        if ((c & CarCommands.ResetUpright) != 0 && ResetUprightAllowed && !CutsceneOf(p) && UprightReset.Can(p)) UprightReset.Apply(World, p);
+        if ((c & CarCommands.ResetUpright) != 0 && ResetUprightAllowed && !CutsceneOf(p) && UprightReset.Can(p))
+        {
+            UprightReset.Apply(World, p);
+            UprightResetApplied?.Invoke(p);
+        }
         // the typed cheats, the player's own car only (the network never carries them)
         if (p == World.Player)
         {
@@ -317,7 +325,9 @@ public sealed partial class SimSession
     /// </summary>
     private void UseSpecial(Vehicle p, int slot)
     {
-        if (Specials.Activate(p, slot, World.Time) is { } sound) Combat?.Events.Add(new WeaponClick(p, sound));
+        if (Specials.Activate(p, slot, World.Time) is not { } sound) return;
+        SpecialActivated?.Invoke(p, sound);
+        Combat?.Events.Add(new WeaponClick(p, sound));
     }
 
     /// <summary>

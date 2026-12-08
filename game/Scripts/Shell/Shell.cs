@@ -1322,6 +1322,12 @@ public sealed class ShellSettings
     public bool IgnitionStaysOn { get; set; }
     /// <summary>The port's own: a hosted game has the CB radio on (the host form's CB Radio; shell.cfg [port] cb_radio, written only when off).</summary>
     public bool CbRadio { get; set; } = true;
+    /// <summary>
+    /// The port's own: a hosted game serves the spectator feed on its UDP port (docs/spectator-feed.md: anyone who can reach the port
+    /// can read the game, the roster with each player's address cut to its prefix, and the CB everyone hears). No row; shell.cfg
+    /// [port] spectator_feed, written only when off; --no-spectator-feed for one run. On by default.
+    /// </summary>
+    public bool SpectatorFeed { get; set; } = true;
     /// <summary>The port's own: a hosted game allows the chase crosshair (the host form's Chase Crosshair; shell.cfg [port] host_crosshair, written only when on).</summary>
     public bool HostCrosshair { get; set; }
     /// <summary>The port's own: a hosted game's turrets turn as the 1997 CD build's (the host form's Turrets; shell.cfg [port] host_turret_slew = 1997, written only then).</summary>
@@ -1489,6 +1495,7 @@ public sealed class ShellSettings
         s.CarReset = (bool)c.GetValue("port", "car_reset", true);
         s.IgnitionStaysOn = (bool)c.GetValue("port", "ignition_stays_on", false);
         s.CbRadio = (bool)c.GetValue("port", "cb_radio", true);
+        s.SpectatorFeed = (bool)c.GetValue("port", "spectator_feed", true);
         s.HostCrosshair = (bool)c.GetValue("port", "host_crosshair", false);
         // no version step: absent, the 1998 build's turrets
         s.Turrets1997 = (int)c.GetValue("port", "turret_slew", 1998) == 1997;
@@ -1607,6 +1614,7 @@ public sealed class ShellSettings
         if (!CarReset) c.SetValue("port", "car_reset", false);
         if (IgnitionStaysOn) c.SetValue("port", "ignition_stays_on", true);
         if (!CbRadio) c.SetValue("port", "cb_radio", false);
+        if (!SpectatorFeed) c.SetValue("port", "spectator_feed", false);
         if (HostCrosshair) c.SetValue("port", "host_crosshair", true);
         if (Turrets1997) c.SetValue("port", "turret_slew", 1997);
         if (HostTurrets1997) c.SetValue("port", "host_turret_slew", 1997);

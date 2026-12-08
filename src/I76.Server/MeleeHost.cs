@@ -163,6 +163,25 @@ public sealed record ServerOptions
     /// </summary>
     public bool AllowCrosshair { get; init; }
     /// <summary>
+    /// The control channel's observation (i26-server's control-status; docs/server-control.md): the host keeps the read-only
+    /// records its reports read (the drivers' tallies, effects, contacts, scenery damage, overlays). Off by default: nothing is kept.
+    /// <see cref="NetMeleeServer.StartObserving"/> turns it on in a game under way; the rounds after keep it.
+    /// </summary>
+    public bool Observe { get; init; }
+    /// <summary>The observation's vehicle telemetry (cars, positions, damage, loadouts); off with --no-vehicle-telemetry.</summary>
+    public bool VehicleTelemetry { get; init; } = true;
+    /// <summary>
+    /// The spectator feed (docs/spectator-feed.md): anyone who asks the game's UDP port (and gives back the host's cookie) is sent the
+    /// game as a spectator sees it, the roster with each player's address cut to its prefix, and the CB everyone hears. On by default;
+    /// i26-server's --no-spectator-feed, a listen host's shell.cfg [port] spectator_feed or --no-spectator-feed turn it off, and the
+    /// port then answers none of it. The first reader turns the observation on (<see cref="NetMeleeServer.StartObserving"/>).
+    /// </summary>
+    public bool SpectatorFeed { get; init; } = true;
+    /// <summary>The spectator feed's readers at once; more are not answered.</summary>
+    public int SpectatorReaders { get; init; } = 4;
+    /// <summary>The most the spectator feed sends one reader, bytes a second (a frame that would go over it is left out for that reader).</summary>
+    public int SpectatorBytesPerSecond { get; init; } = 256 * 1024;
+    /// <summary>
     /// A co-op game's Co-op Damage (the host form's, i26-server's --coop-damage; docs/deviations.md): the humans' cars take this
     /// times the damage (<see cref="CoopSetup.DamageFactors"/>). 1, the original's, by default; a melee ignores it.
     /// </summary>
@@ -223,6 +242,8 @@ public enum InviteAnswer { Accept, Decline, Skip }
 /// <summary>A player's place on the server: their slot, car, inputs and what was last told about them.</summary>
 public sealed class Seat
 {
+    /// <summary>What the observation counts for this driver (<see cref="ServerOptions.Observe"/>).</summary>
+    public DriverTally Tally { get; } = new();
     public required int Slot { get; init; }
     public required string Name { get; init; }
     /// <summary>The seat's player as the host and the wire see it, whatever the mode.</summary>
@@ -231,6 +252,9 @@ public sealed class Seat
     public MeleePlayer Player => ((MeleeActor)Actor).Player;
     public required Driver Driver { get; init; }
     public required InputQueue Inputs { get; init; }
+    /// <summary>When a reset or a vote carried the seat out of a round cut short: its inputs are checked against the new round.</summary>
+    internal double? CarriedAcceptAt;
+    internal bool LoggedOldRoundInput;
     /// <summary>The connection's id (the transport's), and its round trip time (the low of <see cref="Ping"/>), shown in the score window.</summary>
     public object? Connection { get; init; }
     public int Rtt { get; set; }
@@ -270,9 +294,6 @@ public sealed class Seat
     internal MapBrowser? Browser;
     /// <summary>The list just closed: the car's pedals count again only once they have been let go.</summary>
     internal bool ReleaseMenuPedals;
-    /// <summary>A seat carried into a round started by a vote (server clock, s): what its client still sends of the old round is told apart.</summary>
-    internal double? CarriedAt;
-    internal bool ToldOldInput;
     public int CarSerial => Actor.Car.NetId & 0xffffff;
 }
 
@@ -283,6 +304,8 @@ public sealed class Seat
 /// </summary>
 public sealed class BotSeat
 {
+    /// <summary>What the observation counts for this bot (<see cref="ServerOptions.Observe"/>).</summary>
+    public DriverTally Tally { get; } = new();
     public required int Slot { get; init; }
     public required string Name { get; init; }
     public required MeleePlayer Player { get; init; }
@@ -301,7 +324,7 @@ public sealed class BotSeat
 /// </summary>
 public sealed partial class MeleeHost : IModeHost
 {
-    public ServerOptions Options { get; }
+    public ServerOptions Options { get; private set; }
     public AssetVfs Vfs { get; }
     public MissionSetup Setup { get; }
     public SimSession Session { get; }
@@ -309,6 +332,10 @@ public sealed partial class MeleeHost : IModeHost
     public IHostMode Mode { get; }
     /// <summary>The melee mode's game (the melee host's: throws for another mode).</summary>
     public MeleeGame Game => ((MeleeMode)Mode).Game;
+    /// <summary>The time limit in force (seconds; 0 for none): a melee's rules', which an administrator may extend, else the options'.</summary>
+    public float MatchTimeLimit => Mode is MeleeMode m ? m.Game.Rules.TimeLimit : Options.TimeLimit;
+    /// <summary>A leaver's car is still in the world (its wreck's 10 s).</summary>
+    public bool Departing => Mode is MeleeMode m && m.Game.Departed.Count > 0;
     public string Arena { get; }
     /// <summary>The arena's files as joining clients must have them (sizes and CRCs, in the join accept).</summary>
     public MapFingerprint? Map { get; }
@@ -382,6 +409,7 @@ public sealed partial class MeleeHost : IModeHost
         };
         if (Setup.World.Ground is IHasStatics hs)
             foreach (var so in hs.World.Objects) _structureSerial[so] = so.NetId & 0xffffff;
+        if (o.Observe) ObserveFrom();
         // a melee arena's own vehicles: one whose file is not in the archive (a map's own variant in addon\) is named by its
         // content, as a bot's car is, so that a client without the file builds the same car
         if (Setup.Melee is not null)
@@ -626,7 +654,7 @@ public sealed partial class MeleeHost : IModeHost
 
     /// <summary>The game as a session list shows it: its name (the arena's when it was given none), and each driver's car as <see cref="Listed"/> names it.</summary>
     public SessionInfo Info() => new(Options.SessionId, Protocol.Version, Options.Name.Trim() is { Length: > 0 } n ? n : ArenaTitle, Arena, _seats.Count, Options.MaxPlayers,
-        Mode.Rules.TeamPlay, Options.InviteOnly, Options.MaxScore, Options.TimeLimit, Over,
+        Mode.Rules.TeamPlay, Options.InviteOnly, Options.MaxScore, MatchTimeLimit, Over,
         [.. _seats.Select(s => Listed(s.Name, s.Actor.CarFile, s.Actor.Team)), .. Mode.Bots.Select(b => Listed(b.Name, b.Player.CarFile, b.Player.Team))],
         Mode.Rules.Kind, Mode.Rules.Goal, Mode.Rules.GoalValue, Mode.Rules.CtfTeams,
         MapOffer?.Hash, MapOffer?.Shared ?? false, (uint)(MapOffer?.TotalSize ?? 0), Options.Password.Length > 0,
@@ -655,6 +683,8 @@ public sealed partial class MeleeHost : IModeHost
     /// </summary>
     public SessionDriver Listed(string name, string car, int team, byte[]? vcf = null)
     {
+        // --no-vehicle-telemetry: nobody's car is reported, here either
+        if (!Options.VehicleTelemetry) return new SessionDriver(name, "", (byte)team);
         if (vcf is not { Length: > 0 } && !_custom.TryGetValue(car, out vcf)) return new SessionDriver(name, car, (byte)team);
         if (I76.Formats.Shell.CarNames.BodyOf(vcf) is not { } body) return new SessionDriver(name, car, (byte)team);
         string model = Vfs.InArchive(body) ? "" : I76.Formats.Shell.CarNames.Of(Vfs, body) ?? "";
@@ -782,11 +812,14 @@ public sealed partial class MeleeHost : IModeHost
 
     public JoinAccept AcceptFor(Seat s) => new(
         (byte)s.Slot, s.CarSerial, Arena, Tick, s.Actor.CarFile,
-        Mode.Rules.TeamPlay, Options.MaxScore, Options.TimeLimit, Options.RespawnDelay,
+        Mode.Rules.TeamPlay, Options.MaxScore, MatchTimeLimit, Options.RespawnDelay,
         [.. Setup.World.Vehicles.Select(Info)],
         [.. _structureSerial.Where(kv => kv.Key.Destroyed || kv.Key.Thrown || kv.Key.Nodes.Any(n => n.Destroyed)).Select(kv => new StructureState(kv.Value, kv.Key.DestroyedMask()))],
         Mode.Rules.Kind, Mode.Rules.Goal, Mode.Rules.GoalValue, Mode.Rules.CtfTeams, (byte)Session.Rate.Label,
         Map?.MissionSize ?? 0, Map?.MissionCrc ?? 0, Map?.TerrainSize ?? 0, Map?.TerrainCrc ?? 0, MapSet?.Hash) { Coop = Mode.JoinState(s), Cb = Options.AllowCb, Crosshair = Options.AllowCrosshair, IgnitionStaysOn = Options.IgnitionStaysOn, Turrets1997 = Options.Turrets1997, SmoothTerrain = Options.SmoothTerrain };
+
+    internal CarInfo? CarInfoFor(int serial) =>
+        Setup.World.Vehicles.FirstOrDefault(v => v.NetId != 0 && Id(v) == serial) is { } car ? Info(car) : null;
 
     private CarInfo Info(Vehicle v)
     {
@@ -827,8 +860,11 @@ public sealed partial class MeleeHost : IModeHost
             if (s.Slot < inputs.Length && (inputs[s.Slot].Commands & CarCommands.RaiseDead) != 0 && Mode.RaiseDead(s) is { } why)
                 Log?.Invoke($"{s.Name} asked to come back: refused, {why}");
         }
+        if (Telemetry) BeginTallies();
         Session.Tick(inputs);
+        if (Telemetry) EndTallies();
         Collect();
+        if (Telemetry) PrepareOverlays();
         if (Mode.Over && !Over)
         {
             Over = true;
@@ -886,6 +922,7 @@ public sealed partial class MeleeHost : IModeHost
         foreach (var (v, def) in _spawned)
             if (v.NetId != 0 && Setup.World.Vehicles.Contains(v)) _pending.Add(new SpawnEvent(Info(v)));
         _spawned.Clear();
+        if (Options.Observe) ObserveEvents();
         foreach (var e in combat.Events)
             switch (e)
             {
@@ -929,18 +966,24 @@ public sealed partial class MeleeHost : IModeHost
         foreach (var (v, _, type, _, speed) in step.ObjectHits)
         {
             float s2 = speed * speed;
-            _pending.Add(new SoundEvent(Id(v), type == 4 ? "vnvco3.wav" : type == 3 ? "vnvcs5.wav" : s2 > 500 ? "vnvcs3.wav" : "vnvcs1.wav"));
+            Sound(v, type == 4 ? "vnvco3.wav" : type == 3 ? "vnvcs5.wav" : s2 > 500 ? "vnvcs3.wav" : "vnvcs1.wav");
         }
         _pairs.Clear();
         foreach (var (v, other, rel, _, _) in step.Impacts)
         {
-            if (other is not Vehicle o) { _pending.Add(new SoundEvent(Id(v), "vtcoll.wav")); continue; }
+            if (other is not Vehicle o) { Sound(v, "vtcoll.wav"); continue; }
             if (!_pairs.Add((v, o)) || !_pairs.Add((o, v))) continue;
             float s2 = rel.LengthSquared();
             var who = Setup.World.IsHuman(o) && !Setup.World.IsHuman(v) ? o : v;
-            _pending.Add(new SoundEvent(Id(who), s2 > 2025 ? "vvch2.wav" : s2 > 500 ? "vvcre2.wav" : "vvcbb3.wav"));
+            Sound(who, s2 > 2025 ? "vvch2.wav" : s2 > 500 ? "vvcre2.wav" : "vvcbb3.wav");
         }
-        foreach (var v in step.Landings) if (Setup.World.IsHuman(v)) _pending.Add(new SoundEvent(Id(v), "vland.wav"));
+        foreach (var v in step.Landings) if (Setup.World.IsHuman(v)) Sound(v, "vland.wav");
+    }
+
+    private void Sound(Vehicle v, string name)
+    {
+        if (Options.Observe) ObserveSound(name, v.Pos.ToVector3(), v.NetId);
+        _pending.Add(new SoundEvent(Id(v), name));
     }
 
     private static byte? WeaponIndex(Vehicle shooter, Weapon w)

@@ -3,6 +3,9 @@ using LiteNetLib;
 
 namespace I76.Server;
 
+/// <summary>A CB frame as the control channel copies it (@i26-cb): its order, when, the speaker's slot and name, and the Opus packet.</summary>
+public sealed record ObservedCbFrame(long Id, DateTime At, int Slot, string Name, ushort Seq, byte[] Opus);
+
 /// <summary>
 /// The CB voice chat's relay (protocol 20, docs/multiplayer.md "CB voice"): a seat's voice frame goes, undecoded and unreliable, to every
 /// other seat that may hear it (<see cref="VoiceRouting"/>): all of them in a free-for-all and in co-op, the sender's team in team play.
@@ -13,6 +16,21 @@ public sealed partial class NetMeleeServer
     private readonly NetWriter _voice = new(VoiceWire.MaxPayload + 8);
     /// <summary>Frames relayed (one count per listener), and frames refused by the rate limit.</summary>
     public long VoiceRelayed, VoiceRefused;
+    /// <summary>
+    /// The control channel's copy of the CB (docs/server-control.md): the frames everyone hears (a free-for-all's or co-op's, never a
+    /// team's), after the mutes and the rate limit, kept until <see cref="TakeSpectatorCb"/> (at most 512).
+    /// </summary>
+    public bool ObserveCb { get; set; }
+    private readonly Queue<ObservedCbFrame> _spectatorCb = [];
+    private long _cbFrameId;
+
+    /// <summary>The CB frames copied since the last call, oldest first.</summary>
+    public ObservedCbFrame[] TakeSpectatorCb() => Invoke(_ =>
+    {
+        var batch = _spectatorCb.ToArray();
+        _spectatorCb.Clear();
+        return batch;
+    });
 
     private void RelayVoice(Seat from, VoicePacket p)
     {
@@ -25,6 +43,17 @@ public sealed partial class NetMeleeServer
             return;
         }
         bool teams = Host.Mode.Rules.TeamPlay;
+        // the control channel's copy and the spectator feed's: the frames everyone hears
+        if (!teams && p.Opus.Length > 0 && (ObserveCb || _spectators?.WantsCb == true))
+        {
+            var frame = new ObservedCbFrame(++_cbFrameId, DateTime.UtcNow, from.Slot, from.Name, p.Seq, p.Opus);
+            if (ObserveCb)
+            {
+                if (_spectatorCb.Count == 512) _spectatorCb.Dequeue();
+                _spectatorCb.Enqueue(frame);
+            }
+            _spectators?.Cb(frame);
+        }
         _voice.Clear();
         p.WriteDown(_voice);
         foreach (var to in Host.Seats)

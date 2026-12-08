@@ -97,16 +97,23 @@ public sealed partial class NetMeleeServer : IDisposable
             // (GetRemainingBytesSpan consumes the reader: taken once)
             var data = reader.GetRemainingBytesSpan();
             if (Anet?.HandleUnconnected(ep, data) == true || MigrationProbe(ep, data)) return;
+            // the spectator feed's (docs/spectator-feed.md): answered when it is on, and with it off ignored as any stray datagram
+            if (_spectators?.Handle(ep, data, type == UnconnectedMessageType.Broadcast) == true) return;
             if (!Discovery.IsQuery(data)) return;
             _msg.Clear();
             Info().Write(_msg);
             _net.SendUnconnectedMessage(_msg.Span, ep);
         };
+        if (o.SpectatorFeed)
+            _spectators = new SpectatorFeedHost(this, (ep, d) => _net.SendUnconnectedMessage(d, ep),
+                batch => { lock (_lock) foreach (var (ep, d) in batch) _net.SendUnconnectedMessage(d, ep); }, m => Log?.Invoke(m));
         _listener.ConnectionRequestEvent += OnRequest;
         _listener.PeerConnectedEvent += OnConnected;
         _listener.PeerDisconnectedEvent += (p, info) =>
         {
             _joined.Remove(p.Id);
+            _joinSequences.Remove(p.Id);
+            _carriedMidRound.Remove(p.Id);
             if (_invites.FindIndex(x => x.Peer.Id == p.Id) is var ii and >= 0) { Log?.Invoke($"{_invites[ii].Request.Name} left before the host answered ({info.Reason})"); _invites.RemoveAt(ii); }
             if (_byPeer.Remove(p.Id, out var s)) Host.Leave(s, info.Reason.ToString());
             else if (_lobby.Find(x => x.Peer.Id == p.Id) is { } lm) LobbyLeft(lm, info.Reason.ToString());
@@ -404,14 +411,24 @@ public sealed partial class NetMeleeServer : IDisposable
 
     private void Seat(NetPeer peer, JoinRequest j)
     {
+        // a connection seen before is being carried into a new round, not arriving
+        bool arrival = Options.Observe && !_joined.ContainsKey(peer.Id);
+        string name;
         // a co-op game that has not started gathers its players in the lobby first (NetMeleeServer.Lobby.cs)
-        if (_lobbyOpen) { LobbyJoin(peer, j); return; }
-        SendAccept(peer, SeatIn(peer, j));
+        if (_lobbyOpen) name = LobbyJoin(peer, j);
+        else
+        {
+            var s = SeatIn(peer, j);
+            SendAccept(peer, s);
+            name = s.Name;
+        }
+        if (arrival) NoteArrival(peer, name);
     }
 
     private Seat SeatIn(NetPeer peer, JoinRequest j)
     {
         var s = Host.Join(j.Name, j.Car, j.Team, peer, j.Config, j.Paint);
+        if (_carriedMidRound.Remove(peer.Id)) s.CarriedAcceptAt = Now;
         _byPeer[peer.Id] = s;
         _joined[peer.Id] = j;
         return s;
@@ -515,19 +532,7 @@ public sealed partial class NetMeleeServer : IDisposable
             case MsgType.Input:
             {
                 var m = InputMessage.Read(ref r);
-                if (s.CarriedAt is { } at)
-                {
-                    // the client counts its inputs from its accept again, and an input names no round: one sent in the round
-                    // before (still on the way when a vote changed the map) runs ahead of the time since, or acks a snapshot this
-                    // round has not sent. Taken, it would hold back the new round's inputs as old ones
-                    double most = Math.Max(s.Inputs.LastReceived, (Now - at) * 1.04 / Host.Session.TickSeconds) + Protocol.MaxQueuedInputs(Options.Rate);
-                    if (m.Tick > most || m.SnapshotAck > Host.Tick)
-                    {
-                        if (!s.ToldOldInput) Log?.Invoke($"{s.Name}: input {m.Tick} from the round before ignored");
-                        s.ToldOldInput = true;
-                        break;
-                    }
-                }
+                if (s.CarriedAcceptAt is { } start && OldRoundInput(s, m, start)) break;
                 s.Inputs.Add(m);
                 Host.AckSnapshot(s, m.SnapshotAck);
                 break;
@@ -556,6 +561,9 @@ public sealed partial class NetMeleeServer : IDisposable
                 s.ReconfiguredAt = now;
                 if (why is null && _joined.TryGetValue(peer.Id, out var jr)) _joined[peer.Id] = jr with { Car = q.Car, Config = q.Config };
                 else if (why is not null) Log?.Invoke($"{s.Name}'s new car {q.Car} refused: {why}");
+                // NetHud.Reconfigured's line, for the observation's console (the client names a taken car from its shell list)
+                if (Options.Observe)
+                    _feed.Private(s.Slot, why is null ? $"You will come back in the {file ?? ""}." : $"New car refused: {why}", I76.Net.Hud.FeedKind.Own, why is null ? q.Car : null);
                 _msg.Clear();
                 new ReconfigureAnswer(why is null, why ?? file ?? "").Write(_msg);
                 peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
@@ -618,25 +626,39 @@ public sealed partial class NetMeleeServer : IDisposable
     /// </summary>
     private void StartNextRound(string? to = null, bool again = false)
     {
+        var old = Host.Options;
+        int seed = unchecked(old.Seed + 1);
+        var o = to is null ? again ? old with { Seed = seed } : RoundPlan.Next(old)
+            : old.Coop is not null ? old with { Coop = to, Arena = to, Seed = seed }
+            // the voted arena as the rotation's next (its kind, its goal), the rotation itself kept
+            : RoundPlan.Next(old with { Rotation = [to] }) with { Rotation = old.Rotation };
+        // a vote's map cuts the round short: the drivers' first inputs on it are checked as a control channel's change
+        StartRound(o, fallback: to is null, midRound: to is not null && !Host.Over, again: again, announce: to is null);
+    }
+
+    /// <summary>
+    /// The next round on <paramref name="o"/> (<see cref="StartNextRound"/>; a control channel's map change, <see cref="ResetPlaylist"/>):
+    /// false when it could not be built. <paramref name="fallback"/>: then the arena just played, and failing that no more rounds.
+    /// <paramref name="midRound"/>: the round is cut short, so the drivers' first inputs on the new map are checked (<see cref="OldRoundInput"/>).
+    /// <paramref name="again"/>: the same arena again (a timed rotation's round, its clock kept). <paramref name="announce"/>: a new
+    /// map is told in chat with server commands on.
+    /// </summary>
+    private bool StartRound(ServerOptions o, bool fallback, bool midRound = false, bool again = false, bool announce = false)
+    {
         var old = Host;
         MeleeHost? next = null;
-        int seed = unchecked(old.Options.Seed + 1);
-        var o = to is null ? again ? old.Options with { Seed = seed } : RoundPlan.Next(old.Options)
-            : old.Options.Coop is not null ? old.Options with { Coop = to, Arena = to, Seed = seed }
-            // the voted arena as the rotation's next (its kind, its goal), the rotation itself kept
-            : RoundPlan.Next(old.Options with { Rotation = [to] }) with { Rotation = old.Options.Rotation };
-        foreach (var attempt in to is null ? new[] { o, old.Options with { Seed = o.Seed } } : [o])
+        foreach (var attempt in fallback ? new[] { o, old.Options with { Seed = o.Seed } } : [o])
         {
             try { next = new MeleeHost(attempt); break; }
             catch (Exception ex)
             {
-                Log?.Invoke($"round {Round + 2}: {attempt.Arena} could not be built ({ex.Message})");
+                Log?.Invoke($"round {Round + 2}: {attempt.Coop ?? attempt.Arena} could not be built ({ex.Message})");
             }
         }
         if (next is null)
         {
-            if (to is null) { _roundsFailed = true; Log?.Invoke("no further round: the server ends"); }
-            return;
+            if (fallback) { _roundsFailed = true; Log?.Invoke("no further round: the server ends"); }
+            return false;
         }
         foreach (var s in _byPeer.Values) if (s.Browser is not null) CloseBrowser(s);
         ReleaseRaceChat();
@@ -645,6 +667,11 @@ public sealed partial class NetMeleeServer : IDisposable
         Host = next;
         next.Log += _hostLog;
         Round++;
+        // a new round has the options' time limit again
+        ExtensionAt = null;
+        ExtensionMinutes = 0;
+        if (Options.Observe) _feed = new();
+        if (midRound) _carriedMidRound.UnionWith(carried.Select(s => ((NetPeer)s.Connection!).Id));
         OverAt = null;
         _skipPause = false;
         _sinceScores = 0;
@@ -675,7 +702,7 @@ public sealed partial class NetMeleeServer : IDisposable
             else
             {
                 var seat = SeatIn(peer, j);
-                seat.CarriedAt = Now;
+                seat.CarriedAcceptAt = Now;
                 seated.Add((peer, seat));
             }
         }
@@ -686,13 +713,34 @@ public sealed partial class NetMeleeServer : IDisposable
             foreach (var m in _lobby) m.Ready = false;
             SendLobby();
         }
-        else if (ServerCommands && changed && to is null) Announce($"Now playing {next.MapLabel(next.Arena)}.");
+        else if (ServerCommands && changed && announce) Announce($"Now playing {next.MapLabel(next.Arena)}.");
         RoundStarted?.Invoke(next);
+        return true;
+    }
+
+    /// <summary>
+    /// An input on a connection carried out of a round cut short that cannot be the new round's: the client restarts its input
+    /// clock at the new accept, but an input sent before it got there names a tick of the old round. One ahead of what the time
+    /// since the accept allows (with the queue's slack), or acking a snapshot not sent yet, is dropped rather than queued.
+    /// </summary>
+    private bool OldRoundInput(Seat s, InputMessage m, double acceptedAt)
+    {
+        var rate = Host.Options.Rate;
+        double limit = Math.Max(s.Inputs.LastReceived, (Now - acceptedAt) * 1.04 / rate.TickSeconds) + Protocol.MaxQueuedInputs(rate);
+        if (m.Tick <= limit && m.SnapshotAck <= Host.Tick) return false;
+        if (!s.LoggedOldRoundInput)
+        {
+            s.LoggedOldRoundInput = true;
+            Log?.Invoke($"round {Round + 1}: ignored an input of the round before for {s.Name} (input {m.Tick}, snapshot {m.SnapshotAck}, tick {Host.Tick})");
+        }
+        return true;
     }
 
     private void Send()
     {
         var events = Host.TakeEvents();
+        // the observation's console is a seated player's: nobody is seated while a co-op lobby is open
+        if (Options.Observe && !_lobbyOpen && events.Count > 0) _feed.Observe(Host, events);
         float ts = Host.Session.TickSeconds;
         double ema = Math.Min(1, ts / 2.0);
         var carAt = events.Count > 0 ? Host.CarPositions() : null;
@@ -875,6 +923,7 @@ public sealed partial class NetMeleeServer : IDisposable
     public void Dispose()
     {
         Stop();
+        _spectators?.Dispose();
         var w = new NetDataWriter();
         // a game that is over for good (a co-op mission's end; not a melee's pause before its next round) is not handed on
         w.Put(_lobbyOpen ? LobbyClosedText : _mig is not null && !(Host.Over && !CarriesOn) ? I76.Net.HostMigration.HostLeavingReason : "the server closed");

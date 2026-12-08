@@ -465,4 +465,33 @@ public class ChatCommandTests(ITestOutputHelper output)
         Assert.True(g.Wait(() => Saw(ann, $"*** Vote passed (2/2). Restarting {mission}.")));
         Assert.Equal(2, g.Server.Invoke(h => h.Seats.Count));
     }
+
+    /// <summary>
+    /// A vote changes the map mid-round: a player still downloading the old one is turned away, as at a round's end, not fed the
+    /// new round's files by the old request (it stopped the server).
+    /// </summary>
+    [Fact]
+    public void AVotedMapTurnsAwayAPlayerStillDownloadingTheOldOne()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var host = new ScratchMapInstall(install, "vote");
+        var arena = host.SyntheticMap("m01", "zzvote");
+        using var bare = new ScratchMapInstall(install, "votebare");
+        using var cache = new ScratchCache();
+        using var g = new Room(Versus(host.Root, arena, arena, "m01") with { MapBytesPerSecond = 8 * 1024 }, output);
+        var ann = g.Join("Ann", until: ClientState.MapOffered);
+        ann.ReadyMap(cache.Cache.Choose(new GameInstall(host.Root) { MapDir = null }, ann.Offer!, MapFileSet.DefaultMaxBytes, out var dir) == MapChoice.Installed ? dir : null);
+        Assert.True(g.Wait(() => ann.State == ClientState.Joined), $"{ann.State} {ann.Reason}");
+        var bob = g.Join("Bob", "vcgcour1.vcf", ClientState.MapOffered);
+        bob.DownloadMap(cache.Cache);
+        Assert.True(g.Wait(() => (bob.Download?.Received ?? 0) > 0), $"{bob.State} {bob.Reason}");
+        ann.SendChat("/next");
+        Assert.True(g.Wait(() => ann.Rounds == 1 && ann.State == ClientState.Joined));
+        Assert.Equal("m01", ann.Accept!.Arena);
+        Assert.True(g.Wait(() => bob.State == ClientState.Disconnected), $"{bob.State} {bob.Reason}");
+        Assert.Contains("map changed", bob.Reason);
+        g.Pump(500);
+        Assert.Null(g.Server.Fault);
+        Assert.Equal(0, g.Server.WaitingCount);
+    }
 }

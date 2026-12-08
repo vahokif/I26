@@ -686,6 +686,9 @@ public sealed partial class NetMeleeServer : IDisposable
         }
         foreach (var s in _byPeer.Values) if (s.Browser is not null) CloseBrowser(s);
         ReleaseRaceChat();
+        // a round changed before its end (a vote, a timed rotation): a join still fetching the old map is turned away, as
+        // at a round's end, before its requests are served from the new map's files
+        foreach (var w in _waiting.Values.ToList()) Refuse(w, "the map changed: join again");
         var carried = _byPeer.Values.OrderBy(s => s.Slot).ToList();
         old.Log -= _hostLog;
         Host = next;

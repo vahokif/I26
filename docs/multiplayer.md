@@ -1019,10 +1019,8 @@ from the server.
 - **Deaths and respawns.** A human's death is a `KillEvent` (the feed's line) and its respawn after `RespawnDelay` a
   `RenewedEvent` (the car rebuilt in place); being put back from the map's edge is a `***` line. The HUD's death card
   counts down to the car beside a teammate (no keys: it comes by itself). The scoreboard (Tab) lists the players with their
-  deaths. A game that takes a teammate's kill and respawn in one frame (its packets polled at once after a stall) renews the car and
-  then draws the kill over it, a wreck driving on; so the server, once that game's acks have passed the respawn's batch and half a second
-  more, sends it alone the car's renewal again (`RenewedEvent`, not a respawn) with its damage zones and the parts it has lost, and its
-  view draws the car as it is (`NetMeleeServer.RestoreRespawnViews`, the batch's delivery from LiteNetLib's delivery event).
+  deaths. A game that takes a teammate's kill and respawn in one frame (its packets polled at once after a stall) draws them in
+  the server's order, the respawn being a damage event too (`VehicleRenewed`), so the car is whole (`AStalledGameDrawsARespawnedTeammateWhole`).
 - **A late joiner** has the state in its accept (`CoopInfo`): the objectives, the sirens on, the radio's line and how far
   into it, the end if the mission is over. Its mirror builds the mission's cars whole and draws a burnt hull only on a kill event, so
   the AI cars already destroyed come to that game alone as `KilledEvent`s after the accept (not those whose driver was killed, 0x4000,
@@ -2505,7 +2503,7 @@ players and 20 Hz):
   built as the game builds it: the opening cut-scene's camera and radio on every client, a non-host's skip ignored and the
   host's taken, an objective's change everywhere, a leave-map warning on that player's client alone and the put-back
   told, a death and the respawn 5 s later, the late joiner's accept with the objectives as they stand (and the wrecks already made:
-  `ALateJoinerSeesTheWrecksAlreadyMade`; a stalled game's view of a respawned teammate put right: `AStalledGamesViewOfARespawnedTeammateIsPutRight`), a fifth refused, the
+  `ALateJoinerSeesTheWrecksAlreadyMade`; a stalled game's view of a respawned teammate: `AStalledGameDrawsARespawnedTeammateWhole`), a fifth refused, the
   mission's failure and its line on every client and the game over. Eight players (`EightPlayersShareAStoryMission`: eight seats and cars apart, a ninth refused, the end on all eight); `CoopFormationTests` places eight humans on every stock co-op start clear of objects and each other. The successor's restore and replay of a mission (a
   death and its respawn across it) hashes as the host's game; the host quitting mid-mission hands it to the lowest player
   and the mission goes on. The new messages' round trips. Each player's car (`EachPlayerDrivesTheCarTheyChose`): the first seat's

@@ -576,11 +576,11 @@ public partial class CoopNetTests(ITestOutputHelper output)
 
     /// <summary>
     /// A teammate is destroyed and comes back while another player's game is not drawing (its packets polled, its frames stalled): that game
-    /// takes the kill and the respawn in one frame and its view draws the kill after the renewal, a wreck. Once its acks have moved on the
-    /// server sends it the car's renewal again (not a respawn), and its view draws the car whole; the teammate's own game is sent nothing more.
+    /// takes the kill and the respawn in one frame, and its views take them in the server's order (the respawn is a damage event too,
+    /// VehicleRenewed), so the car is drawn whole; nothing more is sent to put it right.
     /// </summary>
     [Fact]
-    public void AStalledGamesViewOfARespawnedTeammateIsPutRight()
+    public void AStalledGameDrawsARespawnedTeammateWhole()
     {
         if (HostTests.InstallDir is not { } install) return;
         using var g = Start(install, "t01");
@@ -588,12 +588,13 @@ public partial class CoopNetTests(ITestOutputHelper output)
         var observer = g.Join("Observer");
         int serial = driver.Client.Accept!.CarSerial;
         var mirror = observer.Mirror!;
+        // as the game's damage view (DamageView): the frame's damage events in order, a kill burns the car and a renewal restores it
         bool wreck = false;
-        mirror.Renewed += (car, _) => { if (car.Info.Serial == serial) wreck = false; };
-        // as the game's damage view: it takes the tick's kills after the mirror has dispatched the renewals
         void Draw()
         {
-            if (mirror.Setup.Damage.Events.OfType<I76.Sim.Damage.VehicleKilled>().Any(e => e.Vehicle == mirror.Car(serial))) wreck = true;
+            foreach (var e in mirror.Setup.Damage.Events)
+                if (e is I76.Sim.Damage.VehicleKilled k && k.Vehicle == mirror.Car(serial)) wreck = true;
+                else if (e is I76.Sim.Damage.VehicleRenewed r && r.Vehicle == mirror.Car(serial)) wreck = false;
             mirror.Setup.Damage.Events.Clear();
         }
         Assert.True(g.Wait(() => g.Server.Invoke(h => h.Tick > 4)));
@@ -608,14 +609,16 @@ public partial class CoopNetTests(ITestOutputHelper output)
             }));
             observer.Frame(4);
             observer.Frame(.1);
+            Assert.Contains(mirror.Setup.Damage.Events, e => e is I76.Sim.Damage.VehicleKilled k && k.Vehicle == mirror.Car(serial));
             Draw();
-            Assert.True(wreck, "the stalled game should draw the wreck over the respawned car");
+            Assert.False(wreck, "the stalled game drew the respawned teammate as a wreck");
         }
         finally { g.Players.Add(observer); }
-        Assert.True(g.Wait(() => observer.News.OfType<RenewedEvent>().Any(e => e.Car == serial && !e.Respawn)), "the renewal was not sent again");
+        uint t = g.Server.Invoke(h => h.Tick);
+        Assert.True(g.Wait(() => g.Server.Invoke(h => h.Tick) > t + (uint)SimRate.Default.TicksFor(1.5f)));
         Draw();
         Assert.False(wreck);
-        Assert.DoesNotContain(driver.News.OfType<RenewedEvent>(), e => e.Car == serial && !e.Respawn);
+        Assert.DoesNotContain(observer.News.OfType<RenewedEvent>(), e => e.Car == serial && !e.Respawn);
         Assert.False(g.Server.Invoke(h => h.Seats[0].Actor.Destroyed));
     }
 

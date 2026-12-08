@@ -414,4 +414,55 @@ public class ChatCommandTests(ITestOutputHelper output)
         Assert.Equal(2, ann.Accept.Cars.Count(c => c.Owner >= 0));
         Assert.Equal(2, bob.Accept!.Cars.Count(c => c.Owner >= 0));
     }
+    /// <summary>/time: the map, its clock and the rotation's next map; a timed rotation's clock, or the melee's time limit.</summary>
+    [Fact]
+    public void TimeShowsTheClockAndTheNextMap()
+    {
+        Assert.Equal(("0:07", "12:41", "1:00:05", "0:00"), (NetMeleeServer.Clock(7.4), NetMeleeServer.Clock(761), NetMeleeServer.Clock(3605), NetMeleeServer.Clock(-3)));
+        if (HostTests.InstallDir is not { } install) return;
+        using (var g = new Room(Versus(install, "m01", "m01", "m05") with { MapMinutes = 10 }, output))
+        {
+            var ann = g.Join("Ann");
+            string m01 = g.Server.Host.MapLabel("m01"), m05 = g.Server.Host.MapLabel("m05");
+            ann.SendChat("/time");
+            // 10 minutes, a moment of it played
+            Assert.True(g.Wait(() => Lines(ann).Any(l => l.Text.StartsWith($"*** {m01}: 9:5", StringComparison.Ordinal) || l.Text.StartsWith($"*** {m01}: 10:00", StringComparison.Ordinal))));
+            Assert.True(Saw(ann, $" until the next map, {m05}."));
+            ann.SendChat("/time now");
+            Assert.True(g.Wait(() => Saw(ann, "*** Usage: /time")));
+        }
+        using (var g = new Room(Versus(install) with { TimeLimit = 600 }, output))
+        {
+            var ann = g.Join("Ann");
+            string m01 = g.Server.Host.MapLabel("m01");
+            ann.SendChat("/time");
+            Assert.True(g.Wait(() => Lines(ann).Any(l => (l.Text.StartsWith($"*** {m01}: 9:5", StringComparison.Ordinal) ||
+                l.Text.StartsWith($"*** {m01}: 10:00", StringComparison.Ordinal)) && l.Text.EndsWith(" left. Next map: " + m01 + " again.", StringComparison.Ordinal))));
+        }
+    }
+
+    /// <summary>/retry: a co-op game's crew votes the mission being played again; a versus room has none.</summary>
+    [Fact]
+    public void RetryRestartsTheCoopMissionOnAVote()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using (var v = new Room(Versus(install, "m01", "m01", "m05"), output))
+        {
+            var cy = v.Join("Cy");
+            cy.SendChat("/retry");
+            Assert.True(v.Wait(() => Saw(cy, "*** /retry restarts a co-op mission only.")));
+        }
+        using var g = new Room(new ServerOptions { Install = install, Arena = "t02", Coop = "t02", Lobby = false, MaxPlayers = 4, Port = 0 }, output);
+        var ann = g.Join("Ann", Protocol.MissionCar);
+        var bob = g.Join("Bob", Protocol.MissionCar);
+        string mission = g.Server.Host.MapLabel("t02");
+        ann.SendChat("/retry");
+        Assert.True(g.Wait(() => Saw(bob, $"*** Ann proposes a restart of {mission}. Vote /yes or /no within 30s.")));
+        bob.SendChat("/yes");
+        Assert.True(g.Wait(() => ann.Rounds == 1 && bob.Rounds == 1 && ann.State == ClientState.Joined && bob.State == ClientState.Joined));
+        Assert.Equal("t02", ann.Accept!.Arena, ignoreCase: true);
+        Assert.Equal("t02", g.Server.Options.Coop, ignoreCase: true);
+        Assert.True(g.Wait(() => Saw(ann, $"*** Vote passed (2/2). Restarting {mission}.")));
+        Assert.Equal(2, g.Server.Invoke(h => h.Seats.Count));
+    }
 }

@@ -7,7 +7,7 @@ namespace I76.Server;
 /// <summary>
 /// The dedicated server's chat commands (docs/multiplayer.md "Chat commands and votes"). A chat line starting with "/" is the
 /// server's: it is not relayed, and the answer goes to its sender alone. /next, /previous, /random, a map picked in /maps
-/// (<see cref="MapBrowser"/>) and /extend open a vote, which passes on a strict majority of the players connected (the
+/// (<see cref="MapBrowser"/>), /extend and a co-op game's /retry open a vote, which passes on a strict majority of the players connected (the
 /// proposer's yes counted) within <see cref="VoteSeconds"/>. The server's own lines are console notices
 /// (<see cref="ServerChat.Label"/>). A listen host's game has none of this: the host picks its maps.
 /// </summary>
@@ -15,9 +15,10 @@ public sealed partial class NetMeleeServer
 {
     public const double VoteSeconds = 30;
     public const int MaxExtendMinutes = 15;
-    public const string ChatHelp = "Commands: /map, /maps [search], /go, /next, /previous, /random, /extend 1-15, /yes, /no, /help.";
+    public const string ChatHelp = "Commands: /map, /maps [search], /time, /go, /next, /previous, /random, /extend 1-15, /retry, /yes, /no, /help.";
 
-    private sealed record MapVote(int Minutes, string? Target, string Proposal, double Started, HashSet<NetPeer> Yes, HashSet<NetPeer> No);
+    /// <summary>An open proposal: minutes to add, or a map to play (<see cref="Retry"/>: the co-op mission being played, again).</summary>
+    private sealed record MapVote(int Minutes, string? Target, string Proposal, double Started, HashSet<NetPeer> Yes, HashSet<NetPeer> No, bool Retry = false);
     private MapVote? _mapVote;
 
     /// <summary>The chat commands and announcements are on: a dedicated server's.</summary>
@@ -101,12 +102,13 @@ public sealed partial class NetMeleeServer
                 if (seat is not null) OpenMapBrowser(seat, words[1..]);
                 else reply("/maps opens once you are driving. Here: /next, /previous or /random.");
                 return;
+            case "/time": reply(words.Length == 1 ? TimeLeft() : "Usage: /time"); return;
             case "/go":
                 if (words.Length != 1) reply("Usage: /go");
                 else if (MapIsEnding()) reply("This map is ending. Try again on the next map.");
                 else StartRaceCountdown(reply);
                 return;
-            case "/next" or "/previous" or "/random" or "/extend" or "/yes" or "/no": break;
+            case "/next" or "/previous" or "/random" or "/extend" or "/retry" or "/yes" or "/no": break;
             default: reply("Unknown command. " + ChatHelp); return;
         }
         ExpireMapVote();
@@ -125,6 +127,18 @@ public sealed partial class NetMeleeServer
         }
         int minutes = 0;
         string? target = null;
+        if (cmd == "/retry")
+        {
+            if (words.Length != 1) reply("Usage: /retry");
+            else if (Options.Coop is null) reply("/retry restarts a co-op mission only.");
+            else if (_lobbyOpen) reply("The mission has not started yet.");
+            else
+            {
+                target = RoundPlan.Normalize(Host.Arena);
+                StartMapVote(peer, name, reply, 0, target, $"a restart of {Host.MapLabel(target)}", retry: true);
+            }
+            return;
+        }
         if (cmd == "/extend")
         {
             if (!MapTimed) { reply("This room has no map timer to extend."); return; }
@@ -146,12 +160,12 @@ public sealed partial class NetMeleeServer
         StartMapVote(peer, name, reply, minutes, target, proposal);
     }
 
-    private void StartMapVote(NetPeer peer, string name, Action<string> reply, int minutes, string? target, string proposal)
+    private void StartMapVote(NetPeer peer, string name, Action<string> reply, int minutes, string? target, string proposal, bool retry = false)
     {
         ExpireMapVote();
-        if (MapIsEnding()) { reply("This map is ending. Try again on the next map."); return; }
+        if (MapIsEnding()) { reply(retry ? "The mission is over." : "This map is ending. Try again on the next map."); return; }
         if (_mapVote is { } open) { reply($"A vote for {open.Proposal} is open. Vote /yes or /no."); return; }
-        var vote = _mapVote = new MapVote(minutes, target, proposal, Now, [peer], []);
+        var vote = _mapVote = new MapVote(minutes, target, proposal, Now, [peer], [], retry);
         reply($"Requested {vote.Proposal}. Your YES is counted.");
         Log?.Invoke($"vote: {name} proposes {vote.Proposal}");
         if (!CheckMapVote()) Announce($"{name} proposes {vote.Proposal}. Vote /yes or /no within {VoteSeconds:0}s.");
@@ -188,7 +202,7 @@ public sealed partial class NetMeleeServer
             int round = Round;
             StartNextRound(target);
             if (Round == round) Announce($"Vote passed, but {Host.MapLabel(target)} could not be built.");
-            else Announce($"Vote passed ({yes}/{players}). Now playing {Host.MapLabel(Host.Arena)}.");
+            else Announce($"Vote passed ({yes}/{players}). {(vote.Retry ? "Restarting" : "Now playing")} {Host.MapLabel(Host.Arena)}.");
         }
         else
         {
@@ -225,6 +239,34 @@ public sealed partial class NetMeleeServer
             _previousMapLeft = MapLeft;
         }
         return MapLeft <= TimeSpan.Zero;
+    }
+
+    /// <summary>
+    /// /time: the map and its time left (a timed rotation's, else a melee's --time-limit), and the rotation's next map; a
+    /// round that is over, the pause before the next.
+    /// </summary>
+    private string TimeLeft()
+    {
+        string map = Host.MapLabel(Host.Arena);
+        if (Host.Over || Host.Mode.Ended)
+            return CarriesOn && OverAt is { } over ? $"{map} is over. Next round in {Clock(Options.RoundPause - (Now - over))}." : $"{map} is over.";
+        string? next = null;
+        if (CarriesOn)
+        {
+            string arena = RoundPlan.NextArena(Host.Arena, Options.Rotation);
+            next = arena.Equals(RoundPlan.Normalize(Host.Arena), StringComparison.OrdinalIgnoreCase) ? $"{map} again" : Host.MapLabel(arena);
+        }
+        if (MapTimed) return $"{map}: {Clock(MapLeft.TotalSeconds)} until the next map, {next}.";
+        string line = Host.Mode is MeleeMode && Options.TimeLimit > 0 && Host.Setup.Script is { } script
+            ? $"{map}: {Clock(Options.TimeLimit - script.Host.Now)} left." : $"{map}: no time limit.";
+        return next is null ? line : $"{line} Next map: {next}.";
+    }
+
+    /// <summary>m:ss, or h:mm:ss from an hour; never below zero.</summary>
+    internal static string Clock(double seconds)
+    {
+        int s = (int)Math.Round(Math.Max(0, seconds));
+        return s >= 3600 ? $"{s / 3600}:{s / 60 % 60:00}:{s % 60:00}" : $"{s / 60}:{s % 60:00}";
     }
 
     private void AnnounceLeft(TimeSpan previous, TimeSpan left, string what, string hint)

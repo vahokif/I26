@@ -1309,9 +1309,11 @@ commands is held to the chat's own rate (5 lines in 5 s).
 | `/help` | lists the commands |
 | `/map` | "Now playing Slick Track (M05)." (the title and code as the editor's list gives them) |
 | `/maps [words]` | a list of the room's maps (those whose title holds every word), paged through with the car's controls while parked (below) |
+| `/time` | the map's time left (a timed rotation's, else a melee's `--time-limit`) and the rotation's next map: "Dunes (M02): 7:12 until the next map, Slick Track (M05)."; between rounds, the pause left |
 | `/go` | a ten second countdown to a race start agreed in chat (below) |
 | `/next`, `/previous`, `/random` | proposes the rotation's next or previous arena, or another at random; with no rotation there is none |
 | `/extend N` | proposes N more minutes (1–15) of a timed rotation (`--map-minutes`) |
+| `/retry` | in a co-op mission being played, proposes playing it again from the start |
 | `/yes`, `/no` | votes on the open proposal |
 
 - **Votes.** One proposal is open at a time. It passes when more than half of the players connected (seated, or in the co-op
@@ -1327,7 +1329,8 @@ commands is held to the chat's own rate (5 lines in 5 s).
 - **Co-op.** The list is the missions a co-op game can play, in the game's order (`MissionTitles.Coop`), not wrapping at the
   end. In the lobby (above, "The co-op lobby") the commands work as lobby chat: a mission voted there becomes the lobby's
   (a new `LobbyState`; everyone's ready mark is taken off). During a mission the crew is carried into the voted one as a
-  round: `NextRound`, then every seat dealt, then the accepts.
+  round: `NextRound`, then every seat dealt, then the accepts. `/retry` votes the mission being played the same way, from
+  its start (not in the lobby, nor once the mission is over).
 - **`/maps`.** A parked player (not moving, not wrecked, the round on) gets a private list, a console line each: steering
   moves along it (held, it repeats every quarter second after half a second), gas marks the map shown ("Propose? Gas: yes |
   Brake: back") and gas again proposes it, brake backs out of the question and then out of the list. While it is open the

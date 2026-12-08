@@ -582,7 +582,8 @@ public sealed partial class MeleeHost
     private void ObserveFlagScore(Vehicle car) => _flagScores.AddOrUpdate(car, new(car.NetGeneration, CueTime()));
     void IModeHost.ObserveDriverLifecycle(Vehicle car, bool respawn, bool regen, DeathCause cause)
     {
-        if (!Options.VehicleTelemetry) return;
+        // the modes call it on every kill and respawn: nothing kept unless observed
+        if (!Telemetry) return;
         string? label = cause switch
         {
             DeathCause.Fall => "fall",
@@ -593,7 +594,7 @@ public sealed partial class MeleeHost
     }
     private void ObserveUpright(Vehicle car)
     {
-        if (!Options.VehicleTelemetry) return;
+        if (!Telemetry) return;
         _driverUpright.AddOrUpdate(car, new(car.NetGeneration, CueTime()));
         // The jump restarts interpolation but is still part of the same life.
         if (_driverLifecycle.TryGetValue(car, out var prior) && prior.Generation == car.NetGeneration - 1 &&

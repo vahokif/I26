@@ -346,6 +346,34 @@ public class ObservationTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.StartsWith("only:", sample.Variant);
     }
 
+    /// <summary>
+    /// The observer hooks only read: the same melee of bots, observed and captured every tick or not, is the same game tick for
+    /// tick (StateHash), and the observed one did count the fight.
+    /// </summary>
+    [Fact]
+    public void ObservingAndCapturingEveryTickChangesNothingInTheGame()
+    {
+        var install = HostTests.InstallDir; if (install is null) return;
+        ServerOptions Options(bool observe) => new()
+        {
+            Observe = observe, Install = install, Arena = "m01", Port = 0, Ai = 0, Bots = 4, BotSkill = I76.Sim.Missions.BotSkill.Hard, Seed = 11,
+        };
+        using var plain = new NetMeleeServer(Options(false));
+        using var observed = new NetMeleeServer(Options(true));
+        ReportChannel ranking = new("rank"), vitals = new("vitals");
+        for (int tick = 0; tick < 1200; tick++)
+        {
+            plain.Step();
+            observed.Step();
+            ObservationCapture.Capture(observed);
+            RosterCapture.Capture(observed, telemetry: true, prefixes: tick % 2 == 0, ranking, vitals);
+            if (tick % 50 == 0 || tick == 1199)
+                Assert.True(plain.Host.Session.StateHash() == observed.Host.Session.StateHash(), $"tick {tick}: the observed game is another");
+        }
+        Assert.Contains(observed.Host.Bots, b => b.Tally.Fired > 0);
+        Assert.All(plain.Host.Bots, b => Assert.Equal(0, b.Tally.Fired));
+    }
+
     [Fact]
     public void WithoutTheOptionTheHostKeepsNothing()
     {

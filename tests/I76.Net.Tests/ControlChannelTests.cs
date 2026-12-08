@@ -243,7 +243,7 @@ public class ControlChannelTests
         System.Text.Json.JsonDocument.Parse(observeLine["@i26-observe ".Length..]).RootElement.TryGetProperty("delta", out var d) is false || d.ValueKind == System.Text.Json.JsonValueKind.Null;
 
     [Fact]
-    public void ADefaultServerSaysNothingUntilTheHandshake()
+    public void AnOnRequestServerSaysNothingUntilTheHandshake()
     {
         if (HostTests.InstallDir is not { } install) return;
         using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m01", Port = 0, Ai = 0 });
@@ -306,6 +306,36 @@ public class ControlChannelTests
         Assert.False(server.Options.Observe);
         Assert.False(server.ObserveCb);
         Assert.Empty(Lines(output));
+    }
+
+    /// <summary>Malformed supervisor lines are answered or logged, never thrown, and change nothing.</summary>
+    [Fact]
+    public void MalformedCommandsAreRefusedNotThrown()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var server = new NetMeleeServer(new ServerOptions { Observe = true, Install = install, Arena = "m01", Port = 0, Ai = 0, TimeLimit = 120 });
+        server.Host.Join("Ann", "vppirna1.vcf", 0);
+        var output = new StringWriter();
+        var log = new List<string>();
+        var channel = new ControlChannel(server, ControlAvailability.On, incremental: false, sceneryChanges: false, output, log.Add);
+        string id = Guid.NewGuid().ToString("N");
+        foreach (var (cmd, arg) in new[]
+        {
+            ("playlist-map", ""), ("playlist-map", id), ("playlist-map", "not-an-id m01"), ("playlist-map", $"{id} "),
+            ("playlist-map", $"{id} ../../../etc/passwd"), ("playlist-map", $"{id} {new string('m', 100_000)}"),
+            ("playlist-reset", $"{id} m02"), ("custom-map", $"{id} \0\0"), ("extend", ""), ("extend", "x 5"),
+        })
+            Assert.True(channel.Command(cmd, arg));
+        Assert.Equal(0, server.Round);
+        // the requests with an ID were answered refused (-1), the others only logged
+        Assert.All(Lines(output), l => Assert.Matches(@"^@i26-reset [0-9a-f]{32} -1$", l));
+        foreach (var minutes in new[] { "", "0", "16", "-5", "+5", "5.5", "99999999999", "1e3", "5 5", "five" })
+        {
+            Assert.True(channel.Command("extend", $"{id} {minutes}".TrimEnd()));
+            Assert.Equal($"@i26-command {id} Choose 1–15 minutes.", Assert.Single(Lines(output)));
+        }
+        Assert.Null(server.ExtensionAt);
+        Assert.Equal(120, server.Host.MatchTimeLimit);
     }
 
     [Fact]

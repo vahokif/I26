@@ -106,6 +106,7 @@ Every `I76_*` hook is listed in [docs/dev-hooks.md](docs/dev-hooks.md). Check a 
   in v8-v15, of which a callee keeps only the low 64 bits, and does not always save the rest: z and w come back as the
   callee left them (Apple silicon drew every structure at z 0, `MissionWorld.GroundedPosition`). Read the scalars before the
   call and make the vector after it (`new Vector3(x, H(x, z), z)`, not `p with { Y = H(p.X, p.Z) }`).
-  `tools/arm64-vector-check.py` lists the methods where a build's ARM64 code still does it.
+  `tools/arm64-vector-check.py` lists the methods where a build's ARM64 code still does it;
+  `tools/release.sh` runs it and stops on any.
 - **Coordinates:** game axes are mirrored in Z against Godot's (`Coords.ToGodot`); radar, cameras and turrets have
   each been bitten by it. Test directions with a contact placed clearly ahead-right.

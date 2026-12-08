@@ -134,6 +134,12 @@ logged import-etc2 run godot-mono --headless --path game --import || echo "(the 
 run godot-mono --headless --path game --export-release "macOS"
 # Linux arm64: same setting (ETC2/ASTC imported); the preset ships those variants and not BC7/S3TC
 run godot-mono --headless --path game --export-release "Linux arm64"
+# .NET 8's ARM64 code can keep a vector in v8-v15 across a call that keeps only their low halves (AGENTS.md, Pitfalls): the
+# exports' IL, built again as they build it, compiled for linux-arm64 and osx-arm64 and every method's code checked
+(unset RuntimeFrameworkVersion I26ReadyToRun; logged arm64-il run dotnet build game/I76.Game.csproj -c ExportRelease) || { echo "the IL build for the ARM64 check failed" >&2; exit 1; }
+logged arm64-vector-check run python3 tools/arm64-vector-check.py --crossgen game/.godot/mono/temp/bin/ExportRelease \
+    || { echo "ARM64 code that loses a vector's z/w across a call, listed above (tools/arm64-vector-check.py)" >&2; exit 1; }
+echo "arm64 vectors: $(tail -n 1 "$cache/arm64-vector-check.log")"
 # the exports built game/.godot/mono/temp with the release runtime version: drop that and build the dev
 # assemblies again without it, or the next editor or dev run finds no game classes ("Cannot instantiate C# script")
 rm -rf game/.godot/mono/temp/bin game/.godot/mono/temp/obj 2>/dev/null || true

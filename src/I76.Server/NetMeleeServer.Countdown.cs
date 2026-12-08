@@ -71,6 +71,7 @@ public sealed partial class NetMeleeServer
         {
             // a driver gone by then: their slot may be somebody else's, so the line names them itself
             var message = sender is not null && !StillSeated(sender) ? new ChatEvent(-1, NetLines.Chat(sender.Name, line.Text)) : line;
+            ObserveSaid(message);
             DeliverGameChat(message, audience.Where(StillSeated));
         });
     }
@@ -79,7 +80,18 @@ public sealed partial class NetMeleeServer
     private void RaceCue(string text)
     {
         if (_lobbyOpen) DeliverLobbyChat("Server", ServerChat.Label(text), _lobby);
-        else DeliverGameChat(new ChatEvent(-1, ServerChat.Label(text)), _byPeer.Values);
+        else
+        {
+            var cue = new ChatEvent(-1, ServerChat.Label(text));
+            ObserveSaid(cue);
+            DeliverGameChat(cue, _byPeer.Values);
+        }
+    }
+
+    /// <summary>A line everyone in the game is sent outside the tick's events (held, or a cue): the observation's console has it too.</summary>
+    private void ObserveSaid(ChatEvent line)
+    {
+        if (Options.Observe && !_lobbyOpen) _feed.Observe(Host, [line]);
     }
 
     private void DeliverGameChat(ChatEvent line, IEnumerable<Seat> audience)

@@ -110,15 +110,21 @@ public sealed partial class ScriptCamera
     private int A(int i) => i < _a.Length ? _a[i] : 0;
     private Entity? O(int i) => i < _o.Length ? _o[i] : null;
     private static float Angle(int v) => v % 36000 * MathF.PI / 18000f;
-    private float Ground(Vector3 p) => _ground(p.X, p.Z);
-
+    // x, y and z are read out before the ground's call and the vector made after it: a vector kept in a register across a
+    // call lost its z in .NET 8's ARM64 code (Apple silicon), see MissionWorld.GroundedPosition
     private Vector3 AtHeight(Vector3 p, int h)
     {
-        float g = Ground(p);
-        return p with { Y = MathF.Max(g + h / 100f, g + 0.5f) };
+        float x = p.X, z = p.Z;
+        float g = _ground(x, z);
+        return new Vector3(x, MathF.Max(g + h / 100f, g + 0.5f), z);
     }
 
-    private Vector3 Clamp(Vector3 p) => p with { Y = MathF.Max(p.Y, Ground(p) + 0.5f) };
+    private Vector3 Clamp(Vector3 p)
+    {
+        float x = p.X, y = p.Y, z = p.Z;
+        float g = _ground(x, z) + 0.5f;
+        return new Vector3(x, MathF.Max(y, g), z);
+    }
 
     public void Update(float dt)
     {

@@ -264,12 +264,15 @@ public partial class SkidMarks : Node3D, ICraterAware
     /// (and road quads over it), which differ inside a cell whose corners are not on one plane. A point on a structure's
     /// surface (a bridge, a ramp: the sim's height is off the bare terrain) keeps the sim's height.
     /// </summary>
+    // OnDrawn and OnModern take the point apart before their calls and make it again after them: a vector kept in a register
+    // across a call can lose its upper lanes in .NET 8's ARM64 code (MissionWorld.GroundedPosition)
     private SN.Vector3 OnDrawn(SN.Vector3 p)
     {
-        if (Builder?.World is not { } w) return p;
+        float x = p.X, y = p.Y, z = p.Z;
+        if (Builder?.World is not { } w) return new SN.Vector3(x, y, z);
         _drawn ??= new I76.Game.World.Drawn1997(w, Builder.RoadPieces);
-        if (Ground is not null && MathF.Abs(Ground.Query(p.X, p.Y, p.Z).Height - Ground.BareHeight(p.X, p.Z)) > 0.05f) return p;
-        return p with { Y = _drawn.Height(p.X, p.Z) };
+        if (Ground is not null && MathF.Abs(Ground.Query(x, y, z).Height - Ground.BareHeight(x, z)) > 0.05f) return new SN.Vector3(x, y, z);
+        return new SN.Vector3(x, _drawn.Height(x, z), z);
     }
 
     /// <summary>
@@ -278,8 +281,9 @@ public partial class SkidMarks : Node3D, ICraterAware
     /// </summary>
     private SN.Vector3 OnModern(SN.Vector3 p)
     {
-        if (Ground is not null && MathF.Abs(Ground.Query(p.X, p.Y, p.Z).Height - Ground.BareHeight(p.X, p.Z)) > 0.05f) return p;
-        return Builder?.Terrain?.Drawn?.Height(p.X, p.Z) is { } h ? p with { Y = h } : p;
+        float x = p.X, y = p.Y, z = p.Z;
+        if (Ground is not null && MathF.Abs(Ground.Query(x, y, z).Height - Ground.BareHeight(x, z)) > 0.05f) return new SN.Vector3(x, y, z);
+        return new SN.Vector3(x, Builder?.Terrain?.Drawn?.Height(x, z) ?? y, z);
     }
 
     private void Rebuild(Strip s)

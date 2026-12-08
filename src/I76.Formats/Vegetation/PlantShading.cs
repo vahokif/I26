@@ -204,7 +204,13 @@ public static class PlantShading
             void Apply(float k)
             {
                 for (int i = 0; i < lighter.VertexCount; i++)
-                    if (lighter.Extra[i].Y > 0.5f) lighter.Colors[i] = lighter.Colors[i] with { W = MathF.Max(Floor, MathF.Pow(ao[i], k)) };
+                    if (lighter.Extra[i].Y > 0.5f)
+                    {
+                        // the power before the colour is read: a vector kept in a register across a call can lose its upper
+                        // lanes in .NET 8's ARM64 code (MissionWorld.GroundedPosition)
+                        float w = MathF.Max(Floor, MathF.Pow(ao[i], k));
+                        lighter.Colors[i] = lighter.Colors[i] with { W = w };
+                    }
             }
             float lo = MathF.Log(0.5f), hi = MathF.Log(3f);
             for (int it = 0; it < 12; it++)

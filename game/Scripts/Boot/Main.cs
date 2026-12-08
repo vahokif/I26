@@ -96,8 +96,15 @@ public partial class Main : Node3D
         var left = pts.Where(q => q.X < 0).ToList();
         var right = pts.Where(q => q.X > 0).ToList();
         if (left.Count == 0 || right.Count == 0) return null;
-        System.Numerics.Vector3 Centre(List<System.Numerics.Vector3> l) =>
-            (l.Aggregate(System.Numerics.Vector3.Zero, (a, b) => a + b) / l.Count) with { Z = rear ? l.Min(q => q.Z) : l.Max(q => q.Z) };
+        // summed in a plain loop and the face's z found first: no vector held across a call (Aggregate's delegate, Min/Max), where
+        // .NET 8's ARM64 code can lose its upper lanes (MissionWorld.GroundedPosition)
+        System.Numerics.Vector3 Centre(List<System.Numerics.Vector3> l)
+        {
+            float z = rear ? l.Min(q => q.Z) : l.Max(q => q.Z);
+            float sx = 0, sy = 0;
+            for (int i = 0; i < l.Count; i++) { sx += l[i].X; sy += l[i].Y; }
+            return new System.Numerics.Vector3(sx / l.Count, sy / l.Count, z);
+        }
         return [Centre(left), Centre(right)];
     }
 

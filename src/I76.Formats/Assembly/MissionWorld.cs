@@ -215,8 +215,14 @@ public sealed class MissionWorld
     /// the simulation's ground has them: off a high edge the original's 0, so the object sinks toward it as in the original. A fence link's piece keeps the
     /// height its line gave it (from the posts' heights).
     /// </summary>
-    public Vector3 GroundedPosition(Placement p) => p.OnLine ? p.Object.Position
-        : p.Object.Position with { Y = (float)PlacedHeight(p.Object.Position.X, p.Object.Position.Z) };
+    public Vector3 GroundedPosition(Placement p)
+    {
+        if (p.OnLine) return p.Object.Position;
+        // x and z read out before the height's call and the vector made after it: `Position with { Y = call }` kept the position
+        // in a vector register across the call, and .NET 8's ARM64 code lost its z there (Apple silicon: every placement at z 0)
+        float x = p.Object.Position.X, z = p.Object.Position.Z;
+        return new Vector3(x, (float)PlacedHeight(x, z), z);
+    }
 
     /// <summary><see cref="BilinearHeight"/>, but for a cell with a corner off the tiles, whose samples there are the outside ground's.</summary>
     private double PlacedHeight(double x, double z)

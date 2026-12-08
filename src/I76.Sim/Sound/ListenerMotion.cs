@@ -46,12 +46,15 @@ public sealed class ListenerMotion
         if (!ReferenceEquals(camera, _camera)) { _camera = camera; Cut(); }
         if (!_havePos) { _last = position; _havePos = true; _haveVel = false; return Velocity = Vector3.Zero; }
         if (!(dt > 0f)) return Velocity;   // no time passed (a paused frame): as it was
+        // the easing's call made before any vector is: Velocity kept in a register across it lost its z in .NET 8's ARM64
+        // ReadyToRun code (Apple silicon), see MissionWorld.GroundedPosition
+        float ease = 1f - DetMath.Exp(-dt / Smoothing);
         var raw = (position - _last) / dt;
         _last = position;
         if (!(raw.Length() <= TeleportSpeed)) { _haveVel = _held = false; return Velocity = Vector3.Zero; }
         if (!_haveVel) { _haveVel = true; _held = false; return Velocity = raw; }
         if ((raw - Velocity).Length() > MaxAcceleration * dt && !_held) { _held = true; return Velocity; }
         _held = false;
-        return Velocity += (raw - Velocity) * (1f - DetMath.Exp(-dt / Smoothing));
+        return Velocity += (raw - Velocity) * ease;
     }
 }

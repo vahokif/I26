@@ -410,6 +410,7 @@ public sealed partial class MeleeHost : IModeHost
         if (Setup.World.Ground is IHasStatics hs)
             foreach (var so in hs.World.Objects) _structureSerial[so] = so.NetId & 0xffffff;
         if (o.Observe) ObserveFrom();
+        else if (Tallying) TallyFrom();
         // a melee arena's own vehicles: one whose file is not in the archive (a map's own variant in addon\) is named by its
         // content, as a bot's car is, so that a client without the file builds the same car
         if (Setup.Melee is not null)
@@ -860,9 +861,9 @@ public sealed partial class MeleeHost : IModeHost
             if (s.Slot < inputs.Length && (inputs[s.Slot].Commands & CarCommands.RaiseDead) != 0 && Mode.RaiseDead(s) is { } why)
                 Log?.Invoke($"{s.Name} asked to come back: refused, {why}");
         }
-        if (Telemetry) BeginTallies();
+        if (Telemetry || Tallying) BeginTallies();
         Session.Tick(inputs);
-        if (Telemetry) EndTallies();
+        if (Telemetry || Tallying) EndTallies();
         Collect();
         if (Telemetry) PrepareOverlays();
         if (Mode.Over && !Over)

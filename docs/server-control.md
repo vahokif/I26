@@ -62,7 +62,7 @@ reader takes an absent field as "unknown". The C# records that define them are p
 A player: `name`, `car` (the car file; empty without telemetry), `vitals` (`DriverVitals`: speed, gun accuracy, damage by
 zone, the loadout, components, axles, weapons with their shots and hits, armour and chassis, the driving statistics,
 specials, build ratings; null without telemetry or when its reading failed), `alive` (null without telemetry or in a lobby),
-`kills` and `deaths` (the drivers' own tally: a kill of another side's car; a death of the car), `bot` (a server bot),
+`kills` and `deaths` (the drivers' own tally: a kill of another side's car; a death of the car; a dedicated server counts it from the round's start, for the chat's `/stats`), `bot` (a server bot),
 `ready` (a lobby member's mark; true for a seat), `ip` (a seat's or lobby member's connection; the spectator feed has `addressPrefix` instead), `team`, `carSerial`,
 `sortOrder` (a race's position, or a CTF flag carrier's: the latest pickup first, negative; null otherwise and in co-op)
 and `joinSequence` (the connection's arrival number, 0 for a bot).
@@ -142,7 +142,7 @@ its actor (`ISeatActor`), never by casting it to a melee player.
 ## Tests
 
 `tests/I76.Net.Tests`: `ObservationTests` (the console copy, cars, rounds and flights, scenery, effects, co-op mission
-state, nothing kept without the option), `EventOverlayTests` (each overlay against the sim), `ControlChannelTests` (the
+state, nothing kept without the option but a dedicated server's driver tally), `EventOverlayTests` (each overlay against the sim), `ControlChannelTests` (the
 driver tally, the co-op outcome, the delta pipe, arrival numbers, the CB copy, map changes and the old round's inputs, the
 co-op lobby's mission change, `extend`; a server that says nothing until `control-status` and then streams, a whole
 observation first, and takes the commands only after it; `--no-control-status`'s refusal; `--control-status` from the start).

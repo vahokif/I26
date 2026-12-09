@@ -13,17 +13,21 @@ namespace I76.Sim.Vehicles;
 public static class VehicleFactory
 {
     /// <summary>
-    /// An aircraft's collider sphere in its own frame, as the original makes its record: the middle of the assembled
-    /// model's bounds (every part of the .vcf, its weapons' gizmos and rotors included), the radius the farthest model
+    /// A car's or an aircraft's collider sphere in its own frame, as the original makes its record: the middle of the assembled
+    /// model's bounds (every part of the .vcf, its weapons' gizmos and rotors included, and its wheels at their WLOC
+    /// points: they are in the car's tree when it is registered), the radius the farthest model
     /// point from there, raised to the farthest COLP corner {x0,x3}×{y1,y3}×{z0,z3} + 0.1 if that is larger. Measured in
-    /// the original game: the Huey (0, 2.882, −3.397) r 9.868, the Cobra (0, 2.017, −1.127) r 8.414.
+    /// the original game: the Huey (0, 2.882, −3.397) r 9.868, the Cobra (0, 2.017, −1.127) r 8.414, the Street Van
+    /// (0.001, 1.193, 0.087) r 2.92, the Rattler r 2.422.
     /// </summary>
     public static (Vector3 Centre, float Radius)? ModelSphere(AssetVfs vfs, string vcfName, Vehicle v)
     {
         // the model's part depends on the .vcf alone: assembled once per install and file (a respawn, a client's CarInfo rebuild
         // ask again), from the simulation's thread and the game's
         var cache = ModelSpheres.GetValue(vfs, _ => new SphereCache());
-        if (cache.Spheres.GetOrAdd(vcfName, name => new Lazy<(Vector3, float)?>(() => { Interlocked.Increment(ref cache.Assembled); return AssembledSphere(vfs, name); })).Value is not var (c, r)) return null;
+        Wheel?[] wheels = [v.FrontRight, v.FrontLeft, v.MiddleRight, v.MiddleLeft, v.RearRight, v.RearLeft];
+        var at = wheels.Select(w => w?.Offset).ToArray();
+        if (cache.Spheres.GetOrAdd(vcfName, name => new Lazy<(Vector3, float)?>(() => { Interlocked.Increment(ref cache.Assembled); return AssembledSphere(vfs, name, at); })).Value is not var (c, r)) return null;
         for (int i = 0; i < 8; i++)
             r = MathF.Max(r, Vector3.Distance(c, new Vector3(v.BoxX[(i & 4) != 0 ? 3 : 0], v.BoxY[(i & 2) != 0 ? 3 : 1], v.BoxZ[(i & 1) != 0 ? 3 : 0])) + 0.1f);
         return (c, r);
@@ -38,11 +42,14 @@ public static class VehicleFactory
     /// <summary>The models <see cref="ModelSphere"/> has assembled from this vfs (each .vcf once).</summary>
     public static int ModelAssemblies(AssetVfs vfs) => ModelSpheres.TryGetValue(vfs, out var c) ? Volatile.Read(ref c.Assembled) : 0;
 
-    /// <summary>The middle of the assembled model's bounds and the farthest model point from it.</summary>
-    private static (Vector3, float)? AssembledSphere(AssetVfs vfs, string vcfName)
+    /// <summary>The middle of the assembled model's bounds and the farthest model point from it; the wheels' meshes at <paramref name="wheelAt"/> (by WLOC slot).</summary>
+    private static (Vector3, float)? AssembledSphere(AssetVfs vfs, string vcfName, Vector3?[] wheelAt)
     {
         if (new I76.Formats.Assembly.ModelAssembler(vfs).Assemble(vcfName) is not { } m) return null;
         var pts = m.Parts.SelectMany(p => p.Mesh.Vertices.Select(p.ToModel.Apply)).ToList();
+        foreach (var (slot, g) in m.WheelGeos)
+            if (slot >= 0 && slot < wheelAt.Length && wheelAt[slot] is { } at)
+                pts.AddRange(g.Intact.Vertices.Select(x => g.Node.Apply(x) + at));
         if (pts.Count == 0) return null;
         var c = (pts.Aggregate(DetMath.Min) + pts.Aggregate(DetMath.Max)) * 0.5f;
         return (c, pts.Max(x => Vector3.Distance(x, c)));
@@ -120,7 +127,6 @@ public static class VehicleFactory
             v.BoxY = [C(11), C(10), C(9), C(8)];
             v.P.RideOffset = v.BoxY[3];          // the roof, for the ground query when upside down
         }
-        if (v.ObjectClass == 9) v.ModelSphere = ModelSphere(vfs, vcfName, v);
 
         // wheels: WLOC slot k → the wheel object (0 FR, 1 FL, 2/3 middle, 4 RR, 5 RL)
         var wloc = vdf.Locations().Where(l => l.Tag == "WLOC").Select(l => new Vector3(l.Transform.Translation[0], l.Transform.Translation[1], l.Transform.Translation[2])).ToArray();
@@ -130,6 +136,7 @@ public static class VehicleFactory
         Wheel?[] slots = [v.FrontRight, v.FrontLeft, v.MiddleRight, v.MiddleLeft, v.RearRight, v.RearLeft];
         for (int k = 0; k < 6 && k < wloc.Length; k++)
             if (slots[k] is { } w) { w.Offset = wloc[k]; w.Rolling = 1f; w.Grip = 1f; }
+        if (v.ObjectClass is 1 or 9) v.ModelSphere = ModelSphere(vfs, vcfName, v);
 
         // wheel files: kind 0 → slots 0/1, kind 2 → 2/3, kind 4 → 4/5. The WDFC grip mass per wheel HP.
         int[] wheelHp = [100, 100, 100];

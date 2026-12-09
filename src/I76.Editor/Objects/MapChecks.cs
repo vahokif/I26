@@ -94,6 +94,26 @@ public static class MapChecks
         return issues;
     }
 
+    /// <summary>
+    /// The objects the game never makes (Placement.Refused), one warning per name and class id: a vehicle placed with a scenery
+    /// class id (the loader opens its name's .sdf), scenery placed with a vehicle's (it opens the .vcf), or a class id the loader
+    /// has no case for. The editor still draws them, so that they can be found and given a type the game makes.
+    /// </summary>
+    public static List<Issue> NotMade(IEnumerable<I76.Formats.Assembly.Placement> placements)
+    {
+        var issues = new List<Issue>();
+        foreach (var g in placements.Where(p => p.Refused).GroupBy(p => (Name: p.Object.Name.ToUpperInvariant(), Type: p.Object.ObjectType, Vehicle: p.Definition!.EndsWith(".vcf", StringComparison.OrdinalIgnoreCase))))
+        {
+            var (name, type, vehicle) = g.Key;
+            string times = g.Count() == 1 ? "" : $" ({g.Count()} placed)";
+            string why = !I76.Formats.Assembly.Placement.Accepted(type) ? $"has class id {type:x}, which the game makes nothing of"
+                : vehicle ? $"is a vehicle placed with a scenery class id ({type:x}): the game never makes it; give it type 1, 8 or 9"
+                : $"is scenery placed with a vehicle's class id ({type:x}): the game never makes it";
+            issues.Add(new(Severity.Warning, $"{name}{times} {why}."));
+        }
+        return issues;
+    }
+
     /// <summary>The radius of the smallest sphere holding the points, to within a few centimetres for a race's spacing (the Badoiu-Clarkson walk).</summary>
     public static float EnclosingRadius(IReadOnlyList<Vector3> pts)
     {

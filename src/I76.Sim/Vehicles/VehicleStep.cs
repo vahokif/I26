@@ -555,8 +555,10 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
     /// (mesh class): XZ boxes,
     /// a swept-sphere test, then the four mid-height box corners as rays
     /// against the polygons (box parts box against box, sphere parts by <see cref="SphereWalk"/>). Of one object, the first node in its tree's walk
-    /// that is touched gives the contact (<see cref="Collision.StaticObject.WalkRank"/>);
-    /// of several objects, the earliest. An object whose contact is a ramp's or
+    /// that is touched gives the contact (<see cref="Collision.StaticObject.WalkRank"/>).
+    /// Every object touched this frame gets its contact, as the original runs both collide callbacks for each pair it
+    /// finds: its list of placements is newest first, so they are answered last-placed first and the record the car
+    /// keeps is the earliest placement's it took one from. An object whose contact is a ramp's or
     /// bridge's node (its own type 11-13) with
     /// n.y &gt; 0.3 gives no response at all that frame: the ground query
     /// carries the car (drive-on suppression). The record is then the
@@ -566,8 +568,8 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
     {
         if (ground is not Collision.IHasStatics wg) return;
         var p0 = v.Pos.ToVector3();
-        // body sphere: the 8 corners {x0,x3}×{y1,y3}×{z0,z3}, + 0.1
-        var (mid, r) = v.BodySphere();
+        // the collider record's sphere: the model's bounds, or the box's
+        var (mid, r) = v.ColliderSphere();
         var c = p0 + v.Rot.ToWorld(mid);
         var c2 = c + v.Vel * dtFrame;
         float minX = MathF.Min(c.X, c2.X) - r, maxX = MathF.Max(c.X, c2.X) + r;
@@ -575,9 +577,8 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
         float ym = (v.BoxY[1] + v.BoxY[3]) * 0.5f;
         var corners = new[] { new Vector3(v.BoxX[0], ym, v.BoxZ[0]), new Vector3(v.BoxX[3], ym, v.BoxZ[0]),
                               new Vector3(v.BoxX[3], ym, v.BoxZ[3]), new Vector3(v.BoxX[0], ym, v.BoxZ[3]) };
-        float best = float.MaxValue;
-        Contact rec = default;
         bool driveOn = false;
+        contacts.Clear();
         foreach (var o in wg.World.Objects)
         {
             if (!o.Solid) continue;
@@ -585,8 +586,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
             {
                 // a sign: its parts met as any sphere part's (SphereWalk); no response, it is knocked off
                 if (SphereWalk(v, o, o.Spheres.Count > 0 ? o.Spheres : [new Collision.NodeSphere(o.Centre, o.SphereRadius)], c, r, dtFrame, false) is null) continue;
-                ObjectHits.Add((v, o.Name, o.Type, Vector3.UnitY, v.Speed));
-                Damage?.StaticContact(v, o, new Contact { Hit = true, Other = o });
+                contacts.Add((new Contact { Hit = true, Other = o, N = Vector3.UnitY }, false));
                 continue;
             }
             // another model moves this car: of the rest, only a structure's sign nodes, which that model leaves out
@@ -599,21 +599,24 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
             float first = float.MaxValue;
             int firstRank = int.MaxValue;
             Contact mine = default;
+            bool partFirst = false;
             bool Sooner(int node, float t) { int k = o.WalkRank(node); return k < firstRank || k == firstRank && t < first; }
             foreach (var b in o.Boxes)
             {
                 if (signsOnly && !o.SignNode(b.Node) || o.Unfelt(b.Node)) continue;
                 if (!SweptSphere(c, v.Vel, b.Origin, r + b.Reach, dtFrame)) continue;
-                if (BoxBox(v, b, dtFrame) is { } hit && Sooner(b.Node, hit.T))
+                if (BoxBox(v, b, dtFrame) is var (hit, fromPart) && Sooner(b.Node, hit.T))
                 {
                     first = hit.T; firstRank = o.WalkRank(b.Node);
                     mine = hit with { Other = o, Node = b.Node };
+                    partFirst = fromPart;
                 }
             }
             if (o.Spheres.Count > 0 && SphereWalk(v, o, o.Spheres, c, r, dtFrame, signsOnly) is var (sh, sn) && Sooner(sn, sh.T))
             {
                 first = sh.T; firstRank = o.WalkRank(sn);
                 mine = sh with { Other = o, Node = sn };
+                partFirst = false;
             }
             var polys = signsOnly ? o.Polys.FindAll(q => o.SignNode(q.Node)) : o.Polys.Exists(q => o.Unfelt(q.Node)) ? o.Polys.FindAll(q => !o.Unfelt(q.Node)) : o.Polys;
             // each mesh node's pre-test: a sphere about the node's origin (its 'A' geometry, once destroyed, may lie
@@ -638,26 +641,47 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
                 if (poly is null || !Sooner(poly.Node, t)) continue;
                 first = t; firstRank = o.WalkRank(poly.Node);
                 mine = new Contact { Hit = true, Other = o, T = t, C = corner, RelVel = DetMath.Neg(pv), N = poly.N, Node = poly.Node };
+                partFirst = false;
             }
             if (!mine.Hit) continue;
             // drive-on: the contact is a ramp's or bridge's node (its own type 0xb-0xd) facing up; the
             // object gives no response this frame and the ground query carries the car. A node of another type
             // in such a placement (the water tower's tank, a lean-to's pump) responds as any structure.
             if (DriveOnNode(o, mine.Node ?? -1) && mine.N.Y > 0.3f) { driveOn = true; continue; }
-            if (first >= best) continue;
-            best = first;
-            rec = mine;
+            contacts.Add((mine, partFirst));
         }
         if (driveOn && !DriveOns.Contains(v)) DriveOns.Add(v);   // vvbo1.wav, once a frame
-        if (rec.Hit)
+        // the newest placement first, the record left the earliest one's
+        for (int i = contacts.Count - 1; i >= 0; i--) Respond(v, contacts[i].Rec, contacts[i].PartFirst, signsOnly);
+        contacts.Clear();
+    }
+
+    private readonly List<(Contact Rec, bool PartFirst)> contacts = [];
+
+    /// <summary>
+    /// Both collide callbacks for one object's contact, in the original's order. Found by the car's own probes (the usual
+    /// case), the car's callback runs first: a type-4 node (signs, pickups, a structure's sign nodes) gives it no record
+    /// and no damage, any other its record and its own collision damage; then the node takes the ram (a sign is knocked
+    /// off). Found by a box part's own points entering the car's box, the node's callback runs first: a sign is knocked
+    /// off before the car's callback looks at it, which then no longer sees a sign and takes the record and the damage
+    /// as from a wall (measured: a St1-placed sign throws the car back while it flies off). A dead type-3 node gives no
+    /// record. With another model moving the car, its own contacts are that model's: no record here.
+    /// </summary>
+    private void Respond(Vehicle v, Contact rec, bool partFirst, bool signsOnly)
+    {
+        var so = (Collision.StaticObject)rec.Other!;
+        int node = rec.Node ?? -1;
+        bool sign = so.SignPlacement || (node < 0 ? so.Type == 4 : so.SignNode(node));
+        ObjectHits.Add((v, so.Name, sign ? 4u : so.TypeAt(node), rec.N, v.Speed));
+        bool deadCactus() => so.TypeAt(node) == 3 && (node >= 0 && node < so.Nodes.Count ? so.Nodes[node].Destroyed : so.Destroyed);
+        if (!partFirst)
         {
-            var so = (Collision.StaticObject)rec.Other!;
-            // A type-4 node (signs, pickups, a structure's sign nodes) returns before copying the record -- no response at all
-            bool sign = rec.Node is null or < 0 ? so.Type == 4 : so.SignNode(rec.Node.Value);
-            if (!sign) v.Rec = rec;
-            ObjectHits.Add((v, so.Name, sign ? 4u : so.TypeAt(rec.Node ?? -1), rec.N, v.Speed));
+            if (!sign && !signsOnly) v.Rec = rec;
             Damage?.StaticContact(v, so, rec);
+            return;
         }
+        Damage?.StaticContact(v, so, rec, partFirst: true);
+        if (!signsOnly && (sign || !deadCactus())) v.Rec = rec;
     }
 
     /// <summary>A ramp's or bridge's node by its own type (0xb-0xd; the root by the placement's): an upward contact with it is a drive-on.</summary>
@@ -668,9 +692,9 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
     /// 8 mid-height perimeter points as rays into the node's box, and, if
     /// none hits, the node box's 8 points into the car's box (the car's spin
     /// ignored). The record is the car's: c in its frame, n from the node
-    /// toward the car.
+    /// toward the car. FromPart: found by the node's points (the node's callback then runs first).
     /// </summary>
-    private static Contact? BoxBox(Vehicle v, Collision.NodeBox b, float dt)
+    private static (Contact Hit, bool FromPart)? BoxBox(Vehicle v, Collision.NodeBox b, float dt)
     {
         var p0 = v.Pos.ToVector3();
         var carMin = new Vector3(v.BoxX[0], v.BoxY[1], v.BoxZ[0]); var carMax = new Vector3(v.BoxX[3], v.BoxY[3], v.BoxZ[3]);
@@ -685,7 +709,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
             best = h.T;
             rec = new Contact { Hit = true, T = h.T, C = pt, RelVel = DetMath.Neg(pv), N = b.Rot.ToWorld(h.N) };
         }
-        if (rec is not null) return rec;
+        if (rec is { } carFirst) return (carFirst, false);
         var rvc = v.Rot.ToLocal(DetMath.Neg(v.Vel));
         foreach (var pt in Perimeter(b.Min, b.Max))
         {
@@ -694,7 +718,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
             best = h.T;
             rec = new Contact { Hit = true, T = h.T, C = lp + rvc * h.T, RelVel = DetMath.Neg(v.Vel), N = DetMath.Neg(v.Rot.ToWorld(h.N)) };
         }
-        return rec;
+        return rec is { } partFirst ? (partFirst, true) : null;
     }
 
     /// <summary>The 8 sample points at a box's mid-height: corners and edge midpoints, in the order.</summary>
@@ -740,7 +764,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
     /// The object's class-0x4000 / 0x5000 parts in the order its tree is walked, the first one met giving the contact.
     /// Each part the pre-test reaches (a sphere of its unscaled radius about its origin) grows the car's box by its own
     /// scaled radius, and the growth stays for the parts after it: the walk keeps one copy of the car's box for the
-    /// whole object.
+    /// whole object. A sign part swallowed by that growth is still met through its own (the deviation below).
     /// </summary>
     private static (Contact Hit, int Node)? SphereWalk(Vehicle v, Collision.StaticObject o, List<Collision.NodeSphere> parts, Vector3 c, float r, float dt, bool signsOnly)
     {
@@ -752,6 +776,11 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
             if (!SweptSphere(c, v.Vel, sp.Origin, r + sp.Reach, dt)) continue;
             grow += sp.Radius;
             if (GrownBoxContact(v, sp.Centre, grow, dt) is { } hit) return (hit, sp.Node);
+            // Deviation (docs/deviations.md): a sign part is also met through the box grown by its own radius alone. In
+            // the original the growth from the parts before it (a high board a low car passes under) can put its centre
+            // inside the box at the frame's start, and it is never met: the car slips through the post.
+            if (grow > sp.Radius && (o.SignPlacement || o.SignNode(sp.Node)) && GrownBoxContact(v, sp.Centre, sp.Radius, dt) is { } own)
+                return (own, sp.Node);
         }
         return null;
     }

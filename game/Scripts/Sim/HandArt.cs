@@ -316,7 +316,7 @@ public static class HandArt
 
     // ---- the models: boxes and prisms in metres, x right, y up, z along the bore from the hand ----
 
-    private enum Mat { Metal, Wood, Olive, Rubber, Glass, Rag, Flame, Flash, FlashCore }
+    private enum Mat { Metal, Wood, Olive, Rubber, Glass, Rag, Flame, Flash, FlashCore, Silver, Bore, Chrome }
 
     private readonly record struct Tri(Vector3 A, Vector3 B, Vector3 C, Mat M);
 
@@ -331,7 +331,21 @@ public static class HandArt
         (255, 170, 40),    // flame
         (255, 196, 64),    // the shot's flash
         (255, 246, 200),   // its core
+        (168, 170, 176),   // bright steel (the Sawed-Off's, as the prerelease screenshots show it)
+        (22, 22, 26),      // a muzzle's mouth, the hammer
+        (214, 216, 220),   // polished bands
     ];
+
+    /// <summary>A square-sectioned beam from <paramref name="a"/> to <paramref name="b"/>, <paramref name="w"/> wide and <paramref name="h"/> deep.</summary>
+    private static void Beam(List<Tri> o, Mat m, Vector3 a, Vector3 b, float w, float h)
+    {
+        var d = Vector3.Normalize(b - a);
+        var u = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, d));
+        var v = Vector3.Cross(d, u);
+        Vector3 P(int i) => ((i & 4) != 0 ? b : a) + u * ((i & 1) != 0 ? w / 2 : -w / 2) + v * ((i & 2) != 0 ? h / 2 : -h / 2);
+        int[][] faces = [[0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6], [0, 1, 3, 2], [4, 6, 7, 5]];
+        foreach (var f in faces) { o.Add(new(P(f[0]), P(f[1]), P(f[2]), m)); o.Add(new(P(f[0]), P(f[2]), P(f[3]), m)); }
+    }
 
     private static void Box(List<Tri> o, Mat m, float x0, float x1, float y0, float y1, float z0, float z1)
     {
@@ -355,7 +369,7 @@ public static class HandArt
     /// <summary>Where a hand-held's shots leave it (model metres): the Sawed-Off's two barrels, the Ingram's one; the lobbed two have no flash.</summary>
     private static Vector3[] Muzzles(HandKind kind) => kind switch
     {
-        HandKind.SawedOff => [new(-0.0115f, 0, 0.25f), new(0.0115f, 0, 0.25f)],
+        HandKind.SawedOff => [new(-0.0095f, 0.024f, 0.16f), new(0.0095f, 0.024f, 0.16f)],
         HandKind.Ingram => [new(0, 0, 0.2f)],
         _ => [],
     };
@@ -396,12 +410,20 @@ public static class HandArt
         switch (kind)
         {
             case HandKind.SawedOff:
-                // a side-by-side cut to a pistol grip: two barrels, the action, a walnut forend and grip
-                Cyl(o, Mat.Metal, -0.0115f, 0, 0.0115f, 0.05f, 0.25f); Cyl(o, Mat.Metal, 0.0115f, 0, 0.0115f, 0.05f, 0.25f);
-                Box(o, Mat.Metal, -0.025f, 0.025f, -0.024f, 0.014f, -0.01f, 0.07f);
-                Box(o, Mat.Wood, -0.021f, 0.021f, -0.03f, -0.008f, 0.08f, 0.17f);
-                Box(o, Mat.Wood, -0.016f, 0.016f, -0.12f, -0.018f, -0.05f, 0.0f);
-                Box(o, Mat.Metal, -0.003f, 0.003f, -0.05f, -0.024f, 0.02f, 0.05f);
+                // short and chunky in bright steel, as the prerelease screenshots draw it (seen from behind: a round action with the
+                // hammer dark in its back, polished bands above and below it, the barrels' dark rib and mouths on top), two stubby
+                // barrels, and a thick walnut grip cut down from the stock, running back under the hand
+                Cyl(o, Mat.Silver, 0, 0.016f, 0.019f, -0.03f, 0.07f, 10);
+                Box(o, Mat.Bore, -0.0045f, 0.0045f, 0.014f, 0.028f, -0.036f, -0.028f);
+                Box(o, Mat.Chrome, -0.015f, 0.015f, 0.034f, 0.04f, -0.028f, 0.07f);
+                Box(o, Mat.Chrome, -0.015f, 0.015f, -0.007f, -0.001f, -0.028f, 0.06f);
+                Box(o, Mat.Silver, -0.012f, 0.012f, -0.026f, -0.004f, -0.02f, 0.06f);
+                Cyl(o, Mat.Silver, -0.0095f, 0.024f, 0.0095f, 0.07f, 0.16f, 8); Cyl(o, Mat.Silver, 0.0095f, 0.024f, 0.0095f, 0.07f, 0.16f, 8);
+                Cyl(o, Mat.Bore, -0.0095f, 0.024f, 0.007f, 0.16f, 0.163f, 8); Cyl(o, Mat.Bore, 0.0095f, 0.024f, 0.007f, 0.16f, 0.163f, 8);
+                Box(o, Mat.Metal, -0.012f, 0.012f, 0.04f, 0.05f, 0.05f, 0.16f);
+                // the cut-down walnut stock, back from the action and down past the hand toward the eye, on the thumb's side (where the
+                // prerelease screenshots show it, beside the sleeve)
+                Beam(o, Mat.Wood, new Vector3(0, -0.012f, -0.02f), new Vector3(-0.034f, -0.12f, -0.17f), 0.026f, 0.034f);
                 break;
             case HandKind.Ingram:
                 // a squat box of a machine pistol, its magazine down through the grip, a stub of a barrel
@@ -445,13 +467,14 @@ public static class HandArt
     /// pixels); the frame as it is for the .45 or one without a gun. <paramref name="left"/> mirrors the model; <paramref name="retro"/> is
     /// the 1997 look's drawing.
     /// </summary>
-    public static Img Compose(Img f, Pose? pose, HandKind kind, float length, bool left, bool retro, float fit = 1f, bool flash = false)
+    public static Img Compose(Img f, Pose? pose, HandKind kind, float length, bool left, bool retro, Seat? seat = null, bool flash = false)
     {
         if (kind == HandKind.Pistol || pose is null || length <= 0) return f;
         int w = f.W, h = f.H;
         var o = f.Clone();
         for (int i = 0; i < w * h; i++) if (pose.Mask[i]) { o.Px[i * 4 + 3] = 0; }
-        var toPic = Placement(pose, length, left, fit);
+        var at = seat ?? Seat.Whole;
+        var toPic = Placement(pose, length, left, at);
         // the metal in the .45's own colours (the 1997 look): its darkest to its lightest by brightness
         var metal = pose.Colours.OrderBy(Luma).ToList();
         int ss = retro ? 1 : 3;
@@ -470,10 +493,10 @@ public static class HandArt
             n = Vector3.Normalize(n);
             if (n.Z > 0) n = -n;   // both sides lit as the side that faces the eye
             var shade = Shade(t.M, n, metal, retro);
-            Raster(a * ss, b * ss, cc * ss, sw, sh, zb, cover, col, shade);
+            Raster(a * ss, b * ss, cc * ss, sw, sh, zb, cover, col, shade, grain: t.M == Mat.Wood && !retro ? ss : 0);
         }
         if (flash)
-            foreach (var (a, b, cc, m) in Flash(kind, toPic, length / PistolLength * fit))
+            foreach (var (a, b, cc, m) in Flash(kind, toPic, length / PistolLength * at.Scale))
                 Raster(a * ss, b * ss, cc * ss, sw, sh, zb, cover, col, Shade(m, default, metal, retro));
         return Finish(o, f, pose, ss, sw, col, cover);
     }
@@ -483,7 +506,7 @@ public static class HandArt
     /// less its thickness, against the strip's longest), the .45's middle where its pixels' middle is, the model scaled by
     /// <paramref name="fit"/> about that place (<see cref="Fit"/>).
     /// </summary>
-    private static Func<Vector3, Vector3> Placement(Pose pose, float length, bool left, float fit)
+    private static Func<Vector3, Vector3> Placement(Pose pose, float length, bool left, Seat seat)
     {
         // the pose in 3D: the axis foreshortened by the length it shows (less its thickness) against the strip's longest
         float c = Math.Clamp((pose.Extent - pose.Width) / MathF.Max(1, length - pose.Width), 0f, 1f);
@@ -497,41 +520,65 @@ public static class HandArt
         float k = length / PistolLength;
         // the .45's middle where its pixels' middle is (seen end-on, the gun's back; from the side, half way along)
         var half = axis * (k * PistolLength * 0.5f);
-        var origin = new Vector3(pose.Centre.X - half.X, pose.Centre.Y - half.Y, 0);
-        float ks = k * fit;
+        // let down into the hand by the seat's lift, along the gun's own up as the picture shows it
+        var down = up * (seat.Lift * k);
+        var origin = new Vector3(pose.Centre.X - half.X + down.X, pose.Centre.Y - half.Y + down.Y, 0);
+        float ks = k * seat.Scale;
         return p => origin + (right * p.X + up * p.Y + axis * p.Z) * ks;
     }
 
     /// <summary>
-    /// How much the model is drawn smaller than life on this strip so that it stays inside the frame (a texture of its own size on the
-    /// card: what reaches past its edge is cut off): the largest scale, at most 1, at which every corner of the model stays inside the
-    /// frame's sides and its foot (the strips are stored upside down: the foot is the top of the picture on screen, beyond the gun) on
-    /// every frame but the raise's first two (the arm coming in over the frame's edge, the .45 cut by it too) and the shot's kick, with
-    /// a pixel to spare. The left arm's strip is half as tall as the right's, its gun near the foot; the models are sized to fit (1 on
-    /// every strip of the install's), this a guard for a pack's or another install's strips.
+    /// How a hand-held sits in a strip's hand: how far it is moved down into the hand (<see cref="Lift"/>, metres along the gun's own
+    /// up; 0 or less) and how much smaller than life it is drawn (<see cref="Scale"/>, at most 1).
     /// </summary>
-    public static float Fit(Img?[] frames, Pose?[] poses, HandKind kind, float length, bool left)
+    public readonly record struct Seat(float Scale, float Lift)
+    {
+        public static readonly Seat Whole = new(1f, 0f);
+    }
+
+    /// <summary>The farthest a hand-held is let down into the hand to stay in the frame (the .45's own slide is about this tall).</summary>
+    public const float MaxLift = 0.02f;
+
+    /// <summary>
+    /// How the model sits so that it stays inside the frame (a texture of its own size on the card: what reaches past its edge is cut
+    /// off), at its full size where it can: every corner of the model inside the frame's sides and its foot (the strips are stored
+    /// upside down: the foot is the top of the picture on screen, beyond the gun) on every frame but the raise's first two (the arm
+    /// coming in over the frame's edge, the .45 cut by it too) and the shot's kick, with a pixel to spare. The left arm's strip is half
+    /// as tall as the right's, its gun near the foot: there the gun is first let down into the hand, up to <see cref="MaxLift"/>, so
+    /// that it is drawn as thick as at the right window; only what is left over is made up by drawing it smaller.
+    /// </summary>
+    public static Seat Fit(Img?[] frames, Pose?[] poses, HandKind kind, float length, bool left)
     {
         var points = Model(kind).SelectMany(t => (Vector3[])[t.A, t.B, t.C]).Select(p => left ? p with { X = -p.X } : p).ToList();
-        float s = 1f;
-        for (int i = 0; i < frames.Length; i++)
+        float ScaleAt(float lift)
         {
-            // the shot's middle frame (the kick, a tenth of a second) may lose a tip: held to it, the strip's gun would be half size;
-            // and the first two of the raise bring the arm in over the frame's edge, the .45 cut by it too
-            if (i < 2 || i == Kick || frames[i] is not { } f || poses[i] is not { } pose) continue;
-            var at = Placement(pose, length, left, 1f);
-            var o = at(Vector3.Zero);
-            float x0 = 1, y0 = 1, x1 = f.W - 2, y1 = f.H - 2;
-            if (o.X < x0 || o.X > x1 || o.Y < y0 || o.Y > y1) continue;
-            foreach (var p in points)
+            float s = 1f;
+            for (int i = 0; i < frames.Length; i++)
             {
-                var d = at(p) - o;
-                if (d.X > 0) s = MathF.Min(s, (x1 - o.X) / d.X); else if (d.X < 0) s = MathF.Min(s, (x0 - o.X) / d.X);
-                // not the frame's top: the arm comes in over it, and what reaches past it there is behind the sleeve
-                if (d.Y > 0) s = MathF.Min(s, (y1 - o.Y) / d.Y);
+                // the shot's middle frame (the kick, a tenth of a second) may lose a tip: held to it, the strip's gun would be half size;
+                // and the first two of the raise bring the arm in over the frame's edge, the .45 cut by it too
+                if (i < 2 || i == Kick || frames[i] is not { } f || poses[i] is not { } pose) continue;
+                var at = Placement(pose, length, left, new Seat(1f, lift));
+                var o = at(Vector3.Zero);
+                float x0 = 1, y0 = 1, x1 = f.W - 2, y1 = f.H - 2;
+                if (o.X < x0 || o.X > x1 || o.Y < y0 || o.Y > y1) continue;
+                foreach (var p in points)
+                {
+                    var d = at(p) - o;
+                    if (d.X > 0) s = MathF.Min(s, (x1 - o.X) / d.X); else if (d.X < 0) s = MathF.Min(s, (x0 - o.X) / d.X);
+                    // not the frame's top: the arm comes in over it, and what reaches past it there is behind the sleeve
+                    if (d.Y > 0) s = MathF.Min(s, (y1 - o.Y) / d.Y);
+                }
             }
+            return Math.Clamp(s, 0.4f, 1f);
         }
-        return Math.Clamp(s, 0.4f, 1f);
+        var best = Seat.Whole with { Scale = ScaleAt(0) };
+        for (float lift = -0.002f; best.Scale < 0.98f && lift >= -MaxLift - 1e-6f; lift -= 0.002f)
+        {
+            float s = ScaleAt(lift);
+            if (s > best.Scale + 1e-4f) best = new Seat(s, lift);
+        }
+        return best;
     }
 
     /// <summary>The strip's frames from which the arm is wholly in view: the last of the raise (the arm up) and the shot's.</summary>
@@ -572,14 +619,16 @@ public static class HandArt
         float lit = MathF.Max(0, Vector3.Dot(n, Light));
         float k = 0.3f + 0.8f * lit;
         var h = Vector3.Normalize(Light + new Vector3(0, 0, -1));
-        float spec = m is Mat.Metal or Mat.Olive or Mat.Glass ? MathF.Pow(MathF.Max(0, Vector3.Dot(n, h)), 12) : 0;
+        float spec = m is Mat.Metal or Mat.Olive or Mat.Glass or Mat.Silver or Mat.Chrome ? MathF.Pow(MathF.Max(0, Vector3.Dot(n, h)), 12) : 0;
         int C(int v) => Math.Clamp((int)(v * k + 170 * spec), 0, 255);
         var c = (C(b.R), C(b.G), C(b.B));
         // the 1997 look's steel in the .45's own colours, nearest in brightness
-        if (retro && m == Mat.Metal && metal.Count > 0)
+        if (retro && m is Mat.Metal or Mat.Silver or Mat.Bore or Mat.Chrome && metal.Count > 0)
         {
             float l = Luma(c);
-            return metal.OrderBy(x => MathF.Abs(Luma(x) - l)).First();
+            // the bright steel in the .45's greys only (its highlights run to cream)
+            var from = m is Mat.Silver or Mat.Chrome ? metal.Where(x => Math.Max(x.R, Math.Max(x.G, x.B)) - Math.Min(x.R, Math.Min(x.G, x.B)) < 24).ToList() : metal;
+            if (from.Count > 0) return from.OrderBy(x => MathF.Abs(Luma(x) - l)).First();
         }
         return Q(c, retro);
     }
@@ -588,7 +637,9 @@ public static class HandArt
     private static (int, int, int) Q((int R, int G, int B) c, bool retro) =>
         retro ? ((c.R >> 3) * 255 / 31, (c.G >> 2) * 255 / 63, (c.B >> 3) * 255 / 31) : c;
 
-    private static void Raster(Vector3 a, Vector3 b, Vector3 c, int w, int h, float[] zb, bool[] cover, (int, int, int)[] col, (int, int, int) shade)
+    /// <param name="grain">The modern look's wood: the samples' colour waved along the grain (fine lines, one every few pixels of the
+    /// frame, <paramref name="grain"/> samples a pixel); 0 for a flat colour.</param>
+    private static void Raster(Vector3 a, Vector3 b, Vector3 c, int w, int h, float[] zb, bool[] cover, (int, int, int)[] col, (int, int, int) shade, int grain = 0)
     {
         int x0 = Math.Max(0, (int)MathF.Floor(MathF.Min(a.X, MathF.Min(b.X, c.X)))), x1 = Math.Min(w - 1, (int)MathF.Ceiling(MathF.Max(a.X, MathF.Max(b.X, c.X))));
         int y0 = Math.Max(0, (int)MathF.Floor(MathF.Min(a.Y, MathF.Min(b.Y, c.Y)))), y1 = Math.Min(h - 1, (int)MathF.Ceiling(MathF.Max(a.Y, MathF.Max(b.Y, c.Y))));
@@ -606,6 +657,13 @@ public static class HandArt
                 int i = y * w + x;
                 if (z >= zb[i]) continue;
                 zb[i] = z; cover[i] = true; col[i] = shade;
+                if (grain > 0)
+                {
+                    float gx = px / grain, gy = py / grain;
+                    float g = 1f + 0.12f * MathF.Sin(1.9f * gx + 1.6f * MathF.Sin(0.11f * gy + 0.3f * gx)) + 0.05f * MathF.Sin(0.7f * gy + 5.3f * gx);
+                    var (r0, g0, b0) = shade;
+                    col[i] = (Math.Clamp((int)(r0 * g), 0, 255), Math.Clamp((int)(g0 * g), 0, 255), Math.Clamp((int)(b0 * g), 0, 255));
+                }
             }
     }
 
@@ -641,7 +699,7 @@ public static class HandArt
     {
         if (kind == HandKind.Pistol) return frames;
         var (poses, length) = Poses(frames, others);
-        float fit = Fit(frames, poses, kind, length, left);
+        var fit = Fit(frames, poses, kind, length, left);
         return [.. frames.Select((f, i) => f is null ? null : Compose(f, poses[i], kind, length, left, retro, fit, flash: i == FlashFrame))];
     }
 

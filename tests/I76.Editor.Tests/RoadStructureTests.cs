@@ -56,7 +56,7 @@ public class RoadStructureTests
     private static ObjectLayer Layer(out MapProject project, RoadStore? roads = null)
     {
         project = MapProject.CreateBlank("st", "Stretch", ".cbt", 2, 2, 100);
-        return new ObjectLayer(project.Mission, n => n + ".sdf", roads ?? new RoadStore([])) { Ground = (_, _) => 0 };
+        return new ObjectLayer(project.Mission, (n, _) => n + ".sdf", roads ?? new RoadStore([])) { Ground = (_, _) => 0 };
     }
 
     private static StretchQuery Q(IMapDocument doc, BuildMode mode, Vector2 start, Vector2 aim, CatalogueItem? only = null, float? h = null) =>

@@ -136,7 +136,7 @@ public partial class ObjectEditor
         _cutButton.TooltipText = "End the road at a bridge's or ramp's ends when one is placed on it";
         opts.AddChild(_cutButton);
         _teamButton = EditorStyle.Button("", CycleTeam, s, 18);
-        _teamButton.TooltipText = "T: the team a spawn or a flag is for; the finish line for a checkpoint";
+        _teamButton.TooltipText = "T: the team a spawn, a flag or a vehicle is for; the finish line for a checkpoint";
         opts.AddChild(_teamButton);
         _hoverLabel = new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClipText = true };
         EditorStyle.Body(_hoverLabel, 16 * s, dim: true);
@@ -282,7 +282,8 @@ public partial class ObjectEditor
 
     private void CycleTeam()
     {
-        if (Armed?.Marker == MarkerKind.Checkpoint) { Finish = !Finish; ClearGhost(); MakeGhost(); }
+        if (Armed is { Marker: MarkerKind.None, IsVehicle: true }) VehicleTeam = (VehicleTeam + 1) % 8;
+        else if (Armed?.Marker == MarkerKind.Checkpoint) { Finish = !Finish; ClearGhost(); MakeGhost(); }
         else if (Armed?.Marker == MarkerKind.Flag) { Team = Team % TeamCount + 1; Arm(MarkerItem(MarkerKind.Flag, Team)); }
         else if (Armed?.Marker == MarkerKind.Spawn) { Team = ModeNow.Mode == MapMode.Ctf ? Team % TeamCount + 1 : 0; }
         UiToolChanged();
@@ -309,8 +310,9 @@ public partial class ObjectEditor
         _cutButton?.SetPressedNoSignal(CutRoads);
         if (_teamButton is not null)
         {
-            _teamButton.Visible = Armed?.Marker is MarkerKind.Spawn or MarkerKind.Flag or MarkerKind.Checkpoint;
-            _teamButton.Text = Armed?.Marker switch
+            bool vehicle = Armed is { Marker: MarkerKind.None, IsVehicle: true };
+            _teamButton.Visible = vehicle || Armed?.Marker is MarkerKind.Spawn or MarkerKind.Flag or MarkerKind.Checkpoint;
+            _teamButton.Text = vehicle ? $"TEAM {VehicleTeamName(VehicleTeam).ToUpperInvariant()}  T" : Armed?.Marker switch
             {
                 MarkerKind.Checkpoint => Finish ? "FINISH LINE  T" : "NEXT NUMBER  T",
                 MarkerKind.Flag => $"TEAM {Team}  T",
@@ -434,11 +436,23 @@ public partial class ObjectEditor
             {
                 Row("NAME", Field(e.Name, t => { if (t != e.Name) EditRecord(e, o => o.Name = t.Trim(), "Rename"); }));
                 var types = new OptionButton { FocusMode = Control.FocusModeEnum.None };
-                var seen = (item?.TypesSeen is { Length: > 0 } ts ? ts : [2u, 3u, 4u, 0xbu, 0xcu]).Union([e.Data.ObjectType]).Distinct().OrderBy(x => x).ToList();
+                // a vehicle's (a .vcf) are the vehicle classes, scenery's the scenery ones: the loader opens the file the class id names
+                bool vcf = e.Placement.Definition?.EndsWith(".vcf", StringComparison.OrdinalIgnoreCase) == true;
+                var seen = (item?.TypesSeen is { Length: > 0 } ts ? ts : vcf ? [1u, 8u, 9u] : [2u, 3u, 4u, 0xbu, 0xcu]).Union([e.Data.ObjectType]).Distinct().OrderBy(x => x).ToList();
                 foreach (var t in seen) types.AddItem($"{t:x}  {TypeName(t)}");
                 types.Selected = seen.IndexOf(e.Data.ObjectType);
                 types.ItemSelected += i => EditRecord(e, o => o.ObjectType = seen[(int)i], "Change type");
                 Row("TYPE", types);
+                if (vcf || I76.Formats.Assembly.Placement.VehicleClass(e.Data.ObjectType))
+                {
+                    // the flags' team bits: the AI's team lists, the target box and the scripts read them (a melee's vehicles attack the
+                    // player whatever their team)
+                    var team = new OptionButton { FocusMode = Control.FocusModeEnum.None };
+                    for (int t = 0; t <= 7; t++) team.AddItem(VehicleTeamName(t));
+                    team.Selected = e.Data.Team;
+                    team.ItemSelected += i => EditRecord(e, o => o.Team = (int)i, "Vehicle team");
+                    Row("TEAM", team);
+                }
             }
             if (e.Role == MapRole.Spawn)
             {
@@ -485,6 +499,9 @@ public partial class ObjectEditor
     }
 
     private static float ParseF(string t, float fallback) => float.TryParse(t.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : fallback;
+
+    /// <summary>A vehicle team as the stock maps use them: 1 the player's side, 2 the enemy, 0 nobody's.</summary>
+    internal static string VehicleTeamName(int t) => t switch { 0 => "0  nobody's", 1 => "1  player's side", 2 => "2  enemy", _ => $"{t}" };
 
     private static string TypeName(uint t) => t switch
     {
@@ -649,7 +666,7 @@ public partial class ObjectEditor
                 {
                     var it = Catalogue.FirstOrDefault(i => i.Name.Equals(a[0], StringComparison.OrdinalIgnoreCase));
                     if (it is null) { GD.PrintErr($"editor script: no item {a[0]}"); return true; }
-                    if (a.Length > 1) Team = int.Parse(a[1]);
+                    if (a.Length > 1) { if (it.IsVehicle && it.Marker == MarkerKind.None) VehicleTeam = Math.Clamp(int.Parse(a[1]), 0, 7); else Team = int.Parse(a[1]); }
                     _tab = it.Category; Arm(it); ShowTab(_tab);
                     return true;
                 }
@@ -659,6 +676,8 @@ public partial class ObjectEditor
             case "snap": Snap = Enum.Parse<SnapMode>(a[0], true); UiToolChanged(); return true;
             case "flatten": Flatten = a[0] == "1"; UiToolChanged(); return true;
             case "cut": CutRoads = a[0] == "1"; UiToolChanged(); return true;
+            case "vteam": VehicleTeam = Math.Clamp(int.Parse(a[0]), 0, 7); UiToolChanged(); return true;
+            case "objteam": foreach (var e in Selection.ToList()) EditRecord(e, o => o.Team = Math.Clamp(int.Parse(a[0]), 0, 7), "Vehicle team"); return true;
             case "team": Team = int.Parse(a[0]); if (Armed?.Marker == MarkerKind.Flag) Arm(MarkerItem(MarkerKind.Flag, Team)); UiToolChanged(); return true;
             case "finish": Finish = a[0] == "1"; ClearGhost(); MakeGhost(); UiToolChanged(); return true;
             case "search": _search!.Text = a[0]; Refill(); return true;

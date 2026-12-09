@@ -317,7 +317,7 @@ public class ObjectTests
         project.Mission.Objects.Add(MapObject.Spawn(new Vector3(500, 100, 500)));
         project.Mission.Objects.Add(MapObject.Create("bhouse", 2, new Vector3(800, 100, 800), 0.5f));
         project.Mission.Roads.Add(Road(new(100, 100), new(100, 500)));
-        return new ObjectLayer(project.Mission, n => n == "bhouse" ? "bhouse.sdf" : null, new RoadStore(project.Mission.Roads)) { Ground = (_, _) => 100 };
+        return new ObjectLayer(project.Mission, (n, _) => n == "bhouse" ? "bhouse.sdf" : null, new RoadStore(project.Mission.Roads)) { Ground = (_, _) => 100 };
     }
 
     [Fact]
@@ -430,7 +430,7 @@ public class ObjectTests
             string path = project.SaveTo(dir).First(f => f.EndsWith(".cbt"));
             var map = MapDocument.Load(path);
             var store = RoadStore.FromMission(File.ReadAllBytes(path));
-            var layer = new ObjectLayer(map, _ => null, store) { Ground = (_, _) => 100 };
+            var layer = new ObjectLayer(map, (_, _) => null, store) { Ground = (_, _) => 100 };
             var tiles = MapProject.Load(path).Terrain;
             var doc = new TerrainDocument(tiles, "objsv", "Object Save", path, dir, roads: store) { Layer = layer };
             Assert.False(doc.Modified);

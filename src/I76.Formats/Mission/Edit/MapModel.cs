@@ -149,6 +149,24 @@ public sealed class MapObject
     };
 
     public bool IsPlayer => (ObjectFlags & 0x10) != 0;
+
+    /// <summary>The flags' team bits (16-18), the mission build's and the editor's: <see cref="Team"/>.</summary>
+    public const uint TeamMask = 0x70000;
+
+    /// <summary>
+    /// A vehicle's team, 0-7: the flags' bits 16-18, which the loader copies with the rest of the flags into the object
+    /// (obj+0x10), where the AI's team lists, the target box and the scripts read it. The stock maps give the player's car
+    /// 0x10010 (the player, team 1), the cars on the player's side 1, the enemies 2 and a few 0 (nobody's) or 3. The other bits are kept.
+    /// </summary>
+    public int Team
+    {
+        get => (int)((ObjectFlags & TeamMask) >> 16);
+        set
+        {
+            if (value is < 0 or > 7) throw new ArgumentOutOfRangeException(nameof(value), "a team is 0 to 7");
+            ObjectFlags = (ObjectFlags & ~TeamMask) | ((uint)value << 16);
+        }
+    }
 }
 
 /// <summary>

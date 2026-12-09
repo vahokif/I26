@@ -171,4 +171,73 @@ public class SmoothTerrainTests(ITestOutputHelper output)
             Assert.True(hashes[t] == c.StateHash(), $"tick {t}: the restored game diverged");
         }
     }
+
+    /// <summary>
+    /// Driving straight at 20 m/s over level or gently rolling ground away from the roads, the body pitches and rolls no more with
+    /// Smooth Terrain on than off (a tester's report: on, the car nodded up and down many times a second on flat ground). The drawn ground
+    /// carried a fractal relief of up to 35 cm wherever it was gentle, cars' ground included: on T02's level plain the pitch rate was 29
+    /// to 34°/s RMS where the original's ground gives 0, on M01 and A01 4 to 8 times the original's. Where a car drives the relief is
+    /// gone and the ground is the samples' B-spline (the monotone cubic terraced the samples' 10 cm steps).
+    /// </summary>
+    [Theory]
+    [InlineData("t02", 7786, 41242, 90)]     // level
+    [InlineData("m01", 2289, 49397, 270)]    // nearly level
+    [InlineData("m01", 1766, 50676, 225)]    // rolling: 8.6 m over 300 m
+    [InlineData("a01", 1895, 48811, 270)]
+    public void DrivingOnGentleGroundIsAsCalmOnAsOff(string mission, double x, double z, double heading)
+    {
+        if (InstallDir is null) return;
+        var (offPitch, offRoll) = Cruise(mission, x, z, heading, smooth: false);
+        var (onPitch, onRoll) = Cruise(mission, x, z, heading, smooth: true);
+        output.WriteLine($"{mission} {x},{z}: pitch rate RMS {offPitch:0.00} off, {onPitch:0.00} on; roll {offRoll:0.00}, {onRoll:0.00} deg/s");
+        Assert.True(onPitch <= offPitch + 0.25, $"pitch rate {onPitch:0.00}°/s on against {offPitch:0.00} off");
+        Assert.True(onRoll <= offRoll + 0.25, $"roll rate {onRoll:0.00}°/s on against {offRoll:0.00} off");
+    }
+
+    /// <summary>The player's car alone, cruising at 20 m/s along a line through (x, z) from 60 m before it: the RMS of its pitch and roll rates (°/s) over the 250 m after.</summary>
+    private static (double Pitch, double Roll) Cruise(string mission, double x, double z, double heading, bool smooth)
+    {
+        var install = new GameInstall(InstallDir!);
+        var vfs = new AssetVfs(install);
+        var asm = new ModelAssembler(vfs);
+        var w = new MissionWorld(vfs, asm, install.Resolve("miss16", mission + ".msn")!);
+        var setup = MissionSetup.Build(vfs, w, asm, script: false, seed: 7, smoothTerrain: smooth);
+        var world = setup.World;
+        var v = world.Player!;
+        world.Vehicles.RemoveAll(o => o != v);
+        var session = new SimSession(setup);
+        session.AddDriver(v);
+        double a = heading * System.Math.PI / 180;
+        var fwd = new System.Numerics.Vector3((float)System.Math.Sin(a), 0, (float)System.Math.Cos(a));
+        double sx = x - fwd.X * 60, sz = z - fwd.Z * 60;
+        v.Pos = new I76.Sim.Math.Double3(sx, world.Ground.Query(sx, 1e4, sz).Height + 0.3, sz);
+        v.Rot = new I76.Sim.Math.Rows(System.Numerics.Vector3.Cross(System.Numerics.Vector3.UnitY, fwd), System.Numerics.Vector3.UnitY, fwd);
+        v.Vel = fwd * 20;
+        VehicleStep.PrimeWheels(v, world.Ground);
+        session.FrameStarting += () =>
+        {
+            float signed = v.Speed * (System.Numerics.Vector3.Dot(v.Vel, v.Rot.Forward) < 0 ? -1 : 1);
+            v.Throttle = System.Math.Clamp((20 - signed) * 0.6f, -1f, 0.9999f);
+            // steer at the line 30 m ahead
+            float along = (float)((v.Pos.X - sx) * fwd.X + (v.Pos.Z - sz) * fwd.Z);
+            var aim = new System.Numerics.Vector3((float)(sx - v.Pos.X) + fwd.X * (along + 30), 0, (float)(sz - v.Pos.Z) + fwd.Z * (along + 30));
+            v.Steer = System.Math.Clamp(System.Numerics.Vector3.Dot(System.Numerics.Vector3.Normalize(aim), DetNeg(v.Rot.Right)) * 3f, -1f, 1f);
+        };
+        var pitch = new List<double>();
+        var roll = new List<double>();
+        for (int t = 0; t < 400; t++)
+        {
+            session.Tick([new CarInput()]);
+            double along = (v.Pos.X - sx) * fwd.X + (v.Pos.Z - sz) * fwd.Z;
+            if (along < 60) continue;
+            if (along > 310) break;
+            pitch.Add(System.Math.Asin(System.Math.Clamp(v.Rot.Forward.Y, -1, 1)));
+            roll.Add(System.Math.Asin(System.Math.Clamp(v.Rot.Right.Y, -1, 1)));
+        }
+        Assert.True(pitch.Count > 200, "the car got along the line");
+        double Rms(List<double> s) => System.Math.Sqrt(Enumerable.Range(0, s.Count - 1).Average(i => System.Math.Pow((s[i + 1] - s[i]) / session.TickSeconds * 180 / System.Math.PI, 2)));
+        return (Rms(pitch), Rms(roll));
+    }
+
+    private static System.Numerics.Vector3 DetNeg(System.Numerics.Vector3 v) => new(-v.X, -v.Y, -v.Z);
 }

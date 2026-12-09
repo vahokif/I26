@@ -405,4 +405,26 @@ public class RefusedClassIdTests
             }
         }
     }
+
+    /// <summary>Every stock placement's file is the kind its class id opens (.vcf for 1, 8, 9; .sdf otherwise): the class rule changes no stock mission.</summary>
+    [Fact]
+    public void EveryStockPlacementFitsItsClass()
+    {
+        foreach (var dir in new[] { InstallDir, Environment.GetEnvironmentVariable("I76_NITRO_INSTALL") })
+        {
+            if (dir is null || !Directory.Exists(dir)) continue;
+            var install = new GameInstall(dir);
+            var asm = new ModelAssembler(new AssetVfs(install));
+            int vehicles = 0;
+            foreach (var msn in Directory.EnumerateFiles(install.MissionDir!).Where(GameInstall.IsMissionFile))
+                foreach (var o in new MissionFile(msn).PlacedObjects().Where(o => !o.IsKeyword && o.Name.Length > 0))
+                {
+                    var p = new Placement(o, asm.ResolveDefinition(o.Name, o.ObjectType));
+                    Assert.False(p.Refused, $"{Path.GetFileName(msn)}: {o.Name} (class {o.ObjectType:x}) resolves to {p.Definition}");
+                    Assert.Equal(asm.ResolveDefinition(o.Name), p.Definition);
+                    if (p.Definition?.EndsWith(".vcf", StringComparison.OrdinalIgnoreCase) == true) vehicles++;
+                }
+            Assert.True(vehicles > 200, $"{dir}: {vehicles} vehicle placements");
+        }
+    }
 }

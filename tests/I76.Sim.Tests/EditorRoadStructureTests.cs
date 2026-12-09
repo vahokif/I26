@@ -58,7 +58,7 @@ public class EditorRoadStructureTests(ITestOutputHelper log) : IDisposable
         var vfs = new AssetVfs(install);
         var asm = new ModelAssembler(vfs);
         var cat = ObjectCatalogue.LoadOrScan(install, asm, Path.Combine(_root, "c-" + stem + ".json"));
-        var layer = new ObjectLayer(project.Mission, n => asm.ResolveDefinition(n), store) { Ground = (x, z) => RoadTerrain.Ground(doc, x, z) };
+        var layer = new ObjectLayer(project.Mission, (n, c) => asm.ResolveDefinition(n, c), store) { Ground = (x, z) => RoadTerrain.Ground(doc, x, z) };
         doc.Layer = layer;
         return (doc, layer, store, cat, new Built(dir, mission, install, vfs, asm, new Vector2(ox, oz)));
     }

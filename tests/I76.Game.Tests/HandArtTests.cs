@@ -46,10 +46,10 @@ public class HandArtTests
                 var (poses, length) = HandArt.Poses(frames, others);
                 foreach (var kind in HandWeapons.All.Select(h => h.Kind).Where(k => k != HandKind.Pistol))
                 {
-                    float fit = HandArt.Fit(frames, poses, kind, length, side == 'l');
-                    if (outDir is not null) File.AppendAllText(Path.Combine(outDir, "fits.txt"), $"{kind} {side}{v}: {fit:0.000} by frame "
-                        + string.Join(" ", Enumerable.Range(0, frames.Length).Select(i => HandArt.Fit([.. frames.Select((f, j) => j == i ? f : null)], poses, kind, length, side == 'l').ToString("0.00"))) + "\n");
-                    Assert.InRange(fit, 0.4f, 1f);
+                    var fit = HandArt.Fit(frames, poses, kind, length, side == 'l');
+                    if (outDir is not null) File.AppendAllText(Path.Combine(outDir, "fits.txt"), $"{kind} {side}{v}: scale {fit.Scale:0.000} lift {fit.Lift * 1000:0} mm\n");
+                    Assert.InRange(fit.Scale, 0.4f, 1f);
+                    Assert.InRange(fit.Lift, -HandArt.MaxLift - 1e-4f, 0f);
                 }
                 foreach (var kind in HandWeapons.All.Select(h => h.Kind).Where(k => k != HandKind.Pistol))
                     foreach (bool retro in new[] { true, false })

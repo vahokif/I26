@@ -248,6 +248,8 @@ public interface IStepDamage
     void Rough(Vehicle v, float dt);
     /// <summary>A car met a scenery collider this frame.</summary>
     void StaticContact(Vehicle v, Collision.StaticObject o, Contact rec);
+    /// <summary>The same, found by a box part's own points entering the car's box: the node's callback runs first.</summary>
+    void StaticContact(Vehicle v, Collision.StaticObject o, Contact rec, bool partFirst) => StaticContact(v, o, rec);
 }
 
 /// <summary>A vehicle's mutable state, named by its offsets in the original.</summary>
@@ -316,15 +318,21 @@ public sealed class Vehicle
     public float[] BoxX = [-0.9f, -0.5f, 0.5f, 0.9f], BoxY = [0f, 0.3f, 1.0f, 1.4f], BoxZ = [-2.1f, -1f, 0.5f, 2f];
 
     /// <summary>
-    /// An aircraft's (class 9) collider sphere in its own frame, set when it is built (<see cref="VehicleFactory.ModelSphere"/>):
+    /// A car's or an aircraft's (class 1 or 9) collider sphere in its own frame, set when it is built (<see cref="VehicleFactory.ModelSphere"/>):
     /// the middle of its assembled model's bounds, rotors and weapons included, and the farthest model point from there or
     /// the farthest COLP corner + 0.1, whichever is larger. Null: the COLP box's sphere (<see cref="Weapons.Combat.Collider"/>).
     /// </summary>
     public (Vector3 Centre, float Radius)? ModelSphere;
 
     /// <summary>
-    /// The body sphere of the car's collider record, in its own frame: the middle of the COLP box's corners
-    /// {x0,x3}×{y1,y3}×{z0,z3}, and the farthest of them + 0.1.
+    /// The collider record's sphere in the car's own frame: the model's (<see cref="ModelSphere"/>, every car built from
+    /// its files has one), else the box's (<see cref="BodySphere"/>).
+    /// </summary>
+    public (Vector3 Mid, float Radius) ColliderSphere() => ModelSphere ?? BodySphere();
+
+    /// <summary>
+    /// The COLP box's sphere, in the car's own frame: the middle of its corners {x0,x3}×{y1,y3}×{z0,z3}, and the
+    /// farthest of them + 0.1. Only for a car made without its model (<see cref="ColliderSphere"/>).
     /// </summary>
     public (Vector3 Mid, float Radius) BodySphere()
     {

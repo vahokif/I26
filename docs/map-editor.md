@@ -303,8 +303,22 @@ ground when the ground is edited.
 Dragging a selected object moves it over the ground (grid and road snapping as when placing, for one object; the grid for several);
 Alt + drag leaves the selection and drags copies; `,` `.` turn the selection about its middle; Del, Backspace or `X` bulldoze;
 Ctrl+C and Ctrl+V copy and paste (the copy follows the cursor like a ghost, a click places it). A small inspector at the right shows
-the name, the ODEF type (every type the stock maps give the name), the heading and position, the team of a spawn or flag, and a
-checkpoint's number with EARLIER / LATER buttons (they swap numbers with the neighbour) and "make the finish line".
+the name, the ODEF type (every type the stock maps give the name; a vehicle's, a `.vcf`, are the vehicle types 1, 8 and 9), the heading
+and position, the team of a spawn or flag, a vehicle's team, and a checkpoint's number with EARLIER / LATER buttons (they swap numbers with
+the neighbour) and "make the finish line".
+
+**A vehicle's team** (cars, helicopters, gun emplacements: the TEAM row, and `T` while one is armed in the palette; new ones are
+placed for team 2) is the object flags' bits 16-18 (`MapObject.Team`), which the loader copies with the rest of the flags into the
+object (obj+0x10); the stock maps give the player's car 0x10010, the cars on the player's side team 1, the enemies 2, a few 0 (nobody's)
+and S06's racers 3. What reads it: the AI's team lists and so the scripts' friend and enemy tests (nearestEnemy, isWithinEnemy,
+allEnemyDead), the target box's colour and which cars `T` picks, and the AI's hold on fire when one of its own team is in the way. A
+single-player melee orders every one of them to attack the player whatever its team, as the original does; a network melee gives them
+no order.
+
+**Objects the game never makes.** The loader opens `name.vcf` for the vehicle types (1, 8, 9) and `name.sdf` for the others, and makes
+nothing when that file is missing or the type is one it has no case for (`Placement.Refused`): a police car placed with the sign's
+type, 4, opens `vcpolic1.sdf` and is never there. The editor draws such objects all the same, so they can be found and given a type the
+game makes, and the map check warns about each (below); the game and a playtest leave them out.
 Everything is undoable (Ctrl+Z / Ctrl+Y): placing (with the levelling and the road cut), moving, turning, copying, bulldozing,
 editing a record, re-ordering checkpoints. One command per step: `ObjectCommands` (Place, Remove, Transform, Edit, EditMany, Group, with
 the road tool's `RoadCommand` for a cut) over the `ObjectLayer`, which holds the ODEF records in file order, reports each change to the drawing
@@ -326,6 +340,7 @@ The map's mode is its extension: `.cbt` melee, `.rac` race, `.cf2`/`.cf3`/`.cf4`
 | race | no checkpoints; a gap in the numbers (check1, check3: 2 is missing) | fewer than two; a number placed twice; two checkpoints closer than 30 m (their spheres overlap); two finish lines. Info: no finish line (laps count at checkpoint 1) |
 | CTF | a team with no flag, or with no spawn (a plain `spawn` counts for team 1: the engine puts it in the first table) | two flags for a team; a flag or spawn for a team the map does not have |
 | other | | flags in a map that is not CTF, checkpoints in one that is not a race (Info) |
+| any | | an object the game never makes: a vehicle given a scenery type, scenery given a vehicle's, a type the loader has no case for |
 
 **Playtest.** F5 builds the world from the edited objects (`EditorSession.Prepare` replaces the world's placements with the layer's),
 so what you placed is there, with collision: a car driven at a placed bank stops against it (from 20 m/s to rest at the wall, where on the
@@ -772,6 +787,9 @@ managed side (twice: the first frees wrappers whose native objects hold others) 
 heights are put into its terrain, and `MapProject` writes both files in the original formats into the install's `addon\` folder.
 A map of your own (one already in `addon\`) is written in place. A stock map (miss16, or a folder inside `addon\`) is never written:
 Save asks for a new name and a listed name and writes a copy (`MapProject.CloneAs`), and the document is that copy from then on.
+The listed name it suggests is one no arena list shows yet (`MapSaver.DistinctDisplayName` over `MapSaver.ListedNames`: base I76's
+table and every mission file's name): the map's own with " (edited)", or with a number where that does not fit the 15 characters or is
+taken ("Hope Springs 2"); the form refuses a listed name another map already has. A copy saved with no listed name given gets the same.
 New flat maps are `MapProject.CreateBlank` (a Nitro arena's sky, light and palette; `.cbt` in a Nitro install, `.lvl` otherwise) with
 a spawn in the middle.
 

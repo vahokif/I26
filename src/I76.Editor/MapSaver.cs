@@ -19,6 +19,50 @@ public static class MapSaver
     public static bool ValidDisplayName(string name) => name.Length is >= 1 and <= MaxDisplayName && name.All(c => c is >= ' ' and <= '~');
 
     /// <summary>
+    /// The names the arena lists show, compared without case: base Interstate '76's fifteen and each mission file's listed name
+    /// (the mission folder, addon\ and the folders in it), its stem where it has none. <paramref name="except"/>: a file left out
+    /// (the map saved in place).
+    /// </summary>
+    public static HashSet<string> ListedNames(GameInstall install, string? except = null)
+    {
+        var names = new HashSet<string>(MissionTitles.BaseArenas.Select(a => a.Name), StringComparer.OrdinalIgnoreCase);
+        foreach (var ext in GameInstall.MissionExtensions)
+            foreach (var f in install.ListMissions(ext))
+            {
+                if (except is not null && SameFile(f, except)) continue;
+                string? listed = null;
+                try { listed = WorldSettings.ArenaName(new MissionFile(f))?.Trim(); }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException or UnauthorizedAccessException) { }
+                names.Add(listed is { Length: > 0 } n ? n : Path.GetFileNameWithoutExtension(f));
+            }
+        return names;
+    }
+
+    /// <summary>
+    /// A listed name for a copy that no list shows yet: the name itself if free, else "name (edited)" where that fits the
+    /// <see cref="MaxDisplayName"/> characters and is free, else "name 2", "name 3"... (the name cut to make room).
+    /// </summary>
+    public static string DistinctDisplayName(string listed, ICollection<string> taken)
+    {
+        listed = new string(listed.Trim().Where(c => c is >= ' ' and <= '~').ToArray());
+        if (listed.Length == 0) listed = "Map";
+        if (listed.Length > MaxDisplayName) listed = listed[..MaxDisplayName].TrimEnd();
+        bool Free(string n) => !taken.Contains(n) && !taken.Any(t => t.Equals(n, StringComparison.OrdinalIgnoreCase));
+        if (Free(listed)) return listed;
+        if (listed.Length + " (edited)".Length <= MaxDisplayName && Free(listed + " (edited)")) return listed + " (edited)";
+        for (int n = 2; n < 1000; n++)
+        {
+            string tail = " " + n;
+            string name = listed[..Math.Min(listed.Length, MaxDisplayName - tail.Length)].TrimEnd() + tail;
+            if (Free(name)) return name;
+        }
+        return listed;
+    }
+
+    private static bool SameFile(string a, string b) =>
+        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    /// <summary>
     /// Writes <paramref name="doc"/>'s heights over the map at <paramref name="sourcePath"/> and saves it into
     /// <paramref name="saveDir"/>: in place when that is where the file already is, else (or with <paramref name="newName"/>) as a copy under the new name.
     /// Returns the project saved (its name and extension say what the document is now) and the files written.
@@ -45,6 +89,9 @@ public static class MapSaver
             // the melee lists read only .lvl (the base game) and .cbt (the Nitro Pack): a copy of a story mission's map
             // (Crater is m01.msn) keeps .msn and is never listed, so it is saved as the kind the game lists
             string? ext = project.Extension.Equals(".msn", StringComparison.OrdinalIgnoreCase) ? (install?.IsNitro == true ? ".cbt" : ".lvl") : null;
+            // a copy keeps no other map's listed name unless it is given one: the lists would show two of the same
+            if (displayName is null && install is not null && project.Mission.ArenaName is { } own)
+                displayName = DistinctDisplayName(own.Trim() is { Length: > 0 } o ? o : MissionTitles.ArenaTitle(install, project.Name + project.Extension) is { Length: > 0 } t ? t : project.Name, ListedNames(install));
             project = project.CloneAs(newName, displayName, ext);
         }
         return (project, project.SaveTo(saveDir));

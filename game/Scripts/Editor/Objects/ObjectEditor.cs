@@ -42,6 +42,7 @@ public partial class ObjectEditor : Node
     public CatalogueItem? Armed { get; private set; }
     public List<EditObject> Selection { get; } = [];
     public int Team { get; private set; }            // the team a spawn or a flag is placed for
+    public int VehicleTeam { get; private set; } = 2; // the team a vehicle is placed for (the flags' bits 16-18; 2 the enemy's)
     public bool Finish { get; private set; }         // the next checkpoint is the finish line
 
     private MissionWorld World => Builder.World!;
@@ -72,6 +73,8 @@ public partial class ObjectEditor : Node
         _hoverNode = new Node3D { Name = "EditorHover" };
         Scenery.AddChild(_hoverNode);
         Layer.Ground = (x, z) => (float)World.BilinearHeight(x, z);
+        // the objects the game never makes are drawn here all the same (the map check names them), so that they can be found and fixed
+        foreach (var i in Layer.Items) if (i.Placement.Refused) Scenery.EditShow(i.Placement);
         RebuildMarkers();
     }
 
@@ -668,7 +671,8 @@ public partial class ObjectEditor : Node
             case MarkerKind.Checkpoint: return MapObject.Checkpoint(NextCheckNumber(), pos, yaw);
             case MarkerKind.Flag: return MapObject.Flag(Math.Clamp(Team, 1, 4), pos, yaw);
         }
-        return MapObject.Create(item.Name, item.Type, pos, yaw);
+        // a vehicle is placed for the team chosen (T): the enemy's, 2, unless another is picked
+        return MapObject.Create(item.Name, item.Type, pos, yaw, item.IsVehicle ? (uint)VehicleTeam << 16 : 0);
     }
 
     // ---- bulldoze, rotate, copy and paste -----------------------------------------------------------------------------------
@@ -858,7 +862,7 @@ public partial class ObjectEditor : Node
     private void RefreshChecks()
     {
         string ext = Doc.SourcePath is { } sp ? System.IO.Path.GetExtension(sp) : ".cbt";
-        Issues = MapChecks.Validate(Layer.Items.Select(i => i.Data), ext);
+        Issues = [.. MapChecks.Validate(Layer.Items.Select(i => i.Data), ext), .. MapChecks.NotMade(Layer.Items.Select(i => i.Placement))];
         UiChecksChanged();
     }
 

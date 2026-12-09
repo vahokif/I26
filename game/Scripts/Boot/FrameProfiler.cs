@@ -25,7 +25,7 @@ namespace I76.Game.Boot;
 /// </summary>
 public partial class FrameProfiler : Node
 {
-    public static bool Enabled => System.Environment.GetEnvironmentVariable("I76_FRAME_PROFILE") == "1";
+    public static readonly bool Enabled = System.Environment.GetEnvironmentVariable("I76_FRAME_PROFILE") == "1";
     private static int Env(string name, int fallback) => int.TryParse(System.Environment.GetEnvironmentVariable(name), out int v) ? v : fallback;
 
     /// <summary>Milliseconds of the terrain's level update last frame (TerrainNode).</summary>
@@ -43,11 +43,12 @@ public partial class FrameProfiler : Node
     private double _simMs, _nodesMs, _start, _lastWall;
 
     /// <summary>The order passes print in; anything else lands in "other".</summary>
-    private static readonly string[] Passes = ["shadows", "depth", "ssao", "opaque", "sky", "msaa", "transparent", "post", "setup", "2d", "other"];
+    private static readonly string[] Passes = ["shadows", "depth", "ssao", "opaque", "smoke", "sky", "msaa", "transparent", "post", "setup", "2d", "other"];
 
     private static string PassOf(string name) => name switch
     {
         _ when name.Contains("Shadow") && !name.StartsWith("Setup") => "shadows",
+        _ when name.StartsWith("Smoke Layer") => "smoke",   // SmokeLayer's own passes
         _ when name.Contains("Depth Pre-Pass") => "depth",
         _ when name.Contains("SSAO") || name.Contains("SSIL") => "ssao",
         "Render Opaque Pass" or "Render Motion Pass" => "opaque",
@@ -104,7 +105,7 @@ public partial class FrameProfiler : Node
         _walls.Add(wall);
         int n0 = _frames - _skip - 1;   // frames measured before this one: the collections so far, per 100 frames
         foreach (var p in Passes) Add("gpu." + p, _frame.GetValueOrDefault(p));
-        foreach (var (k, v) in _frame) if (k.StartsWith("vp") || k.StartsWith("sky:")) Add("gpu." + k, v);
+        foreach (var (k, v) in _frame) if (k.StartsWith("vp") || k.StartsWith("sky:") || k.StartsWith("smoke:")) Add("gpu." + k, v);
         Add("gpu.total", gpuTotal);
         Add("gpu.viewport", RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp));
         Add("cpu.render", RenderingServer.ViewportGetMeasuredRenderTimeCpu(vp));
@@ -145,7 +146,7 @@ public partial class FrameProfiler : Node
             if (b < a) continue;
             string pass = PassOf(name);
             _frame[pass] = _frame.GetValueOrDefault(pass) + ms;
-            if (pass == "sky") { var k = "sky:" + name.Replace(' ', '_'); _frame[k] = _frame.GetValueOrDefault(k) + ms; }   // the sky's own passes (screen, reduced, radiance) apart
+            if (pass is "sky" or "smoke") { var k = pass + ":" + name.Replace(' ', '_'); _frame[k] = _frame.GetValueOrDefault(k) + ms; }   // the sky's own passes (screen, reduced, radiance) and the smoke layer's apart
             if (vpName != "") _frame[vpName] = _frame.GetValueOrDefault(vpName) + ms;
         }
         return (last - first) / 1e6;

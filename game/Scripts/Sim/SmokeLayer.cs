@@ -7,9 +7,10 @@ namespace I76.Game.Sim;
 /// (DamageSmoke, RocketSmoke, ChemClouds) hands its MultiMesh buffer to <see cref="Submit"/> instead of drawing it; a
 /// CompositorEffect on the main camera then draws them all after the opaque pass, into two half-size buffers (the
 /// damage_smoke_modern shader ported to GLSL: premultiplied, accumulated, each puff soft against the scene's depth, so a
-/// wall or a car in front still hides it), and smoke_layer.gdshader lays the first buffer over the scene with the
-/// opacity capped (<see cref="Cap"/>, I76_SMOKE_CAP), so however many puffs overlap, a column is never denser than the
-/// cap and what is behind it stays in view. The second buffer holds the mean smoke distance per pixel, which the lamp
+/// wall or a car in front still hides it; the scene's distance is found once a layer pixel, where the puffs are, by a pass
+/// of its own first), and smoke_layer.gdshader lays the first buffer over the scene with the opacity capped
+/// (<see cref="Cap"/>, I76_SMOKE_CAP), so however many puffs overlap, a column is never denser than the cap and what is
+/// behind it stays in view. The second buffer holds the mean smoke distance per pixel, which the lamp
 /// glares read to dim themselves when smoke lies in front of them.
 ///
 /// Forward+ only (a CompositorEffect, and the RenderingDevice); in the Compatibility renderer, or if the effect cannot
@@ -83,8 +84,19 @@ public partial class SmokeLayer : Node3D
     private static readonly float[] _lights = new float[MaxLights * 12];
     private static int _lightCount;
     private static readonly Vector4[] LightVec = new Vector4[MaxLights * 3];
-    private readonly List<Light3D> _lamps = [];
-    private int _lampScan;
+    private readonly HashSet<Light3D> _lamps = [];
+    private readonly List<(float D2, Light3D L)> _near = [];
+    private bool _lampsFollowed;
+
+    private void LampAdded(Node n) { if (n is SpotLight3D or OmniLight3D) _lamps.Add((Light3D)n); }
+    private void LampRemoved(Node n) { if (n is Light3D l) _lamps.Remove(l); }
+
+    public override void _ExitTree()
+    {
+        if (!_lampsFollowed) return;
+        GetTree().NodeAdded -= LampAdded;
+        GetTree().NodeRemoved -= LampRemoved;
+    }
 
     public override void _Ready()
     {
@@ -207,11 +219,7 @@ public partial class SmokeLayer : Node3D
             vec4 lcount; vec4 lights[48];
         } u;
         layout(set = 0, binding = 2) uniform sampler2D noise_tex;
-        #ifdef MSAA
-        layout(set = 0, binding = 3) uniform sampler2DMS depth_tex;
-        #else
-        layout(set = 0, binding = 3) uniform sampler2D depth_tex;
-        #endif
+        layout(set = 0, binding = 3) uniform sampler2D dist_tex;
         layout(location = 0) in vec2 v_uv;
         layout(location = 1) flat in vec4 v_c;
         layout(location = 2) flat in vec4 v_t;
@@ -219,6 +227,83 @@ public partial class SmokeLayer : Node3D
         layout(location = 4) in vec3 v_lit;
         layout(location = 0) out vec4 o0;
         layout(location = 1) out vec4 o1;
+        // the distance to the scene's nearest surface under this layer pixel, found once a pixel by the depth pass (DistFrag)
+        float scene_dist() { return texelFetch(dist_tex, ivec2(gl_FragCoord.xy), 0).r; }
+        void main() {
+            if (u.cab_half.w > 0.0) {   // I76_SMOKE_DEPTH_VIEW: each puff a square showing the scene's distance as the layer reads it, a cycle of hues for each doubling, red where the scene hides the puff
+                float sd = scene_dist();
+                vec3 band = 0.5 + 0.5 * cos(6.2832 * (fract(log2(max(sd, 0.01))) + vec3(0.0, 0.33, 0.67)));
+                o0 = sd < -v_vpos.z ? vec4(1.0, 0.0, 0.0, 1.0) : vec4(band * 0.6, 1.0);
+                o1 = vec4(0.0);
+                return;
+            }
+            if (u.cab_half.x > 0.0) {
+                vec3 world = (u.invview * vec4(v_vpos, 1.0)).xyz;
+                vec3 q = abs((u.cab_inv * vec4(world, 1.0)).xyz) - u.cab_half.xyz;
+                float cd = smoothstep(0.0, 0.3, -max(q.x, max(q.y, q.z)));
+                if (cd > 0.0 && cd >= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+            }
+            float life = v_c.x, seed = v_c.w;
+            vec2 d = v_uv * 2.0 - 1.0;
+            float rad = length(d);
+            // what would come out clear goes before the noise and the light: the quad's corners past the puff's edge, and what the
+            // scene hides (the soft depth below at 0)
+            if (rad >= 0.98) discard;
+            float dist = -v_vpos.z;
+            float shown = clamp((scene_dist() - dist) / v_t.w, 0.0, 1.0);
+            if (shown <= 0.0) discard;
+            float ang = seed * 6.2832 + life * 0.6;
+            vec2 r = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang))) * d;
+            float n = texture(noise_tex, (r * 2.2 + seed * 17.0 + vec2(0.0, life * 0.8)) * 0.125).r;
+            float n2b = texture(noise_tex, (r * 5.0 - seed * 9.0) * 0.125).g;
+            float shape = 1.0 - rad - (n - 0.5) * 0.8 - (n2b - 0.5) * (0.5 + 0.6 * v_c.z);
+            float erode = mix(0.0, 0.55, smoothstep(0.35, 1.0, life));
+            float a = smoothstep(erode, erode + mix(0.7, 0.35, v_c.z), shape + 0.12);
+            a *= smoothstep(0.0, 0.04, life);
+            a *= 1.0 - smoothstep(0.7, 0.98, rad);
+            a *= v_c.y * (1.0 - 0.35 * life) * (0.55 + 0.9 * n);
+            if (a < 0.004) discard;
+            vec3 nrm = normalize(vec3(d.x, d.y, sqrt(max(1.0 - rad * rad, 0.05))) + vec3((n - 0.5) * 0.5));
+            float hl = dot(nrm, normalize(u.sun_light.xyz)) * 0.5 + 0.5;
+            float lit = mix(0.25 + 1.0 * hl * hl, 0.04 + 2.6 * pow(hl, 3.0), v_c.z);
+            vec3 base = mix(vec3(0.62, 0.64, 0.66), vec3(0.028, 0.028, 0.03), pow(v_c.z, 0.7));
+            base = mix(base, base * vec3(1.35, 1.0, 0.75) + vec3(0.004, 0.002, 0.0), v_c.z * fract(seed * 7.13));
+            base *= (0.8 + 0.4 * n) * v_t.rgb;
+            vec3 col = base * lit * u.sun_light.w;
+            // lit by the lamps: soot scatters little, steam and ash more
+            col += mix(vec3(0.7), vec3(0.14), pow(v_c.z, 0.7)) * v_t.rgb * v_lit * (0.8 + 0.4 * n);
+            a *= shown;
+            if (u.cab_half.x > 0.0) a *= smoothstep(1.5, 5.0, dist);   // as damage_smoke_modern: puffs by the cockpit camera thin out
+            a = clamp(a, 0.0, 1.0);
+            o0 = vec4(col * a, a);
+            o1 = vec4(dist * a, 0.0, 0.0, a);
+        }
+        """;
+
+    // the depth pass: once a layer pixel, before the puffs, the distance to the scene's nearest surface over the scene texels it covers
+    // (DistFrag); the puffs read it at their pixel. Each puff's fragment read it itself before, 10 texels of the scene's depth and with
+    // MSAA every sample of each (40 reads at 4x), over and over where the puffs overlap: most of the layer's time in a smoky melee
+    private const string DistVert = """
+        #version 450
+        void main() {
+            vec2 p = vec2(float((gl_VertexIndex << 1) & 2), float(gl_VertexIndex & 2));   // one triangle over the whole target
+            gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+        }
+        """;
+
+    private const string DistFrag = """
+        #version 450
+        layout(set = 0, binding = 0, std140) uniform U {
+            mat4 view; mat4 proj; mat4 invproj; mat4 invview; mat4 cab_inv;
+            vec4 cab_half; vec4 sun_light; vec4 screen;
+            vec4 lcount; vec4 lights[48];
+        } u;
+        #ifdef MSAA
+        layout(set = 0, binding = 3) uniform sampler2DMS depth_tex;
+        #else
+        layout(set = 0, binding = 3) uniform sampler2D depth_tex;
+        #endif
+        layout(location = 0) out float o_dist;
         // a scene texel's depth; with MSAA the nearest of its samples, read from the multisampled depth itself (the engine's
         // resolved copy averages them, and at this point of the frame some GPUs had not yet written it: all of it on Apple's)
         float depth_at(ivec2 p) {
@@ -245,65 +330,35 @@ public partial class SmokeLayer : Node3D
             vec2 k = u.screen.xy * vec2(dsz);
             ivec2 lo = clamp(ivec2(floor((gl_FragCoord.xy - 0.5) * k)), ivec2(0), dsz - 1);
             ivec2 hi = clamp(ivec2(ceil((gl_FragCoord.xy + 0.5) * k)) - 1, lo, dsz - 1);
+            // the three taps along each axis, spread from first to last (SmokeDepth.Taps); a footprint two texels wide repeats one,
+            // which is read once
+            ivec2 t1 = lo + (hi - lo + 1) / 2, t2 = lo + ((hi - lo) * 2 + 1) / 2;
             float depth = depth_at(lo);
-            for (int j = 0; j < 3; j++)
+            for (int j = 0; j < 3; j++) {
+                int y = j == 0 ? lo.y : j == 1 ? t1.y : t2.y;
+                if (j > 0 && y == (j == 1 ? lo.y : t1.y)) continue;
                 for (int i = 0; i < 3; i++) {
-                    float d = depth_at(lo + ((hi - lo) * ivec2(i, j) + 1) / 2);
+                    int x = i == 0 ? lo.x : i == 1 ? t1.x : t2.x;
+                    if ((i > 0 && x == (i == 1 ? lo.x : t1.x)) || (i == 0 && j == 0)) continue;
+                    float d = depth_at(ivec2(x, y));
                     depth = u.screen.w > 0.0 ? max(depth, d) : min(depth, d);   // screen.w: a larger depth is nearer (reversed z)
                 }
+            }
             vec2 suv = gl_FragCoord.xy * u.screen.xy;
             vec4 vp = u.invproj * vec4(suv * 2.0 - 1.0, depth, 1.0);
             return -vp.z / vp.w;
         }
-        void main() {
-            if (u.cab_half.w > 0.0) {   // I76_SMOKE_DEPTH_VIEW: each puff a square showing the scene's distance as the layer reads it, a cycle of hues for each doubling, red where the scene hides the puff
-                float sd = scene_dist();
-                vec3 band = 0.5 + 0.5 * cos(6.2832 * (fract(log2(max(sd, 0.01))) + vec3(0.0, 0.33, 0.67)));
-                o0 = sd < -v_vpos.z ? vec4(1.0, 0.0, 0.0, 1.0) : vec4(band * 0.6, 1.0);
-                o1 = vec4(0.0);
-                return;
-            }
-            if (u.cab_half.x > 0.0) {
-                vec3 world = (u.invview * vec4(v_vpos, 1.0)).xyz;
-                vec3 q = abs((u.cab_inv * vec4(world, 1.0)).xyz) - u.cab_half.xyz;
-                float cd = smoothstep(0.0, 0.3, -max(q.x, max(q.y, q.z)));
-                if (cd > 0.0 && cd >= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
-            }
-            float life = v_c.x, seed = v_c.w;
-            vec2 d = v_uv * 2.0 - 1.0;
-            float ang = seed * 6.2832 + life * 0.6;
-            vec2 r = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang))) * d;
-            float rad = length(d);
-            float n = texture(noise_tex, (r * 2.2 + seed * 17.0 + vec2(0.0, life * 0.8)) * 0.125).r;
-            float n2b = texture(noise_tex, (r * 5.0 - seed * 9.0) * 0.125).g;
-            float shape = 1.0 - rad - (n - 0.5) * 0.8 - (n2b - 0.5) * (0.5 + 0.6 * v_c.z);
-            float erode = mix(0.0, 0.55, smoothstep(0.35, 1.0, life));
-            float a = smoothstep(erode, erode + mix(0.7, 0.35, v_c.z), shape + 0.12);
-            a *= smoothstep(0.0, 0.04, life);
-            a *= 1.0 - smoothstep(0.7, 0.98, rad);
-            a *= v_c.y * (1.0 - 0.35 * life) * (0.55 + 0.9 * n);
-            if (a < 0.004) discard;
-            vec3 nrm = normalize(vec3(d.x, d.y, sqrt(max(1.0 - rad * rad, 0.05))) + vec3((n - 0.5) * 0.5));
-            float hl = dot(nrm, normalize(u.sun_light.xyz)) * 0.5 + 0.5;
-            float lit = mix(0.25 + 1.0 * hl * hl, 0.04 + 2.6 * pow(hl, 3.0), v_c.z);
-            vec3 base = mix(vec3(0.62, 0.64, 0.66), vec3(0.028, 0.028, 0.03), pow(v_c.z, 0.7));
-            base = mix(base, base * vec3(1.35, 1.0, 0.75) + vec3(0.004, 0.002, 0.0), v_c.z * fract(seed * 7.13));
-            base *= (0.8 + 0.4 * n) * v_t.rgb;
-            vec3 col = base * lit * u.sun_light.w;
-            // lit by the lamps: soot scatters little, steam and ash more
-            col += mix(vec3(0.7), vec3(0.14), pow(v_c.z, 0.7)) * v_t.rgb * v_lit * (0.8 + 0.4 * n);
-            float dist = -v_vpos.z;
-            a *= clamp((scene_dist() - dist) / v_t.w, 0.0, 1.0);
-            if (u.cab_half.x > 0.0) a *= smoothstep(1.5, 5.0, dist);   // as damage_smoke_modern: puffs by the cockpit camera thin out
-            a = clamp(a, 0.0, 1.0);
-            o0 = vec4(col * a, a);
-            o1 = vec4(dist * a, 0.0, 0.0, a);
-        }
+        void main() { o_dist = scene_dist(); }
         """;
 
-    private static readonly Rid[] _shaders = new Rid[2], _pipelines = new Rid[2];
+    /// <summary>The puffs' shader and pipeline; the depth pass's, single-sampled [0] and multisampled [1].</summary>
+    private static Rid _shader, _pipeline;
+    private static readonly Rid[] _distShaders = new Rid[2], _distPipelines = new Rid[2];
+    private static Rid _distRd, _distFb, _distSet, _distSetDepth;
+    private static int _distSetVariant = -1;
     private static Rid _sampler, _noiseSampler, _ubo, _ssbo, _fb, _t0Rd, _t1Rd;
-    private static Vector2I _size, _depthFor;
+    private static long _distFbFormat = -1;
+    private static Vector2I _size;
     private static long _fbFormat = -1;
     private static readonly float[] Ubo = new float[UboFloats];
     private static float[] _flat = new float[Capacity * Floats];
@@ -346,8 +401,8 @@ public partial class SmokeLayer : Node3D
         var full = buffers.GetInternalSize();
         if (full.X <= 0 || full.Y <= 0) return;
         var size = new Vector2I(Math.Max(1, full.X / Scale), Math.Max(1, full.Y / Scale));
-        if (!_shaders[0].IsValid && !Setup(rd)) return;
-        if (size != _size || !_t0Rd.IsValid) MakeTargets(rd, size);
+        if (!_shader.IsValid && !Setup(rd)) return;
+        if (size != _size || !_t0Rd.IsValid || !_distRd.IsValid) MakeTargets(rd, size);
         // with MSAA the layer reads the multisampled depth itself, the nearest of each texel's samples, not the engine's resolved
         // copy: read after the opaque pass that copy was empty on Apple GPUs (Metal and MoltenVK alike) and at times in patches elsewhere
         int samples = SmokeDepth.Samples(buffers.GetMsaa3D());
@@ -392,26 +447,42 @@ public partial class SmokeLayer : Node3D
             rd.BufferUpdate(_ssbo, 0, (uint)(count * Floats * 4), _puffBytes);
         }
 
-        // the uniform set is kept from frame to frame (it was made and freed every frame, four engine objects with
-        // it) until the scene's depth texture or the noise is another, or the engine has dropped it with a texture it read
+        // the uniform sets are kept from frame to frame (they were made and freed every frame, four engine objects with
+        // them) until the scene's depth texture, the noise or the layer's own distance texture is another, or the engine has dropped
+        // one with a texture it read
         var noise = RenderingServer.TextureGetRdTexture(DamageSmoke.Noise.GetRid());
-        if (!_set.IsValid || depth != _setDepth || noise != _setNoise || variant != _setVariant || !rd.UniformSetIsValid(_set))
+        if (!_set.IsValid || noise != _setNoise || _distRd != _setDist || !rd.UniformSetIsValid(_set))
         {
             if (_set.IsValid && rd.UniformSetIsValid(_set)) rd.FreeRid(_set);
-            _setDepth = depth; _setNoise = noise; _setVariant = variant;
-            _setUniforms ??= [Buf(0, RenderingDevice.UniformType.UniformBuffer, _ubo), Buf(1, RenderingDevice.UniformType.StorageBuffer, _ssbo), Tex(2, _noiseSampler, noise), Tex(3, _sampler, depth)];
-            _setUniforms[2].ClearIds(); _setUniforms[2].AddId(_noiseSampler); _setUniforms[2].AddId(noise);
-            _setUniforms[3].ClearIds(); _setUniforms[3].AddId(_sampler); _setUniforms[3].AddId(depth);
-            _set = rd.UniformSetCreate(_setUniforms, _shaders[variant], 0);
+            _setNoise = noise; _setDist = _distRd;
+            _set = rd.UniformSetCreate([Buf(0, RenderingDevice.UniformType.UniformBuffer, _ubo), Buf(1, RenderingDevice.UniformType.StorageBuffer, _ssbo), Tex(2, _noiseSampler, noise), Tex(3, _sampler, _distRd)], _shader, 0);
+        }
+        if (!_distSet.IsValid || depth != _distSetDepth || variant != _distSetVariant || !rd.UniformSetIsValid(_distSet))
+        {
+            if (_distSet.IsValid && rd.UniformSetIsValid(_distSet)) rd.FreeRid(_distSet);
+            _distSetDepth = depth; _distSetVariant = variant;
+            _distSet = rd.UniformSetCreate([Buf(0, RenderingDevice.UniformType.UniformBuffer, _ubo), Tex(3, _sampler, depth)], _distShaders[variant], 0);
         }
         // a release build of the engine draws without checking the pipeline and the uniforms are there (a debug build refuses
         // the draw): a draw without either is the GPU's to fault on, so none then, and the layer stays clear
-        bool drawable = _pipelines[variant].IsValid && _set.IsValid && rd.UniformSetIsValid(_set);
+        bool drawable = _pipeline.IsValid && _set.IsValid && rd.UniformSetIsValid(_set) && _distPipelines[variant].IsValid && _distSet.IsValid && rd.UniformSetIsValid(_distSet);
         if (!drawable && !_toldUndrawable) { _toldUndrawable = true; GD.PrintErr($"smoke layer: no {(variant == 1 ? "multisampled " : "")}pipeline or uniform set; no smoke drawn"); }
+        if (Boot.FrameProfiler.Enabled) rd.CaptureTimestamp("Smoke Layer Depth");   // its own passes in the frame profile (each to the next timestamp)
+        // only where the puffs are: the layer's pixels outside them are never read
+        if (count > 0 && drawable && SmokeDepth.Cover(_flat, Floats, count, view, proj, size) is { } cover)
+        {
+            var dd = rd.DrawListBegin(_distFb, RenderingDevice.DrawFlags.IgnoreColorAll, DistClear);
+            rd.DrawListEnableScissor(dd, cover);
+            rd.DrawListBindRenderPipeline(dd, _distPipelines[variant]);
+            rd.DrawListBindUniformSet(dd, _distSet, 0);
+            rd.DrawListDraw(dd, false, 1, 3);
+            rd.DrawListEnd();
+        }
+        if (Boot.FrameProfiler.Enabled) rd.CaptureTimestamp("Smoke Layer Puffs");
         var dl = rd.DrawListBegin(_fb, RenderingDevice.DrawFlags.ClearColorAll, ClearColors);
         if (count > 0 && drawable)
         {
-            rd.DrawListBindRenderPipeline(dl, _pipelines[variant]);
+            rd.DrawListBindRenderPipeline(dl, _pipeline);
             rd.DrawListBindUniformSet(dl, _set, 0);
             rd.DrawListDraw(dl, false, (uint)count, 4);
         }
@@ -421,16 +492,14 @@ public partial class SmokeLayer : Node3D
 
     private static readonly byte[] _uboBytes = new byte[UboFloats * 4];
     private static byte[] _puffBytes = [];
-    private static Rid _set, _setDepth, _setNoise;
-    private static int _setVariant = -1;
-    private static Godot.Collections.Array<RDUniform>? _setUniforms;
-    private static readonly Color[] ClearColors = [new Color(0, 0, 0, 0), new Color(0, 0, 0, 0)];
+    private static Rid _set, _setNoise, _setDist;
+    private static readonly Color[] ClearColors = [new Color(0, 0, 0, 0), new Color(0, 0, 0, 0)], DistClear = [];
     private static bool? _reversed;
     private static bool _toldUndrawable;
     /// <summary>The multisampled depth texture last asked, and the samples it was made with (RenderingDevice.TextureSamples).</summary>
     private static Rid _samplesOf;
     private static int _made;
-    /// <summary>The multisampled depth's build of the shader and its pipeline were made: with MSAA the layer reads the multisampled depth.</summary>
+    /// <summary>The multisampled depth's build of the depth pass's shader and its pipeline were made: with MSAA the layer reads the multisampled depth.</summary>
     private static volatile bool _msaaOk = true;
 
     private static RDUniform Buf(int binding, RenderingDevice.UniformType type, Rid id)
@@ -450,19 +519,22 @@ public partial class SmokeLayer : Node3D
     /// <summary>
     /// The scene's own lights that matter to smoke at night, as the renderer has them: every lit spot and point light
     /// (the cars' headlamps and brake lights, the sirens, the fire of a wreck, the flashes of a blast) within reach of the
-    /// camera, the nearest MaxLights of them. The tree is searched every few frames, not every one.
+    /// camera, the nearest MaxLights of them. The tree is searched once, then followed as lights come and go (it was searched
+    /// every sixth frame, a walk of every node in the scene).
     /// </summary>
     private void GatherLights(Camera3D? cam)
     {
         if (cam is null) { lock (Lock) _lightCount = 0; return; }
-        if (_lampScan++ % 6 == 0)
+        if (!_lampsFollowed)
         {
-            _lamps.Clear();
-            foreach (var n in GetTree().Root.FindChildren("*", "Light3D", true, false))
-                if (n is SpotLight3D or OmniLight3D) _lamps.Add((Light3D)n);
+            _lampsFollowed = true;
+            foreach (var n in GetTree().Root.FindChildren("*", "Light3D", true, false)) LampAdded(n);
+            GetTree().NodeAdded += LampAdded;
+            GetTree().NodeRemoved += LampRemoved;
         }
         var cp = cam.GlobalPosition;
-        var near = new List<(float D2, Light3D L)>();
+        var near = _near;
+        near.Clear();
         foreach (var l in _lamps)
         {
             if (!IsInstanceValid(l) || !l.IsVisibleInTree() || l.LightEnergy < 0.05f) continue;
@@ -553,20 +625,26 @@ public partial class SmokeLayer : Node3D
 
     private static bool Setup(RenderingDevice rd)
     {
-        // two builds of the fragment shader: the scene's depth single-sampled, and multisampled (MSAA). A backend may refuse one
-        // (its shader made from the SPIR-V is no shader): without the single-sampled one there is no layer, without the
-        // multisampled one the layer reads the engine's resolved depth under MSAA, as it did before
+        // the puffs' shader, and two builds of the depth pass's: the scene's depth single-sampled, and multisampled (MSAA). A backend
+        // may refuse one (its shader made from the SPIR-V is no shader): without the puffs' or the single-sampled one there is no
+        // layer, without the multisampled one the layer reads the engine's resolved depth under MSAA, as it did before
+        _shader = Make(Vert, Frag, "puffs'");
+        if (!_shader.IsValid) { _failed = true; return false; }
         for (int v = 0; v < 2; v++)
         {
-            var src = new RDShaderSource { Language = RenderingDevice.ShaderLanguage.Glsl, SourceVertex = Vert, SourceFragment = v == 0 ? Frag : Frag.Replace("#version 450", "#version 450\n#define MSAA") };
-            var spirv = rd.ShaderCompileSpirVFromSource(src);
-            string error = $"{spirv.CompileErrorVertex} {spirv.CompileErrorFragment}".Trim();
-            if (error.Length == 0) _shaders[v] = rd.ShaderCreateFromSpirV(spirv);
-            if (_shaders[v].IsValid) continue;
-            GD.PrintErr($"smoke layer: the {(v == 1 ? "multisampled" : "single-sampled")} depth's shader was not made: {(error.Length > 0 ? error : "the backend refused it")}");
+            _distShaders[v] = Make(DistVert, v == 0 ? DistFrag : DistFrag.Replace("#version 450", "#version 450\n#define MSAA"), v == 1 ? "multisampled depth's" : "single-sampled depth's");
+            if (_distShaders[v].IsValid) continue;
             if (v == 1) { _msaaOk = false; continue; }
             _failed = true;
             return false;
+        }
+        Rid Make(string vert, string frag, string what)
+        {
+            var spirv = rd.ShaderCompileSpirVFromSource(new RDShaderSource { Language = RenderingDevice.ShaderLanguage.Glsl, SourceVertex = vert, SourceFragment = frag });
+            string error = $"{spirv.CompileErrorVertex} {spirv.CompileErrorFragment}".Trim();
+            var sh = error.Length == 0 ? rd.ShaderCreateFromSpirV(spirv) : default;
+            if (!sh.IsValid) GD.PrintErr($"smoke layer: the {what} shader was not made: {(error.Length > 0 ? error : "the backend refused it")}");
+            return sh;
         }
         _sampler = rd.SamplerCreate(new RDSamplerState { MinFilter = RenderingDevice.SamplerFilter.Nearest, MagFilter = RenderingDevice.SamplerFilter.Nearest, RepeatU = RenderingDevice.SamplerRepeatMode.ClampToEdge, RepeatV = RenderingDevice.SamplerRepeatMode.ClampToEdge });
         _noiseSampler = rd.SamplerCreate(new RDSamplerState { MinFilter = RenderingDevice.SamplerFilter.Linear, MagFilter = RenderingDevice.SamplerFilter.Linear, RepeatU = RenderingDevice.SamplerRepeatMode.Repeat, RepeatV = RenderingDevice.SamplerRepeatMode.Repeat });
@@ -580,6 +658,8 @@ public partial class SmokeLayer : Node3D
         if (_fb.IsValid) rd.FreeRid(_fb);
         if (_t0Rd.IsValid) rd.FreeRid(_t0Rd);
         if (_t1Rd.IsValid) rd.FreeRid(_t1Rd);
+        if (_distFb.IsValid) rd.FreeRid(_distFb);
+        if (_distRd.IsValid) rd.FreeRid(_distRd);
         var fmt = new RDTextureFormat
         {
             Width = (uint)size.X, Height = (uint)size.Y, Format = RenderingDevice.DataFormat.R16G16B16A16Sfloat,
@@ -588,8 +668,15 @@ public partial class SmokeLayer : Node3D
         _t0Rd = rd.TextureCreate(fmt, new RDTextureView());
         _t1Rd = rd.TextureCreate(fmt, new RDTextureView());
         _fb = rd.FramebufferCreate([_t0Rd, _t1Rd]);
+        // the depth pass's distances: metres, full float (a far ridge's tens of kilometres and a near car's centimetres both)
+        _distRd = rd.TextureCreate(new RDTextureFormat
+        {
+            Width = (uint)size.X, Height = (uint)size.Y, Format = RenderingDevice.DataFormat.R32Sfloat,
+            UsageBits = RenderingDevice.TextureUsageBits.ColorAttachmentBit | RenderingDevice.TextureUsageBits.SamplingBit,
+        }, new RDTextureView());
+        _distFb = rd.FramebufferCreate([_distRd]);
         var fbFormat = rd.FramebufferGetFormat(_fb);
-        if (fbFormat != _fbFormat || !_pipelines[0].IsValid)
+        if (fbFormat != _fbFormat || !_pipeline.IsValid)
         {
             var blend = new RDPipelineColorBlendState();
             for (int i = 0; i < 2; i++)
@@ -599,13 +686,22 @@ public partial class SmokeLayer : Node3D
                     SrcColorBlendFactor = RenderingDevice.BlendFactor.One, DstColorBlendFactor = RenderingDevice.BlendFactor.OneMinusSrcAlpha, ColorBlendOp = RenderingDevice.BlendOperation.Add,
                     SrcAlphaBlendFactor = RenderingDevice.BlendFactor.One, DstAlphaBlendFactor = RenderingDevice.BlendFactor.OneMinusSrcAlpha, AlphaBlendOp = RenderingDevice.BlendOperation.Add,
                 });
+            if (_pipeline.IsValid) rd.FreeRid(_pipeline);
+            _pipeline = rd.RenderPipelineCreate(_shader, fbFormat, -1, RenderingDevice.RenderPrimitive.TriangleStrips, new RDPipelineRasterizationState(), new RDPipelineMultisampleState(), new RDPipelineDepthStencilState(), blend);
+            _fbFormat = fbFormat;
+        }
+        var distFormat = rd.FramebufferGetFormat(_distFb);
+        if (distFormat != _distFbFormat || !_distPipelines[0].IsValid)
+        {
+            var plain = new RDPipelineColorBlendState();
+            plain.Attachments.Add(new RDPipelineColorBlendStateAttachment());
             for (int v = 0; v < 2; v++)
             {
-                if (_pipelines[v].IsValid) rd.FreeRid(_pipelines[v]);
-                _pipelines[v] = _shaders[v].IsValid ? rd.RenderPipelineCreate(_shaders[v], fbFormat, -1, RenderingDevice.RenderPrimitive.TriangleStrips, new RDPipelineRasterizationState(), new RDPipelineMultisampleState(), new RDPipelineDepthStencilState(), blend) : default;
+                if (_distPipelines[v].IsValid) rd.FreeRid(_distPipelines[v]);
+                _distPipelines[v] = _distShaders[v].IsValid ? rd.RenderPipelineCreate(_distShaders[v], distFormat, -1, RenderingDevice.RenderPrimitive.Triangles, new RDPipelineRasterizationState(), new RDPipelineMultisampleState(), new RDPipelineDepthStencilState(), plain) : default;
             }
-            if (!_pipelines[1].IsValid && _msaaOk) { _msaaOk = false; GD.PrintErr("smoke layer: no pipeline for the multisampled depth's shader; the engine's resolved depth then"); }
-            _fbFormat = fbFormat;
+            if (!_distPipelines[1].IsValid && _msaaOk) { _msaaOk = false; GD.PrintErr("smoke layer: no pipeline for the multisampled depth's shader; the engine's resolved depth then"); }
+            _distFbFormat = distFormat;
         }
         _size = size;
         _cleared = false;
@@ -628,6 +724,33 @@ public static class SmokeDepth
         int lo = Math.Clamp((int)Math.Floor(px * k), 0, scene - 1);
         int hi = Math.Clamp((int)Math.Ceiling((px + 1) * k) - 1, lo, scene - 1);
         return (lo, hi);
+    }
+
+    /// <summary>
+    /// The layer's pixels the puffs can cover (<paramref name="size"/> the layer's), padded a pixel: each puff (in the layer's
+    /// buffer, <paramref name="stride"/> floats apiece: its world position, then the width of its square) is a square facing the
+    /// camera at one depth, so its corners bound it; one behind the camera draws nothing. Null when none is in front.
+    /// </summary>
+    public static Rect2? Cover(float[] puffs, int stride, int count, Projection view, Projection proj, Vector2I size)
+    {
+        float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+        for (int j = 0; j < count; j++)
+        {
+            int q = j * stride;
+            var v = view * new Vector4(puffs[q], puffs[q + 1], puffs[q + 2], 1f);
+            if (v.Z > -1e-4f) continue;
+            float h = puffs[q + 3] * 0.5f;
+            var a = proj * new Vector4(v.X - h, v.Y - h, v.Z, 1f);
+            var b = proj * new Vector4(v.X + h, v.Y + h, v.Z, 1f);
+            if (a.W <= 0f || b.W <= 0f) continue;
+            float ax = a.X / a.W, ay = a.Y / a.W, bx = b.X / b.W, by = b.Y / b.W;
+            x0 = Math.Min(x0, Math.Min(ax, bx)); x1 = Math.Max(x1, Math.Max(ax, bx));
+            y0 = Math.Min(y0, Math.Min(ay, by)); y1 = Math.Max(y1, Math.Max(ay, by));
+        }
+        if (x0 > x1) return null;
+        float px0 = Math.Clamp(MathF.Floor((x0 + 1f) * 0.5f * size.X) - 1f, 0f, size.X), px1 = Math.Clamp(MathF.Ceiling((x1 + 1f) * 0.5f * size.X) + 1f, 0f, size.X);
+        float py0 = Math.Clamp(MathF.Floor((y0 + 1f) * 0.5f * size.Y) - 1f, 0f, size.Y), py1 = Math.Clamp(MathF.Ceiling((y1 + 1f) * 0.5f * size.Y) + 1f, 0f, size.Y);
+        return px1 > px0 && py1 > py0 ? new Rect2(px0, py0, px1 - px0, py1 - py0) : null;
     }
 
     /// <summary>The scene texels the shader reads in a footprint along one axis (three, spread from first to last).</summary>
@@ -701,13 +824,14 @@ public sealed class MirrorDraw
         count = Math.Min(count, _buf.Length / 16);
         // the mirror looks backward: its far-to-near order is the reverse of the main camera's more often than not, so sort by its own depth
         var ct = cam.GlobalTransform;
-        var key = new float[count]; var idx = new int[count];
+        if (_key.Length < count) { _key = new float[count]; _idx = new int[count]; }   // kept: a new pair a frame was garbage every frame in the cockpit
+        var key = _key; var idx = _idx;
         for (int j = 0; j < count; j++)
         {
             key[j] = ct.Basis.Z.Dot(new Vector3(src[j * 16 + 3], src[j * 16 + 7], src[j * 16 + 11]) - ct.Origin);   // -depth along the view
             idx[j] = j;
         }
-        Array.Sort(key, idx);
+        Array.Sort(key, idx, 0, count);
         for (int j = 0; j < count; j++) Array.Copy(src, idx[j] * 16, _buf, j * 16, 16);
         SmokeLayer.Thin(_buf, count, cam);
         _mat.SetShaderParameter("scene_light", sceneLight);
@@ -720,4 +844,6 @@ public sealed class MirrorDraw
     }
 
     private DirectionalLight3D? _sun;
+    private float[] _key = [];
+    private int[] _idx = [];
 }

@@ -67,7 +67,7 @@ for line in open(sys.argv[1]):
     d = dict(kv.split('=') for kv in res.split())
     if (v, c) not in rows: order.append((v, c))
     rows[(v, c)].append(d)
-keys = ['gpu.total', 'gpu.shadows', 'gpu.depth', 'gpu.ssao', 'gpu.opaque', 'gpu.sky', 'gpu.msaa', 'gpu.transparent', 'gpu.post',
+keys = ['gpu.total', 'gpu.shadows', 'gpu.depth', 'gpu.ssao', 'gpu.opaque', 'gpu.smoke', 'gpu.sky', 'gpu.msaa', 'gpu.transparent', 'gpu.post',
         'cpu.wall', 'cpu.wall.p95', 'cpu.nodes', 'cpu.nodes.p95', 'cpu.sim', 'cpu.terrain', 'cpu.render', 'prims_k', 'draws']
 print('view\tconfig\truns\t' + '\t'.join(keys))
 for v, c in order:

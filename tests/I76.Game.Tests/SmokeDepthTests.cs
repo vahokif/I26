@@ -70,4 +70,49 @@ public class SmokeDepthTests
     {
         Assert.Equal(samples, SmokeDepth.Samples(msaa, (int)made));
     }
+
+    // the depth pass runs only over the layer's pixels the puffs cover (SmokeDepth.Cover): a puff (12 floats: position, width, ...)
+    // straight ahead covers the middle, one behind the camera nothing, two together their union
+    private static readonly Projection Persp = new Projection(new Vector4(1, 0, 0, 0), new Vector4(0, -1, 0, 0), new Vector4(0, 0, -0.5f, 0), new Vector4(0, 0, 0.5f, 1))
+        * Projection.CreatePerspective(70, 16f / 9f, 0.25f, 20000f, false);
+    private static readonly Vector2I Layer = new(752, 501);
+
+    private static float[] Puffs(params (float X, float Y, float Z, float Size)[] p)
+    {
+        var a = new float[p.Length * 12];
+        for (int i = 0; i < p.Length; i++) (a[i * 12], a[i * 12 + 1], a[i * 12 + 2], a[i * 12 + 3]) = p[i];
+        return a;
+    }
+
+    [Fact]
+    public void APuffAheadCoversTheMiddle()
+    {
+        var r = SmokeDepth.Cover(Puffs((0, 0, -10, 2)), 12, 1, Projection.Identity, Persp, Layer)!.Value;
+        Assert.InRange(r.GetCenter().X, Layer.X / 2 - 2, Layer.X / 2 + 2);
+        Assert.InRange(r.GetCenter().Y, Layer.Y / 2 - 2, Layer.Y / 2 + 2);
+        // 2 m at 10 m under a 70 degree field of view: about a seventh of the height, and a pixel more each side
+        float expect = 2f / (2f * 10f * MathF.Tan(MathF.PI * 35f / 180f)) * Layer.Y;
+        Assert.InRange(r.Size.Y, expect, expect + 5f);
+    }
+
+    [Fact]
+    public void APuffBehindCoversNothing()
+    {
+        Assert.Null(SmokeDepth.Cover(Puffs((0, 0, 10, 2)), 12, 1, Projection.Identity, Persp, Layer));
+        Assert.Null(SmokeDepth.Cover(Puffs(), 12, 0, Projection.Identity, Persp, Layer));
+    }
+
+    [Fact]
+    public void PuffsCoverTheirUnionInsideTheLayer()
+    {
+        var one = SmokeDepth.Cover(Puffs((-3, 1, -10, 1)), 12, 1, Projection.Identity, Persp, Layer)!.Value;
+        var two = SmokeDepth.Cover(Puffs((4, -2, -12, 1)), 12, 1, Projection.Identity, Persp, Layer)!.Value;
+        var both = SmokeDepth.Cover(Puffs((-3, 1, -10, 1), (4, -2, -12, 1)), 12, 2, Projection.Identity, Persp, Layer)!.Value;
+        Assert.Equal(one.Merge(two), both);
+        // the first is up and left: the scene's projection draws y down
+        Assert.True(one.GetCenter().X < Layer.X / 2 && one.GetCenter().Y < Layer.Y / 2);
+        // one at the camera's side reaching off the layer is clipped to it
+        var edge = SmokeDepth.Cover(Puffs((0, 0, -1, 30)), 12, 1, Projection.Identity, Persp, Layer)!.Value;
+        Assert.Equal(new Rect2(0, 0, Layer.X, Layer.Y), edge);
+    }
 }

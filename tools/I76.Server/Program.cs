@@ -43,6 +43,8 @@ using I76.Server;
 //                         is the same arena. [--once] the server exits after one melee. [--round-pause 15] seconds of standings.
 //       [--map-minutes N] with --rotate: the rotation moves on every N minutes (1-1440) of play, whatever the rounds; a round that
 //                         ends before is the same arena again. Players may vote more time (/extend). The clock stands still while nobody is there.
+//       [--max-extend 30] the most minutes (0-240) /extend votes add to one map in all; 0: none. [--no-votes] the players' votes
+//                         (/next, /previous, /random, /extend, /retry, /yes, /no, a /maps pick) are answered as off.
 // Players' chat commands (docs/multiplayer.md "Chat commands and votes"): /help, /map, /maps [search], /go, /next, /previous,
 // /random, /extend N, /yes, /no. A line starting with / is not relayed; the answer goes to its sender alone, the server's lines as
 // "*** " notices. A vote passes on more than half of the players connected within 30 s. The server announces the time left
@@ -91,7 +93,7 @@ string? Arg(string name) => a.IndexOf(name) is >= 0 and var i && i + 1 < a.Count
 int IntArg(string name, int d) => Arg(name) is { } s ? int.Parse(s, CultureInfo.InvariantCulture) : d;
 if (a.Contains("--help") || a.Contains("-h"))
 {
-    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--map-minutes N] [--once] [--round-pause 15] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--control-status-on-request|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry] [--spectator-feed] [--spectator-readers 4] [--spectator-rate 256]");
+    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--map-minutes N] [--max-extend 30] [--no-votes] [--once] [--round-pause 15] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--control-status-on-request|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry] [--spectator-feed] [--spectator-readers 4] [--spectator-rate 256]");
     return 0;
 }
 if (new[] { "--control-status", "--control-status-on-request", "--no-control-status" }.Count(a.Contains) > 1)
@@ -171,6 +173,8 @@ var o = new ServerOptions
     LobbyMinPlayers = Math.Clamp(IntArg("--start-when", 1), 1, Protocol.MaxCoopSeats),
     Rotation = coop is null ? rotation : [],
     MapMinutes = IntArg("--map-minutes", 0),
+    ExtendCapMinutes = Math.Clamp(IntArg("--max-extend", 30), 0, 240),
+    Votes = !a.Contains("--no-votes"),
     Rounds = coop is null && !a.Contains("--once"),
     RoundPause = Math.Clamp(IntArg("--round-pause", 15), 1, 255),
     Port = IntArg("--port", Protocol.DefaultPort),

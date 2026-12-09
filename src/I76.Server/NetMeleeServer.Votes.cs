@@ -15,6 +15,7 @@ public sealed partial class NetMeleeServer
 {
     public const double VoteSeconds = 30;
     public const int MaxExtendMinutes = 15;
+    public const string VotesOff = "Votes are off on this server.";
     // two lines, each within the chat's Protocol.MaxChat
     public const string ChatHelp = "Commands: /map, /maps [search], /time, /go, /next, /previous, /random, /extend 1-15, /retry, /yes, /no.";
     public const string DriverHelp = "Your driving: /stats (this map), /last (your last life), /car (your build). /help repeats this.";
@@ -33,6 +34,8 @@ public sealed partial class NetMeleeServer
     /// <summary>Seconds played on this map with somebody there, and the minutes voted on top of <see cref="ServerOptions.MapMinutes"/>.</summary>
     private double _mapPlayed, _mapClockAt;
     private int _mapExtension;
+    /// <summary>The minutes the players' /extend votes added to this map's timer, against <see cref="ServerOptions.ExtendCapMinutes"/>.</summary>
+    private int _votedExtension;
     private TimeSpan _previousMapLeft = TimeSpan.MaxValue, _previousMatchLeft = TimeSpan.MaxValue;
     private TimeSpan MapLeft => TimeSpan.FromSeconds((Options.MapMinutes + _mapExtension) * 60.0 - _mapPlayed);
 
@@ -122,6 +125,7 @@ public sealed partial class NetMeleeServer
             case "/next" or "/previous" or "/random" or "/extend" or "/retry" or "/yes" or "/no": break;
             default: reply("Unknown command. Type /help for the list."); return;
         }
+        if (!Options.Votes) { reply(VotesOff); return; }
         ExpireMapVote();
         if (cmd is "/yes" or "/no")
         {
@@ -155,6 +159,8 @@ public sealed partial class NetMeleeServer
             if (!MapTimed) { reply("This room has no map timer to extend."); return; }
             if (words.Length != 2 || !int.TryParse(words[1], NumberStyles.None, CultureInfo.InvariantCulture, out minutes) || minutes is < 1 or > MaxExtendMinutes)
             { reply($"Usage: /extend N (1-{MaxExtendMinutes} whole minutes)."); return; }
+            int left = Math.Max(0, Options.ExtendCapMinutes - _votedExtension);
+            if (minutes > left) { reply(left == 0 ? "No more time can be added to this map." : $"At most {left} more min can be added to this map."); return; }
         }
         else
         {
@@ -173,6 +179,7 @@ public sealed partial class NetMeleeServer
 
     private void StartMapVote(NetPeer peer, string name, Action<string> reply, int minutes, string? target, string proposal, bool retry = false)
     {
+        if (!Options.Votes) { reply(VotesOff); return; }
         ExpireMapVote();
         if (MapIsEnding()) { reply(retry ? "The mission is over." : "This map is ending. Try again on the next map."); return; }
         if (_mapVote is { } open) { reply($"A vote for {open.Proposal} is open. Vote /yes or /no."); return; }
@@ -228,6 +235,7 @@ public sealed partial class NetMeleeServer
         else
         {
             _mapExtension += vote.Minutes;
+            _votedExtension += vote.Minutes;
             _previousMapLeft = MapLeft;
             long seconds = (long)Math.Ceiling(MapLeft.TotalSeconds);
             Announce($"Vote passed ({yes}/{players}). Added {vote.Minutes} min; {seconds / 60}m {seconds % 60:00}s until the next map.");
@@ -305,6 +313,7 @@ public sealed partial class NetMeleeServer
         _mapVote = null;
         _mapPlayed = 0;
         _mapExtension = 0;
+        _votedExtension = 0;
         _previousMapLeft = _previousMatchLeft = TimeSpan.MaxValue;
     }
 }

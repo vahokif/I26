@@ -1315,7 +1315,7 @@ commands is held to the chat's own rate (5 lines in 5 s).
 | `/car` | the sender's build ratings as the observation's `DriverPerformance` gives them: weight, power and lb/hp, flat-road top speed, forward armour stripped and fire damage a second |
 | `/go` | a ten second countdown to a race start agreed in chat (below) |
 | `/next`, `/previous`, `/random` | proposes the rotation's next or previous arena, or another at random; with no rotation there is none |
-| `/extend N` | proposes N more minutes (1–15) of a timed rotation (`--map-minutes`) |
+| `/extend N` | proposes N more minutes (1–15) of a timed rotation (`--map-minutes`), up to `--max-extend` minutes (30 by default, 0–240; 0: none) added to one map in all; a proposal past it is refused with the minutes left. The total starts again with the map's timer. The supervisor's `extend` (docs/server-control.md, `AdminExtend`) is an administrator's and outside the cap |
 | `/retry` | in a co-op mission being played, proposes playing it again from the start |
 | `/yes`, `/no` | votes on the open proposal |
 
@@ -1323,7 +1323,8 @@ commands is held to the chat's own rate (5 lines in 5 s).
   lobby; server bots are not players) have said yes, the proposer's yes counted, so a player alone passes it at once; it is
   rejected as soon as the no votes leave no majority possible, and closes unchanged after 30 s, when the map ends, or with no
   yes left (the proposer gone). A player whose proposal was rejected or ran out proposes again only 30 s later, so one
-  player cannot keep the vote taken. A map voted for is the next round at once (`StartNextRound` with the map: everyone carried as
+  player cannot keep the vote taken. With `--no-votes` (`ServerOptions.Votes`) the vote commands and a `/maps` pick answer
+  "Votes are off on this server." and nothing is proposed; the other commands work as ever. A map voted for is the next round at once (`StartNextRound` with the map: everyone carried as
   between rounds, `NextRound` then the accept, no pause), its kind and goal as the rotation's would bring; the rotation carries
   on from it. If it cannot be built the game goes on unchanged. Proposals are announced to everyone with the count to pass.
   Every seat is dealt before any accept is written, so each accept names every player's car. The new round's seats ignore

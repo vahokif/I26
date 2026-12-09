@@ -135,6 +135,10 @@ public sealed record ServerOptions
     /// when a round ends. Players may vote to extend it (<c>/extend</c>).
     /// </summary>
     public int MapMinutes { get; init; }
+    /// <summary>The players' votes (/next, /previous, /random, /extend, /retry, a /maps pick) are taken (I26's; --no-votes: off).</summary>
+    public bool Votes { get; init; } = true;
+    /// <summary>The most minutes the players' /extend votes add to one map's timer in all (--max-extend, I26's; 0: none).</summary>
+    public int ExtendCapMinutes { get; init; } = 30;
     /// <summary>Tells this game from others in a session list (a LAN game answers both its LAN and loopback queries).</summary>
     public ulong SessionId { get; init; } = (ulong)Random.Shared.NextInt64();
     /// <summary>

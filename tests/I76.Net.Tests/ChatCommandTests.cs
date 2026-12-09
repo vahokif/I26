@@ -285,6 +285,66 @@ public class ChatCommandTests(ITestOutputHelper output)
         Assert.Equal(1u, g.Server.Invoke(h => h.Seats.Single().Inputs.LastReceived));
     }
 
+    /// <summary>--max-extend: the /extend votes add at most so many minutes to a map in all; the total starts again with the next map.</summary>
+    [Fact]
+    public void ExtendIsCappedPerMap()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using (var g = new Room(Versus(install, "m01", "m01", "m05") with { MapMinutes = 1, ExtendCapMinutes = 20 }, output))
+        {
+            var ann = g.Join("Ann");
+            ann.SendChat("/extend 15");
+            Assert.True(g.Wait(() => Saw(ann, "*** Vote passed (1/1). Added 15 min; ")));
+            ann.SendChat("/extend 10");
+            Assert.True(g.Wait(() => Saw(ann, "*** At most 5 more min can be added to this map.")));
+            ann.SendChat("/extend 5");
+            Assert.True(g.Wait(() => Saw(ann, "*** Vote passed (1/1). Added 5 min; ")));
+            g.Pump((int)(ChatLimiter.Window * 1000) + 200);   // past the chat's rate
+            ann.SendChat("/extend 1");
+            Assert.True(g.Wait(() => Saw(ann, "*** No more time can be added to this map.")));
+            // the next map (its client's lines start again) starts with the whole cap again
+            g.Server.PlayMapFor(21 * 60 + 5);
+            Assert.True(g.Wait(() => ann.Rounds == 1 && ann.State == ClientState.Joined));
+            ann.SendChat("/extend 15");
+            Assert.True(g.Wait(() => Saw(ann, "*** Vote passed (1/1). Added 15 min; ")));
+        }
+        using (var g = new Room(Versus(install, "m01", "m01", "m05") with { MapMinutes = 1, ExtendCapMinutes = 0 }, output))
+        {
+            var ann = g.Join("Ann");
+            ann.SendChat("/extend 1");
+            Assert.True(g.Wait(() => Saw(ann, "*** No more time can be added to this map.")));
+        }
+    }
+
+    /// <summary>--no-votes: the vote commands and a /maps pick are answered as off and propose nothing; the others still work.</summary>
+    [Fact]
+    public void WithVotesOffNothingIsProposed()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var g = new Room(Versus(install, "m01", "m01", "m05") with { MapMinutes = 5, Votes = false }, output);
+        var ann = g.Join("Ann");
+        var bob = g.Join("Bob", "vcgcour1.vcf");
+        int Off() => Lines(ann).Count(l => l.Text == ServerChat.Label(NetMeleeServer.VotesOff));
+        foreach (var cmd in new[] { "/next", "/previous", "/random", "/extend 5", "/retry" }) ann.SendChat(cmd);
+        Assert.True(g.Wait(() => Off() == 5));
+        g.Pump((int)(ChatLimiter.Window * 1000) + 200);   // past the chat's rate
+        foreach (var cmd in new[] { "/yes", "/no", "/map" }) ann.SendChat(cmd);
+        Assert.True(g.Wait(() => Saw(ann, "*** Now playing ")));
+        Assert.Equal(7, Off());
+        // a pick in the list proposes nothing either
+        var gas = new CarInput { Buttons = CarButtons.ThrottleUp };
+        ann.SendChat("/maps");
+        Assert.True(g.Wait(() => Saw(ann, "*** 1/1 ")));
+        foreach (var input in new[] { default, gas, default, gas, default })
+        {
+            for (int i = 0; i < 5; i++) { ann.SendInput(input); g.Pump(20); }
+        }
+        Assert.True(g.Wait(() => Off() == 8));
+        g.Pump(300);
+        Assert.DoesNotContain(Lines(bob), l => l.Text.Contains("proposes"));
+        Assert.Equal(0, g.Server.Round);
+    }
+
     [Fact]
     public void ExtendAddsToTheTimedRotationWhichThenMovesOn()
     {

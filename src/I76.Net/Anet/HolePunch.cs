@@ -64,6 +64,8 @@ public sealed class AnetHost : IDisposable
     public ushort Karma { get; } = (ushort)Random.Shared.Next(1, 65536);
     public IReadOnlyList<AnetClient> Servers => _clients;
     public event Action<string>? Log;
+    /// <summary>Whether a joiner's probe from this address may be answered with a datagram of this size (the host's rate limit; null: always).</summary>
+    public Func<IPEndPoint, int, bool>? MayAnswer { get; init; }
     /// <summary>Probes answered and REQUEST_OPENs heard (diagnostics, tests).</summary>
     public int Answered, Introductions;
 
@@ -145,7 +147,7 @@ public sealed class AnetHost : IDisposable
     {
         if (!HolePunch.TryRead(data, out var kind, out ushort karma, out uint nonce)) return false;
         if (karma != Karma || kind == HolePunch.Kind.HostProbe) return true;
-        if (kind == HolePunch.Kind.JoinerProbe)
+        if (kind == HolePunch.Kind.JoinerProbe && MayAnswer?.Invoke(from, HolePunch.Size + 1) != false)
         {
             _sendUnconnected(from, HolePunch.Message(HolePunch.Kind.Answer, Karma, nonce));
             Answered++;

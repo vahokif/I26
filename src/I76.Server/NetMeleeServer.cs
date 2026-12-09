@@ -104,8 +104,11 @@ public sealed partial class NetMeleeServer : IDisposable
             // the spectator feed's (docs/spectator-feed.md): answered when it is on, and with it off ignored as any stray datagram
             if (_spectators?.Handle(ep, data, type == UnconnectedMessageType.Broadcast) == true) return;
             if (!Discovery.IsQuery(data)) return;
+            // a few bytes asking for up to a datagram: limited per source and in all, or a forged source has us flood whoever it names
+            if (!QueryLimit.TakeSource(ep.Address)) { QueryRefused(); return; }
             _msg.Clear();
             Info().Write(_msg);
+            if (!QueryLimit.TakeBytes(ep.Address, _msg.Length + 1)) { QueryRefused(); return; }
             _net.SendUnconnectedMessage(_msg.Span, ep);
         };
         if (o.SpectatorFeed)
@@ -269,6 +272,25 @@ public sealed partial class NetMeleeServer : IDisposable
     /// <summary>What each seated peer asked for when it joined (its car and configuration, for the next round's seat).</summary>
     private readonly Dictionary<int, JoinRequest> _joined = [];
     private double _mapCredit, _lastPump;
+
+    /// <summary>The session queries' answers (<see cref="ReplyLimiter.SessionQuery"/>) and the hole punch's (<see cref="ReplyLimiter.PunchAnswer"/>).</summary>
+    public ReplyLimiter QueryLimit { get; } = new(ReplyLimiter.SessionQuery);
+    public ReplyLimiter PunchLimit { get; } = new(ReplyLimiter.PunchAnswer);
+    private double _queryLogAt = double.NegativeInfinity;
+    private long _queryRefusedLogged;
+
+    /// <summary>A query left unanswered by the limits: said in the log at most once a minute, with how many since.</summary>
+    private void QueryRefused()
+    {
+        double now = QueryLimit.Now;
+        if (now - _queryLogAt < 60) return;
+        long refused = QueryLimit.Refused + PunchLimit.Refused;
+        Log?.Invoke($"unanswered queries over the rate limit: {refused - _queryRefusedLogged} since the last report");
+        (_queryLogAt, _queryRefusedLogged) = (now, refused);
+    }
+
+    private bool Refused() { QueryRefused(); return false; }
+
     private static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency * NetClock.Scale;
     /// <summary>Bytes of custom maps sent, and the clients that finished a download.</summary>
     public long MapBytes;
@@ -1006,7 +1028,10 @@ public sealed partial class NetMeleeServer : IDisposable
             _anetServers = [.. servers];
             Anet?.Dispose();
             Anet = new AnetHost(new LiteNetAnetTransport(_net, _layer), _anetServers, () => Describe(nitro),
-                (ep, d) => _net.SendUnconnectedMessage(d, ep), privateOverride: privateOverride);
+                (ep, d) => _net.SendUnconnectedMessage(d, ep), privateOverride: privateOverride)
+            {
+                MayAnswer = (ep, n) => PunchLimit.Allow(ep.Address, n) || Refused(),
+            };
             Anet.Log += m => Log?.Invoke($"anet: {m}");
         }
     }

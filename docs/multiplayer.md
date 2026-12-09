@@ -1660,6 +1660,19 @@ shows on a LAN roster. An address given by name is looked up once, in the backgr
 until it is found, and `NotFound` says when it was not), so a slow name server never holds up the form. The internet roster
 runs one `SessionBrowser` per address book entry (`ServerBrowser`, above).
 
+**Rate limits** (`ReplyLimiter`, `src/I76.Net/ReplyLimiter.cs`). The query is a few bytes and its answer up to a datagram, sent to
+whatever source the query names: unlimited, a forged source would have the host flood a victim with about a hundred times the bytes
+sent. So a host (i26-server and the listen server alike) answers each source (an IPv4 address; an IPv6 /64, which one site picks the
+rest of freely) 8 times a second after a burst of 16, and all sources together 128 KiB a second (a second's worth at once: about 100
+full answers a second, several times that of a usual size); a query over either is not answered, and the log says how many once a
+minute at most. The joiner's hole punch probe (below, "The hole punch") is answered under the same rule (10 a second after 20, 16 KiB/s
+in all; the answer is no bigger than the probe). Loopback is not limited. The table of sources is bounded: a source idle long enough
+for its bucket to be full again (2 s) is forgotten, and past 4096 the longest idle goes. A roster asks each game once a second per
+entry, a listed game at its address too, and the LAN search once a second, so one player is a few a second at most, and several
+behind one NAT stay under the limit; nothing changed on the wire, so older builds are answered as before. The other unconnected
+replies are not queries anyone can make: a host migration probe needs the game's secret token, and the spectator feed has its cookie
+(docs/spectator-feed.md). Tests: `ReplyLimiterTests`.
+
 ### Game passwords
 
 A game may have a password (protocol 12). Blank is an open game; the password is never saved (not in shell.cfg or any

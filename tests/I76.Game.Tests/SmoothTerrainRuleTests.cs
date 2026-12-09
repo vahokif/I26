@@ -32,6 +32,23 @@ public class SmoothTerrainRuleTests
         Assert.False(SmoothTerrainRule.For(Accept(false), null, true, () => true));
     }
 
+    /// <summary>A new player's single-player game (the map editor's playtest too) plays on the smoothed ground; --no-smooth-terrain turns it off.</summary>
+    [Fact]
+    public void ANewPlayersGameIsOn()
+    {
+        Assert.True(SmoothTerrainRule.For(null, null, null, () => new I76.Game.Shell.ShellSettings().SmoothTerrain));
+        Assert.False(SmoothTerrainRule.For(null, null, false, () => new I76.Game.Shell.ShellSettings().SmoothTerrain));
+    }
+
+    /// <summary>A join accept that never set the rule reads off (the original's ground), whatever the joiner's own default.</summary>
+    [Fact]
+    public void AnAcceptWithoutTheRuleIsOff()
+    {
+        var accept = new JoinAccept(2, 17, "m05", 1234, "vppirna1.vcf", false, 0, 0, 5, [], []);
+        Assert.False(accept.SmoothTerrain);
+        Assert.False(SmoothTerrainRule.For(accept, null, null, () => new I76.Game.Shell.ShellSettings().SmoothTerrain));
+    }
+
     [InstallFact]
     public void ARestoreDrawsTheSnapshotsTerrain()
     {

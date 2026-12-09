@@ -106,6 +106,23 @@ public class DiscoveryTests
         Assert.False(SessionInfo.TryRead(w.Span[..^1])!.SmoothTerrain);
     }
 
+    /// <summary>
+    /// Smooth Terrain is on by default for a new game, but a host that does not say keeps the old meaning: an older host's answer (no
+    /// byte) and a listing that never set it read as off, while a host's off and on both come through.
+    /// </summary>
+    [Fact]
+    public void AHostThatDoesNotSaySmoothTerrainIsOff()
+    {
+        Assert.False(new SessionInfo(1, Protocol.Version, "g", "t01", 1, 4, false, false, 0, 0, false, []).SmoothTerrain);
+        foreach (bool on in new[] { false, true })
+        {
+            var w = new NetWriter();
+            new SessionInfo(1, Protocol.Version, "g", "t01", 1, 4, false, false, 0, 0, false, [], SmoothTerrain: on).Write(w);
+            Assert.Equal(on, SessionInfo.TryRead(w.Span)!.SmoothTerrain);
+            Assert.False(SessionInfo.TryRead(w.Span[..^1])!.SmoothTerrain);   // a protocol 25-27 host's answer ends before it
+        }
+    }
+
     [Fact]
     public void SessionInfoRoundTrips()
     {

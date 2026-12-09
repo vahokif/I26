@@ -110,6 +110,22 @@ public class SmoothTerrainTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The game's default is on, the simulation's is not: a mission built without the rule (the headless tools, an older caller) is on the
+    /// original's ground, and its snapshot says off, so a savestate never made with the rule reads as off.
+    /// </summary>
+    [Fact]
+    public void ABuildWithoutTheRuleIsOff()
+    {
+        if (InstallDir is null) return;
+        var install = new GameInstall(InstallDir);
+        var vfs = new AssetVfs(install);
+        var asm = new ModelAssembler(vfs);
+        var setup = MissionSetup.Build(vfs, new MissionWorld(vfs, asm, install.Resolve("miss16", "a01.msn")!), asm, seed: 7);
+        Assert.False(setup.World.SmoothTerrain);
+        Assert.False(I76.Sim.Save.SnapshotHeader.Read(new SimSession(setup).Snapshot()).SmoothTerrain);
+    }
+
+    /// <summary>
     /// A snapshot's header says its rule (format 20), so the game builds the mission's drawing for it (the smoothed terrain or the classic
     /// one) before restoring the body, which carries it too.
     /// </summary>

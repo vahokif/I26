@@ -251,10 +251,12 @@ by itself in 43 s; Space 3 s after a death was refused, 6.5 s after it brought a
   listing carries it with the host's rules after the makes and models (`SessionInfo.Turrets1997`); the session popup says "Turrets as on
   the 1997 CD". Online the health term is 1 in both builds, so only the rate differs (1.5 against 1.7 rad/s, 6.0 against 6.8 a helicopter's).
 - **Smooth Terrain** (protocol 28): the modern look draws the smoothed terrain and the cars drive and collide on it instead of the
-  original's heightfield (docs/deviations.md "Smooth Terrain"; off by default: the classic terrain over the heightfield). Offline it is Play Options' row; in a network game, melee or
-  co-op, it is the host's: SMOOTH TERRAIN in the host form's GAME OPTIONS (shell.cfg `[port] host_smooth_terrain`, written only
-  when on), `--smooth-terrain` / `--no-smooth-terrain` for a listen host (and a single-player start) and `i26-server --smooth-terrain`
-  (`ServerOptions.SmoothTerrain`, also in the migration's options). The server builds its mission with it (`MissionSetup.Build`'s
+  original's heightfield (docs/deviations.md "Smooth Terrain"; on by default; off: the classic terrain over the heightfield). Offline it is Play Options' row; in a network game, melee or
+  co-op, it is the host's: SMOOTH TERRAIN in the host form's GAME OPTIONS (shell.cfg `[port] host_smooth_terrain`, written on
+  and off; absent, on), `--smooth-terrain` / `--no-smooth-terrain` for a listen host (and a single-player start) and `i26-server`'s,
+  on unless `--no-smooth-terrain` (`--smooth-terrain` is still taken; given both, the later counts; `ServerOptions.SmoothTerrain`,
+  whose own default is off, also in the migration's options). Only a new game's default changed: an older host's listing without
+  the byte still reads as off, and the join accept and a savestate always carry the rule (other protocols and formats are refused). The server builds its mission with it (`MissionSetup.Build`'s
   `smoothTerrain`, `SimWorld.SmoothTerrain`); `JoinAccept.SmoothTerrain` (the last byte) turns it on in the clients' mirrors, whose
   prediction then stands their own car on the same triangles, and decides the terrain each client's game draws (not its own Play Options), and the listing carries it after the restricted specials
   (`SessionInfo.SmoothTerrain`); the session popup says "Smooth terrain". Every machine builds the same ground to the bit (its

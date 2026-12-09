@@ -160,8 +160,8 @@ cornering force (so corrections do not squeal or twitch; a key held past 0.6 s g
 slide by itself, so a car that has stepped out comes back in line with no key held. Off is the original's ramp. The
 throttle keys are the original's either way, and a pad is unaffected.
 
-**Smooth Terrain** (Play Options; off by default, the original's ground): smoother ground and straight cliffs, and the cars drive on
-them. On, the modern look draws the smoothed terrain (a cliff or a bank that runs at a slant or round a curve has a straight or round
+**Smooth Terrain** (Play Options; on by default, off for the original's ground): smoother ground and straight cliffs, and the cars
+drive on them. On, the modern look draws the smoothed terrain (a cliff or a bank that runs at a slant or round a curve has a straight or round
 outline, no sawtooth, and a face as steep as the original's) and the cars drive and collide on it, cliffs and all, instead of the
 original's stepped heightfield. What a car can climb is what it can climb on the original's ground: a wall it cannot climb there it
 cannot climb here, and a ramp it climbs there it still climbs (where straightening a wall would change that, the ground about it is
@@ -170,8 +170,9 @@ within 35 cm (but within two samples of a wall, whose straightened rim and foot 
 classic terrain, which hugs the stepped heightfield the cars drive on. It takes effect from the next mission start, in either look: on,
 the 1997 look draws the same smoothed shape the cars drive on, with its own texture, light and roads (off, the original's height grid,
 as always), and a network game plays and draws the host's choice (GAME
-OPTIONS' SMOOTH TERRAIN). A checkpoint or savestate keeps the ground it was made on, and draws it. The map editor draws the terrain of
-Play Options' setting.
+OPTIONS' SMOOTH TERRAIN, on by default too). A checkpoint or savestate keeps the ground it was made on, and draws it. The map editor
+draws the terrain of Play Options' setting, and its playtest plays it. Turned off, it stays off: the settings keep the choice either
+way (a settings file from before, which kept it only when on, comes up on).
 
 **Auto Reverse.** Off by default (Play Options' Auto Reverse row, in the shell and the in-mission Esc menu): hold the
 brake on a stopped car and it shifts into reverse and backs up; hold accelerate while backing up and it brakes, then

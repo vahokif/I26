@@ -217,8 +217,9 @@ public sealed record ServerOptions
     /// </summary>
     public bool Turrets1997 { get; init; }
     /// <summary>
-    /// Smooth Terrain (GAME OPTIONS' SMOOTH TERRAIN, i26-server's --smooth-terrain; docs/deviations.md): the cars drive
-    /// and collide on the modern look's smoothed ground rather than the original's heightfield, and every client draws it. Off by default. Listed in
+    /// Smooth Terrain (GAME OPTIONS' SMOOTH TERRAIN, i26-server's unless --no-smooth-terrain; docs/deviations.md): the cars drive
+    /// and collide on the modern look's smoothed ground rather than the original's heightfield, and every client draws it. Off unless
+    /// set (the simulation's own default, the original's ground); i26-server and the host form set it, on unless turned off. Listed in
     /// <see cref="SessionInfo.SmoothTerrain"/> and carried in <see cref="JoinAccept.SmoothTerrain"/> for the clients' prediction.
     /// </summary>
     public bool SmoothTerrain { get; init; }

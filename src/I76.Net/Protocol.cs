@@ -358,7 +358,7 @@ public sealed record JoinAccept(byte Slot, int CarSerial, string Arena, uint Ser
         w.Bool(SmoothTerrain);
     }
 
-    /// <summary>The host's Smooth Terrain: the cars drive and collide on the modern look's drawn ground (protocol 28; GAME OPTIONS' SMOOTH TERRAIN, i26-server's --smooth-terrain).</summary>
+    /// <summary>The host's Smooth Terrain: the cars drive and collide on the modern look's drawn ground (protocol 28; GAME OPTIONS' SMOOTH TERRAIN, i26-server's; both on by default). Always on the wire; unset, off.</summary>
     public bool SmoothTerrain { get; init; }
 
     /// <summary>The host's Turrets: the 1997 CD build's turret slew rather than the 1998 build's (protocol 23; the host form's Turrets, i26-server's --turrets-1997).</summary>

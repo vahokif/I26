@@ -4,7 +4,7 @@ using I76.Formats.Mission;
 namespace I76.Formats.Assembly;
 
 /// <summary>
-/// The modern look's classic terrain shape (Smooth Terrain off, the default: <see cref="ModernTerrain"/>), rendering only: the
+/// The modern look's classic terrain shape (Smooth Terrain off: <see cref="ModernTerrain"/>), rendering only: the
 /// simulation keeps the original's bilinear heightfield, which this hugs on every cell a car can reach. Kept as it was before the
 /// smoothed surface (<see cref="TerrainSurface"/>) took its place for Smooth Terrain, to the bit (tests pin its points); its quads all
 /// fold along (i+1, j)–(i, j+1) (<see cref="Folds"/>). A pure function of a point in sample coordinates, so any grid drawn from it

@@ -262,7 +262,7 @@ public sealed class PlayOptionsScreen : ScrollingOverlayScreen
     /// <summary>
     /// The port's Smooth Terrain row (<see cref="ShellSettings.SmoothTerrain"/>): smoother cliffs and ground, and the cars drive on them:
     /// the modern look draws the smoothed terrain and the cars drive and collide on it instead of the original's stepped heightfield
-    /// (off: the classic terrain over that heightfield; docs/deviations.md).
+    /// (on by default; off: the classic terrain over that heightfield; docs/deviations.md).
     /// </summary>
     public const string SmoothTerrainRow = "Smooth Terrain";
     /// <summary>The port's Skip Intro Movies row (<see cref="ShellSettings.SkipIntro"/>) in the front end's and the mission menu's Play Options.</summary>

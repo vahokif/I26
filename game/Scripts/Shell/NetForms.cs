@@ -767,7 +767,7 @@ public sealed partial class MeleeScreen
     /// <summary>GAME OPTIONS' TURRETS: the build whose turret slew the game plays (the popup's value line is short: 1998 or 1997 CD).</summary>
     private OptionRow TurretsRow => new("TURRETS:", true, false, HostFormArt.TurretsShort(Shell.Settings.HostTurrets1997), _ => ToggleTurrets1997());
 
-    /// <summary>GAME OPTIONS' SMOOTH TERRAIN (the port's): the smoothed terrain drawn and the cars on it, the host's decision for every player (off by default).</summary>
+    /// <summary>GAME OPTIONS' SMOOTH TERRAIN (the port's): the smoothed terrain drawn and the cars on it, the host's decision for every player (on by default).</summary>
     private OptionRow SmoothRow => new("SMOOTH TERRAIN", false, Shell.Settings.HostSmoothTerrain, "", _ => ToggleSmoothTerrain());
 
     private IReadOnlyList<OptionRow> OptionRows()
@@ -834,7 +834,7 @@ public sealed partial class MeleeScreen
         rows.Add(new("IGNITION STAYS ON", false, Shell.Settings.IgnitionStaysOn, "", _ => ToggleIgnition()));
         // the port's: the turrets turn as the 1997 CD build's or the 1998 build's (the default)
         rows.Add(TurretsRow);
-        // the port's: the smoothed terrain drawn and the cars driving and colliding on it (docs/deviations.md; off by default)
+        // the port's: the smoothed terrain drawn and the cars driving and colliding on it (docs/deviations.md; on by default)
         rows.Add(SmoothRow);
         // the port's: players the server drives (docs/multiplayer.md "Bots"), up to the free seats, and how well
         rows.Add(new("BOTS:", true, false, $"{Math.Min(_bots, MaxBots):00}", d => _bots = Math.Clamp(Math.Min(_bots, MaxBots) + d, 0, MaxBots)));

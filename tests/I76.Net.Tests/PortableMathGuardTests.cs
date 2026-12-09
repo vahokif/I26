@@ -151,7 +151,8 @@ public class PortableMathGuardTests
     {
         string[] feeding = ["I76.Formats.Assembly.StructureAttach", "I76.Formats.Assembly.OutsideGround", "I76.Formats.DetMath",
             "I76.Formats.Assembly.TerrainSurface", "I76.Formats.Assembly.TerrainSplit", "I76.Formats.Assembly.BlockedSurface",
-            "I76.Formats.Assembly.DrawnGround", "I76.Formats.Assembly.GroundFootprints", "I76.Formats.Assembly.GroundBox"];
+            "I76.Formats.Assembly.DrawnGround", "I76.Formats.Assembly.GroundFootprints", "I76.Formats.Assembly.GroundBox",
+            "I76.Formats.Assembly.TerrainJumps"];
         var bad = Calls(typeof(DetMath).Assembly).Where(c => feeding.Any(f => c.Type == f || c.Type.StartsWith(f + "+") || c.Type.StartsWith(f + ".")))
             .Select(c => $"{c.Type}.{c.Method} calls {c.Callee}").Distinct().ToList();
         Assert.True(bad.Count == 0, string.Join("\n", bad));

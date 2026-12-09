@@ -100,8 +100,8 @@ public class TerrainSurfaceTests(ITestOutputHelper log)
         var surf = new TerrainSurface(w.Terrain, seeds);
         var blobs = surf.ToBlobs();
         static string H(byte[] d) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(d))[..12];
-        // _ht, _open
-        string[] serial = ["FC3C558174ED", "BFF9DCB88C4D"];
+        // _ht (since: a needle beside ground a car drives is left as it is), _open
+        string[] serial = ["163401939BDA", "BFF9DCB88C4D"];
         Assert.Equal(serial, blobs.Skip(1).Take(2).Select(b => H(b.Data)).ToArray());
         Assert.All(blobs[3].Data, b => Assert.Equal(0, b));   // _pin: no objects pin a surface built from seeds alone
         Assert.Equal("3781BE0B42FD", H(blobs[4].Data));       // _rest: the ground the cars come down onto

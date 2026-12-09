@@ -13,7 +13,9 @@ namespace I76.Cli;
 /// How often the player's car leaves the ground on a route: the car alone (no script, no other cars), put at rest on the
 /// route's first point and driven round it by a fixed rule, one row per tick.
 ///
-///   i76 airtime MISSION "x,z x,z ..." [--speed S] [--rate HZ] [--seconds N] [--car X.vcf] [--look R]
+///   i76 airtime MISSION "x,z x,z ..." [--speed S] [--rate HZ] [--seconds N] [--car X.vcf] [--look R] [--smooth]
+///
+/// --smooth drives on Smooth Terrain's drawn ground (<see cref="DrawnGround"/>), else the original's.
 ///
 /// The rule, the same as the original game's follow rule: aim at route point k, take the next one within R (default 20) units;
 /// steer left or right while the heading is more than 0.03 rad off; throttle below S, brake above S + 3.
@@ -32,8 +34,8 @@ public static class Airtime
         string? car = args.IndexOf("--car") is var ci and >= 0 ? args[ci + 1] : null;
         var vfs = new AssetVfs(install);
         var asm = new ModelAssembler(vfs);
-        var w = new MissionWorld(vfs, asm, install.FindMission(mission) ?? throw new FileNotFoundException(mission));
-        var setup = MissionSetup.Build(vfs, w, asm, car, script: false);
+        var w = new MissionWorld(vfs, asm, install.FindMission(mission) ?? throw new FileNotFoundException(mission)) { SmoothTerrain = args.Contains("--smooth") };
+        var setup = MissionSetup.Build(vfs, w, asm, car, script: false, smoothTerrain: w.SmoothTerrain);
         var world = setup.World;
         var v = world.Player!;
         world.Vehicles.RemoveAll(x => x != v);

@@ -141,11 +141,11 @@ public sealed class TerrainReachTests
         var tiles = Map(Step);
         var s = new TerrainSurface(tiles, [new Vector2(50.5f, 100.5f)], links: Bridge);
         var blobs = s.ToBlobs();
-        Assert.Equal(7, blobs.Count);
+        Assert.Equal(8, blobs.Count);
         var back = TerrainSurface.FromBlobs(blobs)!;
         for (double f = 90; f < 150; f += 0.37) Assert.Equal(s.Point(f, f * 0.7 + 20, out _), back.Point(f, f * 0.7 + 20, out _));
-        // a cache of an older version's (more blobs) or a cut one makes no surface
-        Assert.Null(TerrainSurface.FromBlobs(blobs.Take(6).ToList()));
+        // a cache of an older version's (fewer blobs: no lips) or a cut one makes no surface
+        Assert.Null(TerrainSurface.FromBlobs(blobs.Take(7).ToList()));
         Assert.Null(TerrainSurface.FromBlobs([.. blobs, .. blobs.Take(6)]));
     }
 }

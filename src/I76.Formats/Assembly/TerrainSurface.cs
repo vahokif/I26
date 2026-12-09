@@ -124,6 +124,22 @@ public sealed class TerrainSurface : IMapSurface
     /// </summary>
     public const int NearWall = 2;
 
+    /// <summary>
+    /// A ramp's lip (<see cref="Lips"/>): a sample where the ground's slope along one of the grid's eight ways turns down by this many
+    /// degrees or more from the cell before it to the cell after it (the smooth surfaces round it: a car took off lower and flatter, or
+    /// rolled over it): a 20° ramp ending in a metre's drop over the next sample turns 31°, and half the stock maps' natural crests that
+    /// turn 20° or more turn under 33° (`i76 terrainjumps`), so a gentle hill's crest stays smooth ...
+    /// </summary>
+    public const double LipKink = 30;
+    /// <summary>... the ground rising to it by this many degrees or more over the cell before it (a ramp's, not a plateau's rim, which
+    /// straightening moves to its line) ...</summary>
+    public const double LipRise = 5;
+    /// <summary>... and falling this many metres or more to the next sample on (a car at speed flies off it, as <see cref="TerrainJumps"/> reads a lip),
+    /// but no more than <see cref="TerrainJumps.RampDrop"/> unless the ground rises to it over the sample before too (a ramp to a cliff, not a sample's
+    /// bump on a cliff's rim: the samples' teeth along a slanted cliff, which straightening puts on the cliff's line).</summary>
+    public const double LipDrop = 1;
+    private static readonly double LipRiseSlope = DetMath.Tan(LipRise * Math.PI / 180);
+
     private readonly int _sx0, _sz0, _w, _h;
     private readonly float[] _ht;    // filtered heights, metres
     private readonly bool[] _open;   // per cell (indexed like samples; the last row and column unused)
@@ -132,6 +148,8 @@ public sealed class TerrainSurface : IMapSurface
     // per sample: how much the ground is the original's (the bilinear surface) about where straightening it would change what a car
     // reaches (Repair)
     private readonly float[] _keep;
+    // per sample: how much the ground is held on the simulation's as a ramp's lip (Lips, and JumpRepair where a jump still changed)
+    private readonly float[] _lip;
     private readonly float[] _holds; // capsules held on the simulation's ground: A.x, A.z, B.x, B.z, radius, gentle-only (1) per capsule (samples)
     // derived from _ht (not cached: made again from it): per cell, gentle (no steeper than WallGradient anywhere) and its steepest
     // gradient (rise per run); per sample, how far gentle ground may stand off the simulation's (GradeRoom, Gap)
@@ -172,7 +190,7 @@ public sealed class TerrainSurface : IMapSurface
     public string? Key { get; set; }
 
     /// <summary>Changes with anything that changes the surface's arrays: cached surfaces (<see cref="CacheKey"/>) are keyed by it.</summary>
-    public const int Version = 12;
+    public const int Version = 13;
 
     /// <summary>Samples of the outside ground the surface holds round the map's bounds (<see cref="OutsideGround"/>): the cubic and the filters reach this far.</summary>
     public const int OutsidePad = 8;
@@ -200,27 +218,27 @@ public sealed class TerrainSurface : IMapSurface
     {
         static byte[] B<T>(T[] a) where T : unmanaged => System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan()).ToArray();
         var head = new int[] { _sx0, _sz0, _w, _h, _openCount };
-        return [new(0, 0, B(head)), new(1, 0, B(_ht)), new(2, 0, B(_open)), new(3, 0, B(_pin)), new(4, 0, B(_rest)), new(5, 0, B(_holds)), new(6, 0, B(_keep))];
+        return [new(0, 0, B(head)), new(1, 0, B(_ht)), new(2, 0, B(_open)), new(3, 0, B(_pin)), new(4, 0, B(_rest)), new(5, 0, B(_holds)), new(6, 0, B(_keep)), new(7, 0, B(_lip))];
     }
 
     /// <summary>A surface from <see cref="ToBlobs"/>' blobs, or null if they do not fit together.</summary>
     public static TerrainSurface? FromBlobs(IReadOnlyList<BakeCache.Blob> b)
     {
-        if (b.Count != 7 || b[0].Data.Length != 20) return null;
+        if (b.Count != 8 || b[0].Data.Length != 20) return null;
         static T[] A<T>(byte[] d) where T : unmanaged => System.Runtime.InteropServices.MemoryMarshal.Cast<byte, T>(d).ToArray();
         var head = A<int>(b[0].Data);
         long n = (long)head[2] * head[3];
         if (head[2] <= 0 || head[3] <= 0 || b[1].Data.Length != n * 4 || b[2].Data.Length != n || b[3].Data.Length != n || b[4].Data.Length != n
-            || b[5].Data.Length % (HoldStride * 4) != 0 || b[6].Data.Length != n * 4) return null;
-        return new TerrainSurface(head, A<float>(b[1].Data), A<bool>(b[2].Data), A<bool>(b[3].Data), A<bool>(b[4].Data), A<float>(b[5].Data), A<float>(b[6].Data));
+            || b[5].Data.Length % (HoldStride * 4) != 0 || b[6].Data.Length != n * 4 || b[7].Data.Length != n * 4) return null;
+        return new TerrainSurface(head, A<float>(b[1].Data), A<bool>(b[2].Data), A<bool>(b[3].Data), A<bool>(b[4].Data), A<float>(b[5].Data), A<float>(b[6].Data), A<float>(b[7].Data));
     }
 
     private const int HoldStride = 6;
 
-    private TerrainSurface(int[] head, float[] ht, bool[] open, bool[] pin, bool[] rest, float[] holds, float[] keep)
+    private TerrainSurface(int[] head, float[] ht, bool[] open, bool[] pin, bool[] rest, float[] holds, float[] keep, float[] lip)
     {
         (_sx0, _sz0, _w, _h, _openCount) = (head[0], head[1], head[2], head[3], head[4]);
-        (_ht, _open, _pin, _rest, _holds, _keep) = (ht, open, pin, rest, holds, keep);
+        (_ht, _open, _pin, _rest, _holds, _keep, _lip) = (ht, open, pin, rest, holds, keep, lip);
         int n = _w * _h;
         (_gentle, _grade, _room, _pd, _near, _wild) = (new bool[n], new float[n], new float[n], new float[n], new float[n], new float[n]);
         (_lie, _kink) = (new float[n * LieStride], new float[n]);
@@ -294,7 +312,8 @@ public sealed class TerrainSurface : IMapSurface
         {
             for (int x = 0; x < w; x++)
             {
-                // a lone needle is drawn level with its neighbours, as TerrainNode does (docs/deviations.md)
+                // a lone needle is drawn level with its neighbours, as TerrainNode does (docs/deviations.md); but not beside ground a car
+                // drives (Needles, after the fill)
                 int hv = R(x, z), mx = int.MinValue, mn = int.MaxValue;
                 for (int dz = -1; dz <= 1; dz++)
                     for (int dx = -1; dx <= 1; dx++)
@@ -429,6 +448,7 @@ public sealed class TerrainSurface : IMapSurface
                     }
             }
         }
+        Needles(0, 0, _w - 1, _h - 1, R);
         _pin = new bool[n];
         if (pins is not null) Pin(pins, gentle);
         // with the outside ground, a cell with a corner off the tiles is drawn on the simulation's ground, as a pinned one is: the map's
@@ -464,6 +484,8 @@ public sealed class TerrainSurface : IMapSurface
         (_bw, _bh) = ((_w + HoldBucket - 1) / HoldBucket, (_h + HoldBucket - 1) / HoldBucket);
         _bucket = new int[_bw * _bh][];
         _keep = new float[n];
+        _lip = new float[n];
+        Lips(0, 0, _w - 1, _h - 1);
         double tFill = clock.Elapsed.TotalMilliseconds;
         Derived();
         double tDerived = clock.Elapsed.TotalMilliseconds;
@@ -485,6 +507,13 @@ public sealed class TerrainSurface : IMapSurface
     /// <summary>Samples about a way in that opens or closes within which the ground is the original's, and over which that eases out; wider each pass after.</summary>
     public const double RepairReach = 2, RepairEase = 1.5;
     private const int RepairPasses = 4;
+    /// <summary>
+    /// A ramp's lip whose jump the drawn ground still changes by more than this (take-off angle, degrees; height, metres;
+    /// <see cref="TerrainJumps"/>) has the ground about it held (<see cref="Repair"/>): within <see cref="JumpReach"/> samples of the lip
+    /// and its run-up, easing out over one more, a sample wider each pass.
+    /// </summary>
+    public const double JumpAngle = 1, JumpHeight = 0.05, JumpReach = 0.5;
+    private const int JumpPasses = 3;
     /// <summary>What <see cref="Repair"/> did at the build: per pass, the patches it found and where it drew the original's ground (a diagnostic, not cached).</summary>
     public List<string> RepairNotes { get; } = [];
 
@@ -579,8 +608,51 @@ public sealed class TerrainSurface : IMapSurface
             if (!any) break;
             redrawn += Redraw(boxes);
         }
+        // the jumps: where a ramp's lip still takes off differently from the original's (TerrainJumps: a lip Lips did not read at the
+        // samples, a lip of a 1.25 m quad's), the ground about it is held as a lip's, wider each pass
+        double j0 = clock.Elapsed.TotalMilliseconds;
+        int jumps = 0, jumpPasses = 0;
+        double jr = JumpReach;
+        for (int pass = 0; pass < JumpPasses; pass++, jr += 1)
+        {
+            var bad = TerrainJumps.Compare(original, new GroundReach.Grid(original.X0, original.Z0, gw, gh, y), originalReach.Mask)
+                .Where(v => v.Ramp && v.Original is { } o && o.Kink >= LipKink && v.Plane && !v.Within(JumpAngle, JumpHeight)).ToList();
+            jumpPasses++;
+            if (bad.Count == 0) break;
+            var boxes = new List<(int X0, int Z0, int X1, int Z1)>();
+            bool any = false;
+            foreach (var v in bad)
+            {
+                // the lip vertex and its run-up (TerrainJumps.RunSteps quads before it), in sample coordinates
+                var (dx, dz) = v.Step;
+                double lx = rect.X0 + (double)(v.K % gw) / GroundReach.PerSample, lz = rect.Z0 + (double)(v.K / gw) / GroundReach.PerSample;
+                double ux = (double)dx * TerrainJumps.RunSteps / GroundReach.PerSample, uz = (double)dz * TerrainJumps.RunSteps / GroundReach.PerSample;
+                if (pass == 0) jumps++;
+                int bx0 = int.MaxValue, bz0 = int.MaxValue, bx1 = int.MinValue, bz1 = int.MinValue;
+                double r = jr + 1;
+                for (int sz = (int)Math.Floor(Math.Min(lz, lz - uz) - r); sz <= (int)Math.Ceiling(Math.Max(lz, lz - uz) + r); sz++)
+                    for (int sx = (int)Math.Floor(Math.Min(lx, lx - ux) - r); sx <= (int)Math.Ceiling(Math.Max(lx, lx - ux) + r); sx++)
+                    {
+                        int x = sx - _sx0, z = sz - _sz0;
+                        if (x < 0 || z < 0 || x >= _w || z >= _h) continue;
+                        // the distance from the run-up's segment
+                        double ex = sx - lx, ez = sz - lz, l2 = ux * ux + uz * uz;
+                        double t = l2 > 0 ? Math.Clamp(-(ex * ux + ez * uz) / l2, 0, 1) : 0;
+                        double qx = ex + ux * t, qz = ez + uz * t;
+                        float k = (float)(1 - SmoothStep(jr, jr + 1, Math.Sqrt(qx * qx + qz * qz)));
+                        if (k > _lip[z * _w + x])
+                        {
+                            _lip[z * _w + x] = k; any = true;
+                            bx0 = Math.Min(bx0, sx); bx1 = Math.Max(bx1, sx); bz0 = Math.Min(bz0, sz); bz1 = Math.Max(bz1, sz);
+                        }
+                    }
+                if (bx1 >= bx0) boxes.Add((bx0, bz0, bx1, bz1));
+            }
+            if (!any) break;
+            redrawn += Redraw(boxes);
+        }
         RepairReport = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{gw}x{gh} points drawn in {tDraw:0} ms, {passes} compares {tCompare:0} ms, {redrawn} points drawn again, {RepairNotes.Count} patches");
+            $"{gw}x{gh} points drawn in {tDraw:0} ms, {passes} compares {tCompare:0} ms, {redrawn} points drawn again, {RepairNotes.Count} patches; {jumps} lip points held in {jumpPasses} jump passes {clock.Elapsed.TotalMilliseconds - j0:0} ms");
 
         // the points whose cells read a sample of the boxes (sample coordinates, inclusive; two samples about them for the arrays' clamped
         // edge), each once
@@ -869,6 +941,100 @@ public sealed class TerrainSurface : IMapSurface
         });
     }
 
+    /// <summary>
+    /// The needle filter (a lone sample more than 15 m off all eight neighbours drawn level with them, in the constructor and
+    /// <see cref="Refresh"/>) undone over the samples x0..x1, z0..z1 (array coordinates, inclusive) wherever a car drives within a sample
+    /// of the needle (a cell of the 4 × 4 about it open or come down onto): there it is the cars' ground (a fence post, a pit beside the
+    /// road), and the cars met it on the original's. <paramref name="raw"/> is a sample's raw height (array coordinates, clamped).
+    /// </summary>
+    private void Needles(int x0, int z0, int x1, int z1, Func<int, int, int> raw)
+    {
+        int w = _w, hh = _h;
+        x0 = Math.Max(0, x0); z0 = Math.Max(0, z0); x1 = Math.Min(w - 1, x1); z1 = Math.Min(hh - 1, z1);
+        for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                int i = z * w + x;
+                float r = (float)(raw(x, z) * MissionWorld.HeightScale);
+                if (_ht[i] == r) continue;
+                bool drive = false;
+                for (int cz = Math.Max(0, z - 2); cz <= Math.Min(hh - 2, z + 1) && !drive; cz++)
+                    for (int cx = Math.Max(0, x - 2); cx <= Math.Min(w - 2, x + 1); cx++)
+                        if (_open[cz * w + cx] || _rest[cz * w + cx]) { drive = true; break; }
+                if (drive) _ht[i] = r;
+            }
+    }
+
+    private static readonly (int Dx, int Dz)[] LipWays = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)];
+
+    /// <summary>
+    /// The ramps' lips on the ground a car drives (<see cref="_lip"/>, written over the samples x0..x1, z0..z1, array coordinates,
+    /// inclusive): a sample whose ground turns down by <see cref="LipKink"/> or more along one of the grid's eight ways, rising to it by
+    /// <see cref="LipRise"/> or more and falling <see cref="LipDrop"/> or more to the next sample (more than <see cref="TerrainJumps.RampDrop"/>
+    /// only after a run-up, the ground rising over the sample before too), the cell before it drivable (a car
+    /// reaches it, comes down onto it, or it is pinned). The lip and the samples either side of it along that way are held on the
+    /// simulation's ground (1: the cells either side of the lip all over, easing out over the next), as the roads are: the smooth surfaces
+    /// round a ramp's top over a sample or two, and a car took off lower and flatter or rolled over it (`i76 terrainjumps`).
+    /// </summary>
+    private void Lips(int x0, int z0, int x1, int z1)
+    {
+        int w = _w, hh = _h;
+        x0 = Math.Max(0, x0); z0 = Math.Max(0, z0); x1 = Math.Min(w - 1, x1); z1 = Math.Min(hh - 1, z1);
+        if (x1 < x0 || z1 < z0) return;
+        int ax0 = Math.Max(0, x0 - 1), az0 = Math.Max(0, z0 - 1), ax1 = Math.Min(w - 1, x1 + 1), az1 = Math.Min(hh - 1, z1 + 1);
+        int aw = ax1 - ax0 + 1;
+        var ways = new byte[aw * (az1 - az0 + 1)];
+        bool Drive(int cx, int cz) => cx >= 0 && cz >= 0 && cx < w - 1 && cz < hh - 1 && (_open[cz * w + cx] || _rest[cz * w + cx] || _pin[cz * w + cx]);
+        Parallel.For(az0, az1 + 1, z =>
+        {
+            for (int x = ax0; x <= ax1; x++)
+            {
+                byte m = 0;
+                for (int d = 0; d < LipWays.Length; d++)
+                {
+                    var (dx, dz) = LipWays[d];
+                    int xb = x - dx, zb = z - dz, xa = x + dx, za = z + dz;
+                    if (xb < 0 || zb < 0 || xa < 0 || za < 0 || xb >= w || zb >= hh || xa >= w || za >= hh) continue;
+                    double len = dx != 0 && dz != 0 ? Spacing * 1.4142135623730951 : Spacing;
+                    double h0 = _ht[z * w + x], before = (h0 - _ht[zb * w + xb]) / len, after = (_ht[za * w + xa] - h0) / len;
+                    double drop = h0 - _ht[za * w + xa];
+                    // a ramp a car drives up (no steeper than a wall: a wall's top seen from its foot is none)
+                    if (before < LipRiseSlope || before > WallGradient || drop < LipDrop) continue;
+                    if (drop > TerrainJumps.RampDrop)
+                    {
+                        int xc = xb - dx, zc = zb - dz;
+                        if (xc < 0 || zc < 0 || xc >= w || zc >= hh || (_ht[zb * w + xb] - _ht[zc * w + xc]) / len < LipRiseSlope) continue;
+                    }
+                    if ((DetMath.Atan(before) - DetMath.Atan(after)) * (180 / Math.PI) < LipKink) continue;
+                    // the cell (or one of the two cells) between the lip and the sample before it
+                    bool drive = dx != 0 && dz != 0 ? Drive(Math.Min(x, xb), Math.Min(z, zb))
+                        : dx != 0 ? Drive(Math.Min(x, xb), z - 1) || Drive(Math.Min(x, xb), z)
+                        : Drive(x - 1, Math.Min(z, zb)) || Drive(x, Math.Min(z, zb));
+                    if (drive) m |= (byte)(1 << d);
+                }
+                ways[(z - az0) * aw + x - ax0] = m;
+            }
+        });
+        Parallel.For(z0, z1 + 1, z =>
+        {
+            for (int x = x0; x <= x1; x++)
+            {
+                bool lip = ways[(z - az0) * aw + x - ax0] != 0;
+                for (int d = 0; d < LipWays.Length && !lip; d++)
+                {
+                    var (dx, dz) = LipWays[d];
+                    // the sample before a lip along its way, or after it
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        int xx = x + s * dx, zz = z + s * dz;
+                        if (xx >= ax0 && zz >= az0 && xx <= ax1 && zz <= az1 && (ways[(zz - az0) * aw + xx - ax0] & (1 << d)) != 0) { lip = true; break; }
+                    }
+                }
+                _lip[z * w + x] = lip ? 1 : 0;
+            }
+        });
+    }
+
     /// <summary><see cref="_pd"/>: each sample's distance (samples, two chamfer passes) from a pinned cell's corner, up to <see cref="HoldEase"/> + 1.</summary>
     private void PinDistance()
     {
@@ -933,7 +1099,7 @@ public sealed class TerrainSurface : IMapSurface
 
     /// <summary>
     /// The map editor's edit: the samples in the rectangle (global sample coordinates, inclusive) changed in <paramref name="tiles"/>;
-    /// brings every array the drawn surface reads up to date for them and what they reach (the needle filter, the cells, the lie), in
+    /// brings every array the drawn surface reads up to date for them and what they reach (the needle filter, the cells, the lie, the lips), in
     /// place. Reachability is not re-run (no seeds here): inside the edit a gentle cell is open (reached). Returns the rectangle of
     /// samples whose drawn points can have changed (the edit and <see cref="EditReach"/> samples about it).
     /// </summary>
@@ -976,6 +1142,8 @@ public sealed class TerrainSurface : IMapSurface
                 if (open != was) { _open[z * w + x] = open; _openCount += open ? 1 : -1; }
                 _rest[z * w + x] = false;
             }
+        // a needle beside ground a car drives is the cars' ground
+        Needles(a0, b0, a1, b1, Raw);
         // edited ground is straightened again (the repair is the build's, from the seeds)
         for (int z = ez0; z <= ez1; z++) Array.Clear(_keep, z * w + ex0, ex1 - ex0 + 1);
         // a cell's gentleness reads its corners, a sample's room its cells: two samples about the filtered heights; the lie its cells and
@@ -986,6 +1154,9 @@ public sealed class TerrainSurface : IMapSurface
         Lie(l0, m0, l1, m1);
         var (k0, n0, k1, n1) = Box((int)Math.Ceiling(3 * KinkScale) + 2);
         Kinks(k0, n0, k1, n1);
+        // the lips read a sample about a height, and hold a sample about them (the jump repair's held ground there goes: it was the build's)
+        var (p0, q0, p1, q1) = Box(3);
+        Lips(p0, q0, p1, q1);
         return (sx0 - EditReach, sz0 - EditReach, sx1 + EditReach, sz1 + EditReach);
     }
 
@@ -1296,7 +1467,9 @@ public sealed class TerrainSurface : IMapSurface
         var win = WindowAt(fx, fz);
         double b = cell.Lerp(_ht);
         double room = cell.Lerp(_room);
-        double hold = Hold(fx, fz, cell);
+        // a ramp's lip (Lips, and the jump repair's), eased over the cells about it: held as the roads are, then the simulation's ground itself
+        double lip = FreeAll ? 0 : SmoothStep(0, 1, cell.Lerp(_lip));
+        double hold = Math.Max(Hold(fx, fz, cell), lip);
         double s = Smooth(_ht, win);
         // a wall, a bank or a step: the original's, its contours straightened (Flow); a smooth flank (the ground bends little) the
         // B-spline within SmoothGap of the bilinear; between them a blend. About a way straightening would open or close, the original's
@@ -1340,6 +1513,8 @@ public sealed class TerrainSurface : IMapSurface
             double yh = tol > 1e-6 ? b + tol * DetMath.Tanh((s - b) / tol) : b;
             y += (yh - y) * hold;
             shadeY += (s - shadeY) * hold;
+            // a ramp's lip: the simulation's ground itself, its crease where the ramp ends
+            if (lip > 0) y += (b - y) * lip;
         }
         return new Vector3((float)px, (float)y, (float)pz);
     }
@@ -1359,7 +1534,7 @@ public sealed class TerrainSurface : IMapSurface
     /// <summary>
     /// How much the point is held on the simulation's ground (0 to 1): fully within a road's ribbon (and <see cref="RoadMargin"/> past
     /// it), within <see cref="StrictReach"/> of a spawn where the ground is gentle (the room for the cubic there tells), and on a pinned
-    /// cell; easing out over <see cref="HoldEase"/>.
+    /// cell, easing out over <see cref="HoldEase"/>. (A ramp's lip, <see cref="Lips"/>, is held on it too, in <see cref="Point"/>.)
     /// </summary>
     public double Hold(double fx, double fz) => Hold(fx, fz, CellAt(fx, fz));
 

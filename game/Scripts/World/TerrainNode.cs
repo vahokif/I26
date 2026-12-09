@@ -79,10 +79,10 @@ public partial class TerrainNode : Node3D
     /// toward, so the two stay within the morph's reach (but Smooth Terrain's surface, whose steep faces a coarser level stands proud of,
     /// casts from the level drawn). I76_TERRAIN_CASTERS=drawn casts from the drawn level.
     /// </summary>
-    private static readonly bool ShadowCasters = OS.GetEnvironment("I76_TERRAIN_CASTERS") != "drawn";
+    private static readonly bool ShadowCasters = System.Environment.GetEnvironmentVariable("I76_TERRAIN_CASTERS") != "drawn";
     /// <summary>I76_TERRAIN_CASTERS=coarse: Smooth Terrain's surface casts from the next coarser level too (for A/B).</summary>
-    private static readonly bool CoarseCasters = OS.GetEnvironment("I76_TERRAIN_CASTERS") == "coarse";
-    private static readonly int EnvFinest = Math.Clamp(int.TryParse(OS.GetEnvironment("I76_TERRAIN_LOD"), out int fl) ? fl : 0, 0, TerrainLodMesh.Levels - 1);
+    private static readonly bool CoarseCasters = System.Environment.GetEnvironmentVariable("I76_TERRAIN_CASTERS") == "coarse";
+    private static readonly int EnvFinest = Math.Clamp(int.TryParse(System.Environment.GetEnvironmentVariable("I76_TERRAIN_LOD"), out int fl) ? fl : 0, 0, TerrainLodMesh.Levels - 1);
     /// <summary>The coarsest level a chunk casts its sun shadow from: the 5 m grid, as the shadows always were.</summary>
     private const int CasterCoarsest = 2;
     /// <summary>Smooth Terrain: how far (metres) the next coarser level may stand off a chunk's drawn level for it to cast the chunk's shadow.</summary>
@@ -263,7 +263,7 @@ public partial class TerrainNode : Node3D
     }
 
     /// <summary>I76_PAGE_STORE=0: no drawn pages kept on disk (DrawnPageStore).</summary>
-    private static readonly bool PageStoreOn = OS.GetEnvironment("I76_PAGE_STORE") != "0";
+    private static readonly bool PageStoreOn = System.Environment.GetEnvironmentVariable("I76_PAGE_STORE") != "0";
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MissionWorld, Lazy<ITerrainSurface>> Made = new();
 
@@ -624,6 +624,8 @@ public partial class TerrainNode : Node3D
         else if (c.Level < 0) { c.Level = TerrainLodMesh.Levels - 1; c.Mi.Mesh = c.Lod[c.Level]; }
     }
 
+    // (the first use of a static here makes them all, and Drawn1997 uses this one without the engine in the tests: the flags read the
+    // environment through .NET, since OS.GetEnvironment with no engine is a null native call)
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MissionWorld, TerrainNode> Nodes = new();
 
     /// <summary>The terrain node built for the world (what is laid on the 1997 look's ground reads its drawn heights: Drawn1997), or null.</summary>
@@ -635,7 +637,7 @@ public partial class TerrainNode : Node3D
     public I76.Sim.Terrain.Craters? Craters { get; set; }
 
     private readonly HashSet<ChunkState> _cratered = [];
-    private static readonly bool CraterLog = OS.GetEnvironment("I76_CRATER_LOG") == "1";
+    private static readonly bool CraterLog = System.Environment.GetEnvironmentVariable("I76_CRATER_LOG") == "1";
     private readonly Dictionary<(ChunkState C, int L), (Task<TerrainLodMesh> Job, int Ver)> _craterJobs = [];
     /// <summary>The 1997 meshes and levels made again for craters, and the time the levels took off the main thread (ms).</summary>
     public int CraterRebuilds { get; private set; }
@@ -895,10 +897,10 @@ public partial class TerrainNode : Node3D
         StaleChunks = stale;
         if (EditDebug && ++_editFrames % 20 == 0) GD.Print("terrain edit: " + stale + " stale, " + _chunks.Count(c => c.Rebuild is not null) + " jobs, vers " + string.Join(",", _chunks.Where(c => c.Ver > 0).Take(6).Select(c => c.Ver + "/" + c.BuiltVer[Math.Max(c.Level, 0)] + "/L" + c.Level)));
     }
-    private static readonly bool EditDebug = OS.GetEnvironment("I76_EDITOR_DEBUG") == "1";
+    private static readonly bool EditDebug = System.Environment.GetEnvironmentVariable("I76_EDITOR_DEBUG") == "1";
     private int _editFrames;
 
-    private static readonly bool Stats = OS.GetEnvironment("I76_TERRAIN_STATS") == "1";
+    private static readonly bool Stats = System.Environment.GetEnvironmentVariable("I76_TERRAIN_STATS") == "1";
     private int _frames;
 
     private Task? _warm;
@@ -961,7 +963,7 @@ public partial class TerrainNode : Node3D
         }
     }
 
-    private static readonly bool Audit = OS.GetEnvironment("I76_TERRAIN_AUDIT") == "1";
+    private static readonly bool Audit = System.Environment.GetEnvironmentVariable("I76_TERRAIN_AUDIT") == "1";
     private bool _auditBad;
 
     /// <summary>

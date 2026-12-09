@@ -19,7 +19,7 @@ public partial class TerrainNode
     private const double StreamBudgetMs = 3;
 
     private bool _stream;
-    private static readonly bool Dbg = OS.GetEnvironment("I76_STREAM_DEBUG") == "1";
+    private static readonly bool Dbg = System.Environment.GetEnvironmentVariable("I76_STREAM_DEBUG") == "1";
     /// <summary>Whether the chunks come and go with the camera.</summary>
     public bool Streaming => _stream;
 

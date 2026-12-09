@@ -587,6 +587,9 @@ public partial class Main : Node3D
             }
             UpdateScriptCamera();
         }
+        // the clouds at the first tick's time, so that the sky's radiance (redone over a few frames: Incremental) and the cloud shade are
+        // theirs by the first picture, not a step behind it
+        UpdateClouds(0);
         // the plants about the first view, behind the loading card
         _loaded = true;
         MissionBuilder.Trace("first tick done");
@@ -1310,19 +1313,36 @@ public partial class Main : Node3D
     /// </summary>
     private async System.Threading.Tasks.Task GoAfterFirstPicture(bool hold = true)
     {
-        if (hold && HoldToFirstPicture)
-        {
-            GetTree().Paused = true;
-            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            if (!IsInsideTree()) return;
-            _sim?.SkipFrameTime();
-        }
+        // That frame is drawn under black, and the world is first shown the frame after, once the views have run: everything that
+        // follows the camera or the car is set in its views' own frame (the terrain's levels about the view and the shadow casters from
+        // them, the cockpit's panels, head and mirror, the vegetation), and none of it runs while the tree is held. Shown at once, the
+        // first picture had the levels and the cockpit as the load left them, and the next frame swapped them (a hillside metres off
+        // and its shadow, the dashboard jumping).
+        var cover = BlackCover();
+        if (hold && HoldToFirstPicture) GetTree().Paused = true;
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        cover.QueueFree();
+        if (!IsInsideTree()) return;
+        if (hold && HoldToFirstPicture) _sim?.SkipFrameTime();
         HoldGameSound(false);
         GetTree().Paused = false;
         MissionBuilder.Trace("mission going");
         if (WarmCheck) PrintWarmCheck();
         // I76_WARM_CHECK_SHOT=PATH: the first picture of the mission saved, to compare a start with the rehearsal and one without
-        if (System.Environment.GetEnvironmentVariable("I76_WARM_CHECK_SHOT") is { Length: > 0 } shot) GetViewport().GetTexture().GetImage().SavePng(shot);
+        if (System.Environment.GetEnvironmentVariable("I76_WARM_CHECK_SHOT") is { Length: > 0 } shot)
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            if (IsInsideTree()) GetViewport().GetTexture().GetImage().SavePng(shot);
+        }
+    }
+
+    /// <summary>Black over everything (the HUD, the cockpit's panels) for the frame the mission's world is first drawn in.</summary>
+    private CanvasLayer BlackCover()
+    {
+        var layer = new CanvasLayer { Layer = 128, Name = "FirstPictureCover", ProcessMode = ProcessModeEnum.Always };
+        layer.AddChild(new ColorRect { Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Ignore, AnchorRight = 1, AnchorBottom = 1 });
+        AddChild(layer);
+        return layer;
     }
 
     private bool _holdFromTick0;

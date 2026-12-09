@@ -836,6 +836,11 @@ public partial class Main
             // co-op: a tap of the CB key asks the server for a poem (the port's; poetry is off in the original's network games)
             AskPoem = accept.Coop is not null ? () => _sim?.Command(I76.Sim.Session.CarCommands.Poem) : null,
         });
+        // the host's smoothed ground against this machine's (docs/multiplayer.md "The ground"): a mismatch said, not drifted through
+        System.Threading.Tasks.Task.Run(mirror.GroundMismatch).ContinueWith(t =>
+        {
+            if (t.IsCompletedSuccessfully && t.Result is { } why) Callable.From(() => { GD.PrintErr($"network: {why}"); _netHud?.Say(why); }).CallDeferred();
+        });
         _status += accept.Coop is { } cs ? $"\nnetwork co-op {accept.Arena}: seat {cs.Seat}, slot {accept.Slot}, {accept.Car}, {mirror.Cars.Count} cars; Ctrl+F10 leaves"
             : $"\nnetwork melee: slot {accept.Slot}, {accept.Car}, {mirror.Cars.Count} cars; Ctrl+F10 leaves";
     }

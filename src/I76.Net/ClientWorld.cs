@@ -134,6 +134,20 @@ public sealed class ClientWorld
         if (accept.Coop is { } coop) { _seat = coop.Seat; JoinedCoop(coop); }
     }
 
+    /// <summary>
+    /// Why the smoothed ground this mirror's prediction drives on is not the host's (the join accept's <see cref="JoinAccept.GroundHash"/>
+    /// against this machine's own, worked out here), as the player reads it; null when they agree or there is nothing to compare (Smooth
+    /// Terrain off, a host that sent none, a map too big to fingerprint). A mismatch keeps correcting the own car's prediction on the smoothed
+    /// ground, and a host migration to this machine would replay the host's game on another ground.
+    /// </summary>
+    public string? GroundMismatch()
+    {
+        if (_accept.GroundHash is not { } host || !Setup.World.SmoothTerrain || I76.Sim.SimWorld.TerrainOf(Setup.World.Ground) is not { Drawn: { } drawn } terrain) return null;
+        var mine = I76.Formats.Assembly.GroundHash.Of(drawn.Surface, terrain.Tiles);
+        if (mine is null || mine.AsSpan().SequenceEqual(host)) return null;
+        return $"This machine's Smooth Terrain ground differs from the host's (host {I76.Formats.Assembly.GroundHash.Short(host)}, here {I76.Formats.Assembly.GroundHash.Short(mine)}): your car will keep being corrected.";
+    }
+
     /// <summary>This player's seat in a co-op game (the personal camera scene to show), −1 outside one.</summary>
     private int _seat = -1;
 

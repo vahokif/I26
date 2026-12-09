@@ -12,9 +12,9 @@ public class WireTests
     private static readonly I76.Formats.Imaging.CarPaint Red = new(new I76.Formats.Imaging.PaintColour(200, 10, 20), new I76.Formats.Imaging.PaintColour(1, 2, 3), I76.Formats.Imaging.PaintFinish.Metallic);
 
     [Fact]
-    public void TheProtocolIs33()
+    public void TheProtocolIs34()
     {
-        Assert.Equal(33, Protocol.Version);   // 33: a kill told as a wreck made before the client joined (32: the Fuzz-Buster's warning and the restored cut specials; 31: the cars burning with napalm; 30: co-op poems; 29: a melee arena's own vehicles; 28: the host's Smooth Terrain; 27: the co-op lobby's rename, and the sim's portable maths)
+        Assert.Equal(34, Protocol.Version);   // 34: the host's smoothed ground's fingerprint in the join accept (33: a kill told as a wreck made before the client joined (32: the Fuzz-Buster's warning and the restored cut specials; 31: the cars burning with napalm; 30: co-op poems; 29: a melee arena's own vehicles; 28: the host's Smooth Terrain; 27: the co-op lobby's rename, and the sim's portable maths)
         Assert.Equal(25, I76.Sim.Save.SnapshotHeader.CurrentVersion);   // 25: the craters in the ground (24: the napalm burns; 23: a car's handguns by their file)
     }
 
@@ -40,6 +40,13 @@ public class WireTests
             var r3 = new NetReader(w.Span);
             r3.U8();
             Assert.Equal(on, JoinAccept.Read(ref r3).SmoothTerrain);
+            w.Clear();
+            // protocol 34: the smoothed ground's fingerprint, or none
+            var hash = on ? Enumerable.Range(0, 32).Select(i => (byte)(i * 7)).ToArray() : null;
+            (acc with { GroundHash = hash }).Write(w);
+            var r4 = new NetReader(w.Span);
+            r4.U8();
+            Assert.Equal(hash, JoinAccept.Read(ref r4).GroundHash);
             w.Clear();
             var info = new SessionInfo(7, Protocol.Version, "Night", "M05.MSN", 1, 8, false, false, 0, 0, false, [], IgnitionStaysOn: on);
             info.Write(w);
@@ -238,7 +245,7 @@ public class WireTests
         Assert.Equal((11138u, 0xdeadbeefu, 32768u, 0x12345678u), (fp.MapSize, fp.MapCrc, fp.TerrainSize, fp.TerrainCrc));
 
         // the server's rate rides in the accept; one that is not offered is refused, and so is a client of the old protocol
-        Assert.Equal(33, Protocol.Version);
+        Assert.Equal(34, Protocol.Version);
         Assert.Equal(20, acc2.RateHz);
         w.Clear();
         (acc with { RateHz = 60 }).Write(w);

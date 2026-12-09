@@ -388,6 +388,30 @@ public class NetRulesTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.False(new ServerOptions { Install = install }.SmoothTerrain);
     }
 
+    /// <summary>
+    /// The host's smoothed ground's fingerprint rides in the join accept (protocol 34): a client whose own ground is the host's finds
+    /// nothing to say; one whose ground differs (forced here: a fingerprint altered in one bit) says so. Smooth Terrain off: none sent.
+    /// </summary>
+    [Fact]
+    public void AClientWhoseGroundDiffersFromTheHostsSaysSo()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m01", Port = 0, SmoothTerrain = true });
+        Assert.NotNull(server.Host.GroundHash);
+        server.Start();
+        using var a = Connect(server, "Alice");
+        Pump(() => a.State == ClientState.Joined, a);
+        Assert.Equal(server.Host.GroundHash, a.Accept!.GroundHash);
+        Assert.Null(new ClientWorld(HostTests.Mirror("m01"), a.Accept).GroundMismatch());
+        var other = (byte[])a.Accept.GroundHash!.Clone();
+        other[5] ^= 0x10;
+        var why = new ClientWorld(HostTests.Mirror("m01"), a.Accept with { GroundHash = other }).GroundMismatch();
+        Assert.NotNull(why);
+        Assert.Contains("differs from the host's", why);
+        using var off = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m01", Port = 0 });
+        Assert.Null(off.Host.GroundHash);
+    }
+
     private static MeleeClient Connect(NetMeleeServer server, string name)
     {
         var c = new MeleeClient();

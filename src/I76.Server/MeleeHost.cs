@@ -352,6 +352,8 @@ public sealed partial class MeleeHost : IModeHost
     public MapFileSet? MapSet { get; }
     /// <summary>What a client joining is offered before its seat (null for a stock arena: no offer, the accept at once).</summary>
     public MapOffer? MapOffer { get; }
+    /// <summary>The fingerprint of the smoothed ground the cars drive on (<see cref="JoinAccept.GroundHash"/>); null with Smooth Terrain off.</summary>
+    public byte[]? GroundHash { get; }
     /// <summary>The shared map's files' bytes, in the offer's order (read once: what is sent is what was hashed).</summary>
     public IReadOnlyList<byte[]> MapData { get; } = [];
     public IReadOnlyList<Seat> Seats => _seats;
@@ -408,6 +410,8 @@ public sealed partial class MeleeHost : IModeHost
         Setup = Mode.Setup;
         Setup.Combat.TurretSlew1997 = o.Turrets1997;
         Setup.World.SmoothTerrain = o.SmoothTerrain;   // (the modes build with it already: a custom mode's setup too)
+        // the fingerprint of the ground the cars drive on, which the joins carry for the clients to check theirs against
+        if (o.SmoothTerrain && I76.Sim.SimWorld.TerrainOf(Setup.World.Ground)?.Drawn is { } drawn) GroundHash = I76.Formats.Assembly.GroundHash.Of(drawn.Surface, world.Terrain);
         Mode.Start(this);
         Session = new SimSession(Setup, SessionOptions.Network, o.Rate)
         {
@@ -826,7 +830,7 @@ public sealed partial class MeleeHost : IModeHost
         [.. Setup.World.Vehicles.Select(Info)],
         [.. _structureSerial.Where(kv => kv.Key.Destroyed || kv.Key.Thrown || kv.Key.Nodes.Any(n => n.Destroyed)).Select(kv => new StructureState(kv.Value, kv.Key.DestroyedMask()))],
         Mode.Rules.Kind, Mode.Rules.Goal, Mode.Rules.GoalValue, Mode.Rules.CtfTeams, (byte)Session.Rate.Label,
-        Map?.MissionSize ?? 0, Map?.MissionCrc ?? 0, Map?.TerrainSize ?? 0, Map?.TerrainCrc ?? 0, MapSet?.Hash) { Coop = Mode.JoinState(s), Cb = Options.AllowCb, Crosshair = Options.AllowCrosshair, IgnitionStaysOn = Options.IgnitionStaysOn, Turrets1997 = Options.Turrets1997, SmoothTerrain = Options.SmoothTerrain };
+        Map?.MissionSize ?? 0, Map?.MissionCrc ?? 0, Map?.TerrainSize ?? 0, Map?.TerrainCrc ?? 0, MapSet?.Hash) { Coop = Mode.JoinState(s), Cb = Options.AllowCb, Crosshair = Options.AllowCrosshair, IgnitionStaysOn = Options.IgnitionStaysOn, Turrets1997 = Options.Turrets1997, SmoothTerrain = Options.SmoothTerrain, GroundHash = GroundHash };
 
     internal CarInfo? CarInfoFor(int serial) =>
         Setup.World.Vehicles.FirstOrDefault(v => v.NetId != 0 && Id(v) == serial) is { } car ? Info(car) : null;

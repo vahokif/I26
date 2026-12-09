@@ -13,7 +13,7 @@ namespace I76.Net;
 public static class Protocol
 {
     /// <summary>Bumped whenever a message's layout changes; a client of another version is turned away.</summary>
-    public const ushort Version = 33;
+    public const ushort Version = 34;
     /// <summary>The first thing in a join request, so that stray packets are refused before they are read.</summary>
     public const string Magic = "I76N";
     public const int DefaultPort = 7676;
@@ -356,7 +356,16 @@ public sealed record JoinAccept(byte Slot, int CarSerial, string Arena, uint Ser
         w.Bool(Turrets1997);
         // protocol 28: the cars drive on the modern look's drawn ground (the host's Smooth Terrain), for the client's prediction
         w.Bool(SmoothTerrain);
+        // protocol 34: the fingerprint of the host's smoothed ground (GroundHash), for the client to check its own against
+        w.U8((byte)(GroundHash?.Length ?? 0));
+        if (GroundHash is { } g) w.Bytes(g);
     }
+
+    /// <summary>
+    /// The fingerprint of the ground the host's cars drive on with Smooth Terrain (protocol 34, <see cref="I76.Formats.Assembly.GroundHash"/>):
+    /// a client whose own differs says so rather than drifting quietly. Null with Smooth Terrain off, or a map too big to fingerprint.
+    /// </summary>
+    public byte[]? GroundHash { get; init; }
 
     /// <summary>The host's Smooth Terrain: the cars drive and collide on the modern look's drawn ground (protocol 28; GAME OPTIONS' SMOOTH TERRAIN, i26-server's; both on by default). Always on the wire; unset, off.</summary>
     public bool SmoothTerrain { get; init; }
@@ -412,7 +421,10 @@ public sealed record JoinAccept(byte Slot, int CarSerial, string Arena, uint Ser
         bool ignition = r.Bool();
         bool turrets1997 = r.Bool();
         bool smooth = r.Bool();
-        return new JoinAccept(slot, car, arena, tick, def, team, max, limit, respawn, cars, dead, kind, goal, value, teams, hz, mapSize, mapCrc, terSize, terCrc, mapHash) { Coop = coop, Cb = cb, Crosshair = crosshair, IgnitionStaysOn = ignition, Turrets1997 = turrets1997, SmoothTerrain = smooth };
+        int groundLength = r.U8();
+        if (groundLength is not (0 or 32)) throw new WireException($"ground hash of {groundLength} bytes");
+        byte[]? ground = groundLength == 0 ? null : r.Bytes(32).ToArray();
+        return new JoinAccept(slot, car, arena, tick, def, team, max, limit, respawn, cars, dead, kind, goal, value, teams, hz, mapSize, mapCrc, terSize, terCrc, mapHash) { Coop = coop, Cb = cb, Crosshair = crosshair, IgnitionStaysOn = ignition, Turrets1997 = turrets1997, SmoothTerrain = smooth, GroundHash = ground };
     }
 
     /// <summary>The server's simulation rate, which every client runs at.</summary>

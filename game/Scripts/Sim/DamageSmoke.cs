@@ -323,8 +323,10 @@ public partial class DamageSmoke : Node3D
             // a moving car lays its puffs by distance driven (the drawn path), so the trail is a stream at any speed and
             // frame rate; the time rate keeps a parked car smoking
             var here = Coords.ToGame(car.GlobalPosition) + Origin();
-            var was0 = _lastAt.TryGetValue(car, out var w0) ? w0 : here;
-            float driven = (here - was0).Length();
+            var last = _lastAt.TryGetValue(car, out var w0) ? w0 : here;
+            if (SmokeAudit.On && (here - last).Length() > SmokeAudit.Jump) SmokeAudit.Log($"damage smoke of {car.Name}: the car moved {(here - last).Length():0} m in a frame ({last} -> {here})");
+            // a jump (the drawn car came from somewhere else at once) lays no trail along its way
+            var (was0, driven) = DrawnJump.Trail(last, here);
             _lastAt[car] = here;
             float spacing = Mathf.Lerp(StreamSpacing, StreamSpacing * 0.55f, Mathf.Clamp(L / 2f, 0f, 1f)) * (1f + 3f * Math.Max(0f, _liveM / (float)CapM - 0.4f));
             st.Carry += Math.Max(dt * rate * Math.Max(clump, 0.05f), Math.Min(driven, 60f) / spacing * Math.Max(clump, 0.7f));

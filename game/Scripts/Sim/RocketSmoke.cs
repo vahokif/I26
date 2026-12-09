@@ -66,6 +66,7 @@ public partial class RocketSmoke : Node3D
         if (!e.Has) { e.Has = true; e.Last = at; _emitters[key] = e; return; }
         var d = at - e.Last;
         float len = d.Length();
+        if (SmokeAudit.On && len > SmokeAudit.Jump) SmokeAudit.Log($"{Name} trail of {(key is I76.Sim.Weapons.Round r ? $"round kind {r.Kind:x} age {r.Age:0.00} travelled {r.Travelled:0} pos {r.Pos} prev {r.PrevPos}" : key)} strung over {len:0} m in a frame ({e.Last} -> {at})");
         float load = _live / (float)Cap;
         float spacing = Spacing * scale * (1f + 3f * MathF.Max(0f, load - 0.45f));
         e.Carry += len;

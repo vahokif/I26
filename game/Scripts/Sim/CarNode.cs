@@ -972,7 +972,19 @@ public partial class CarNode : Node3D
         var moved = new System.Numerics.Vector3((float)(_pos.X - _prevPos.X), (float)(_pos.Y - _prevPos.Y), (float)(_pos.Z - _prevPos.Z));
         float along = System.Numerics.Vector3.Dot(moved, _rot.Forward);
         if (MathF.Abs(along) < 20f) _roll += along;
+        NoSlideOverJump(moved);
         CaptureAnim();
+    }
+
+    /// <summary>
+    /// A jump (DrawnJump: the build's place to a melee's spawn point at tick 0, a respawn, a script's teleport) is drawn where it lands
+    /// from the frame it happens, not as a slide over the tick from where the car was: the slide drew the car, the camera behind it
+    /// and everything laid along its path (its damage smoke) across the ground between.
+    /// </summary>
+    private void NoSlideOverJump(System.Numerics.Vector3 moved)
+    {
+        if (!DrawnJump.InTick(moved)) return;
+        _prevRot = _rot; _prevPos = _pos;
     }
 
     private double _roll, _prevRoll;

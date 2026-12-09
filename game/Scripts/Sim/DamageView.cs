@@ -58,6 +58,7 @@ public partial class DamageView : Node3D
         AddChild(new TyreDust { Cars = Cars, Origin = Origin, Ground = Ground, Builder = Builder, SceneLight = SceneLight, Name = "TyreDust" });
         AddChild(new SmokeLayer { Name = "SmokeLayer" });   // the modern look's smoke is drawn and composited there, capped
         AddChild(new DamageSmoke { Cars = Cars, Builder = Builder, Origin = Origin, SceneLight = SceneLight, Name = "DamageSmoke" });
+        if (SmokeAudit.On) AddChild(new SmokeAudit { Origin = Origin, Name = "SmokeAudit" });
     }
 
     private Vector3 G(System.Numerics.Vector3 p) => Coords.ToGodot(p - Origin());

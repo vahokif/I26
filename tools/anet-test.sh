@@ -8,6 +8,8 @@
 #     lists the game under the entry's header row (roster.png), and its game popup (popup.png);
 #   a third joins it from the roster through the server's path (on one machine, with no NAT between, the host answers the
 #     joiner's first probe before the introduction; the NAT cases are tests/I76.Net.Tests/Anet).
+#   The host's melee carries on into round 2 (a listen host's always does); there the host leaves (I76_NET_TEST_LEAVE=2) and
+#   the joiner takes the game over (host migration) and leaves it at once (I76_NET_TEST_LEAVE=host), each back on its STANDINGS.
 #   tools/anet-test.sh OUTDIR [seconds]     (I76_INSTALL set; each game runs through tools/shot.sh)
 # Extra arguments for every game come from I76_ANET_ARGS (say --1997). I76_ANET_NAV, I76_ANET_HOST_IN,
 # I76_ANET_ROSTER_IN and I76_ANET_JOIN_IN replace the click scripts, I76_ANET_BOOK the host's address book clicks and
@@ -59,11 +61,11 @@ run() { # run NAME DATA INPUT FRAMES [env...]
         "$here/tools/shot.sh" "$out/$name.png" ${I76_ANET_ARGS:-} > "$out/$name.log" 2>&1
 }
 rm -f "$out"/*.png
-run host "$(user host Taurus 20 1 127.0.0.1)" "$host_in" 120 I76_NET_TEST=2,$seconds & hp=$!
+run host "$(user host Taurus 20 1 127.0.0.1)" "$host_in" 120 I76_NET_TEST=2,$seconds I76_NET_TEST_LEAVE=2 & hp=$!
 # the roster once it lists the game (wait: holds the frames until then), and the game's popup from its arrow
 run roster "$(user roster Skeeter 4 1 127.0.0.1:21157)" "$roster_in" 36
 run popup "$(user roster Skeeter 4 1 127.0.0.1:21157)" "${roster_in};click:${I76_ANET_ARROW:-212,172}@32" 38
-run join "$(user join Jade 4 ${I76_ANET_JOIN_VARIANT:-2} 127.0.0.1:21157)" "$join_in" 120 I76_NET_TEST=2,$seconds & jp=$!
+run join "$(user join Jade 4 ${I76_ANET_JOIN_VARIANT:-2} 127.0.0.1:21157)" "$join_in" 120 I76_NET_TEST=2,$seconds I76_NET_TEST_LEAVE=host & jp=$!
 rc=0
 wait $hp || rc=$?
 wait $jp || rc=$?
@@ -75,6 +77,11 @@ check join "the host answered from 127.0.0.1" "was answered by the host (on one 
 check join "joined as slot 1" "was given the second seat"
 check host "net test: 2 players" "saw both players"
 check join "net test: 2 players" "saw both players"
-check join "back to the shell (2 standings" "came back to its STANDINGS"
-for f in roster popup host_game join_game join; do [ -s "$out/$f.png" ] && echo "     $out/$f.png" || { echo "FAIL no $f.png"; rc=1; }; done
+check host "\[server\] round 2: m05, 2 players carry on" "carried both players into round 2"
+check join "network: the server starts another round (m05)" "went into round 2"
+check host "net test: leaving in round 2" "left in round 2"
+check host "back to the shell (2 standings" "came back to its STANDINGS"
+check join "network: this game took over as host" "took the game over when the host left"
+check join "back to the shell (" "came back to its STANDINGS"
+for f in roster popup host_game host join_game join; do [ -s "$out/$f.png" ] && echo "     $out/$f.png" || { echo "FAIL no $f.png"; rc=1; }; done
 exit $rc

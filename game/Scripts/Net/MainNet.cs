@@ -530,6 +530,13 @@ public partial class Main
             ? (n, p.Length > 1 && int.TryParse(p[1], out int s) ? s : 0) : null;
     private int _netTestFrames;
 
+    /// <summary>
+    /// Test hook, with I76_NET_TEST: I76_NET_TEST_LEAVE=N leaves the game (as Ctrl+F10) once round N's view is saved;
+    /// I76_NET_TEST_LEAVE=host leaves it once this game has taken over as host (host migration). A listen host's melee carries
+    /// on round after round, so tools/lan-test.sh ends its game so.
+    /// </summary>
+    private static readonly string? NetTestLeave = System.Environment.GetEnvironmentVariable("I76_NET_TEST_LEAVE") is { Length: > 0 } l ? l : null;
+
     private void NetTestFrame()
     {
         if (NetTest is not { } t || _opt.Screenshot is null || _netTestFrames > 90) return;
@@ -538,6 +545,11 @@ public partial class Main
         var path = _opt.Screenshot.Replace(".png", "_game.png");
         GetViewport().GetTexture().GetImage().SavePng(path);
         GD.Print($"net test: {players.Count} players ({string.Join(", ", players.Select(x => x.Name))}), {_netWorld?.Cars.Count} cars in the mirror; saved {path}");
+        if (NetTestLeave == $"{_net!.Client.Rounds + 1}")
+        {
+            GD.Print($"net test: leaving in round {_net.Client.Rounds + 1}");
+            BackFromNetwork(NetRows(), null);
+        }
     }
 
     /// <summary>
@@ -651,6 +663,12 @@ public partial class Main
         NetMovie(c);
         // this game took over as host (host migration): the host's prompts and boots are its own now
         if (_netHud is { Server: null } hud && _net.Server is { } taken) { hud.Server = taken; hud.Host = true; }
+        if (NetTest is not null && NetTestLeave == "host" && _net.TookOver)
+        {
+            GD.Print("net test: leaving as the new host");
+            BackFromNetwork(NetRows(), null);
+            return;
+        }
         // the server started another round on this connection: reload as a fresh join, the seat kept
         if (c.Rounds > _roundsAtBuild && c.State is not (ClientState.Disconnected or ClientState.Rejected)) { CarryNetwork(); return; }
         // a server that carries on is waited for (its pause, and some leeway for it to build the next arena)

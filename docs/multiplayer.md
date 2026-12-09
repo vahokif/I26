@@ -1610,9 +1610,10 @@ or the address to join, and the team. Main turns it into what
 `--host-listen` or `--connect` would give and starts the game the same way.
 A host or join that fails goes back to the form with a notice saying why.
 
-**After the game.** Eight seconds after the game over (the HUD shows the final
-scores meanwhile), when the server goes away, or on Ctrl+F10 or Ctrl+Q, the shell comes back
-on STANDINGS (record 28) with every player's row from the last scoreboard,
+**After the game.** A game whose server carries on (a listen host's always, a dedicated server's unless `--once`)
+goes into the next round after the pause ("Rounds" below) and does not come back. Otherwise eight seconds after the
+game over (the HUD shows the final scores meanwhile), and in any game when the server goes away or on Ctrl+F10 or
+Ctrl+Q, the shell comes back on STANDINGS (record 28) with every player's row from the last scoreboard,
 best first. The sheet holds 16 rows; with more players the wheel, Up/Down and PgUp/PgDn page through it ("17-32 of 61" beside DONE). DONE goes back to the form. A server lost before the end also
 says so in a notice.
 
@@ -2707,11 +2708,17 @@ user data):
 - `I76_NET_TEST=2,seconds` holds each game's capture count until both
   players are on the scoreboard, saves each view as `_game.png`, and ends the
   host's melee after that many seconds;
-- both come back to their STANDINGS, captured as the run's screenshot.
+- a listen host's melee carries on ("Rounds"), so after the pause both are
+  carried into round 2 on the same arena;
+- there the host leaves as Ctrl+F10 does (`I76_NET_TEST_LEAVE=2`, once its
+  round 2 view is saved) and comes back to its STANDINGS; the joiner takes the
+  game over (host migration) and leaves it at once (`I76_NET_TEST_LEAVE=host`),
+  back to its STANDINGS too; each STANDINGS is captured as the run's screenshot.
 
 The script checks the logs: the host's listen server, the joiner's join to
-the second seat, both seeing two players, and both back on two standings
-rows.
+the second seat, both seeing two players, both going into round 2, the host
+leaving on two standings rows, and the joiner taking the game over, leaving it
+and coming back to the shell.
 
 `I76_NET_HURT=N` on a `--host-listen` game is for captures of damage. It
 sets the nearest other car down 30 m ahead of the host's and makes it the

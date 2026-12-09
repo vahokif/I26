@@ -17,6 +17,8 @@ public partial class NetSession : Node
     public NetMeleeServer? Server { get; private set; }
     /// <summary>This player's takeover should the host of a client-hosted game leave (docs/multiplayer.md "Host migration").</summary>
     public MigrationStandby? Standby { get; private set; }
+    /// <summary>This game took over as host (host migration).</summary>
+    public bool TookOver { get; private set; }
     private bool _logging;
     private LagProxy? _lag;
 
@@ -84,6 +86,7 @@ public partial class NetSession : Node
             if (Standby.Server is not { } s) return;
             Server?.Dispose();
             Server = s;
+            TookOver = true;
             GD.Print($"network: this game took over as host, on UDP {s.Port}");
         };
     }

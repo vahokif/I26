@@ -178,6 +178,7 @@ Kinds: **capture** (put the game in a known state for a screenshot), **test** (d
 | `I76_CHECKPOINT_RETRY` | test | Choose "Retry from Checkpoint" at that frame, if one is kept (not again in the retry). |
 | `I76_CHECKPOINT_HOLD` | capture | `1`: a retry's restored scene holds still (no ticks, Modern Physics' body held), to be captured against the checkpoint's frame. |
 | `I76_NET_TEST` | test | `players[,seconds]`: run a network game headless-style for a test, then quit. |
+| `I76_NET_TEST_LEAVE` | test | With `I76_NET_TEST`: `N` leaves the network game as Ctrl+F10 does once round N's view is saved; `host` leaves it once this game has taken it over (host migration). `tools/lan-test.sh` ends its listen host's game so, as the melee carries on round after round. |
 | `I76_LOBBY_SHOT` | capture | `PLAYERS[,FRAMES]`: a game in a co-op lobby (`--host-listen --coop M --coop-lobby`, or joining one) saves the screenshot, FRAMES (20) frames after the lobby holds that many players, and quits; a network game does not count frames towards `--quit-after` while it loads. |
 | `I76_NET_TEST_SECONDS` | test | Length of the lossy-network bot test in `I76.Net.Tests` (default a minute). |
 | `I76_NET_LAG` | test | `ms[,loss%[,jitter]]`: join through a local lag and loss proxy (jitter in ms, a tenth of the delay by default). |

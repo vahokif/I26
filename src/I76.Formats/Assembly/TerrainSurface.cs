@@ -190,7 +190,7 @@ public sealed class TerrainSurface : IMapSurface
     public string? Key { get; set; }
 
     /// <summary>Changes with anything that changes the surface's arrays: cached surfaces (<see cref="CacheKey"/>) are keyed by it.</summary>
-    public const int Version = 13;
+    public const int Version = 14;
 
     /// <summary>Samples of the outside ground the surface holds round the map's bounds (<see cref="OutsideGround"/>): the cubic and the filters reach this far.</summary>
     public const int OutsidePad = 8;
@@ -485,9 +485,10 @@ public sealed class TerrainSurface : IMapSurface
         _bucket = new int[_bw * _bh][];
         _keep = new float[n];
         _lip = new float[n];
-        Lips(0, 0, _w - 1, _h - 1);
         double tFill = clock.Elapsed.TotalMilliseconds;
         Derived();
+        // the lips read the lie (Slanted)
+        Lips(0, 0, _w - 1, _h - 1);
         double tDerived = clock.Elapsed.TotalMilliseconds;
         if (seedList is { Count: > 0 } && !FreeAll && RepairOn) Repair(tiles, seedList, links);
         BuildReport = string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -616,7 +617,8 @@ public sealed class TerrainSurface : IMapSurface
         for (int pass = 0; pass < JumpPasses; pass++, jr += 1)
         {
             var bad = TerrainJumps.Compare(original, new GroundReach.Grid(original.X0, original.Z0, gw, gh, y), originalReach.Mask)
-                .Where(v => v.Ramp && v.Original is { } o && o.Kink >= LipKink && v.Plane && !v.Within(JumpAngle, JumpHeight)).ToList();
+                .Where(v => v.Ramp && v.Original is { } o && o.Kink >= LipKink && v.Plane && !v.Within(JumpAngle, JumpHeight)
+                    && !Slanted(rect.X0 + (double)(v.K % gw) / GroundReach.PerSample, rect.Z0 + (double)(v.K / gw) / GroundReach.PerSample)).ToList();
             jumpPasses++;
             if (bad.Count == 0) break;
             var boxes = new List<(int X0, int Z0, int X1, int Z1)>();
@@ -943,9 +945,9 @@ public sealed class TerrainSurface : IMapSurface
 
     /// <summary>
     /// The needle filter (a lone sample more than 15 m off all eight neighbours drawn level with them, in the constructor and
-    /// <see cref="Refresh"/>) undone over the samples x0..x1, z0..z1 (array coordinates, inclusive) wherever a car drives within a sample
-    /// of the needle (a cell of the 4 × 4 about it open or come down onto): there it is the cars' ground (a fence post, a pit beside the
-    /// road), and the cars met it on the original's. <paramref name="raw"/> is a sample's raw height (array coordinates, clamped).
+    /// <see cref="Refresh"/>) undone over the samples x0..x1, z0..z1 (array coordinates, inclusive) where the needle stands amid ground a
+    /// car drives (every cell of the ring about its own four open or come down onto): a fence post or a pit in a lane is the cars'
+    /// ground, which they met on the original's; a spike on a cliff beside a road stays level, as before. <paramref name="raw"/> is a sample's raw height (array coordinates, clamped).
     /// </summary>
     private void Needles(int x0, int z0, int x1, int z1, Func<int, int, int> raw)
     {
@@ -957,13 +959,36 @@ public sealed class TerrainSurface : IMapSurface
                 int i = z * w + x;
                 float r = (float)(raw(x, z) * MissionWorld.HeightScale);
                 if (_ht[i] == r) continue;
-                bool drive = false;
-                for (int cz = Math.Max(0, z - 2); cz <= Math.Min(hh - 2, z + 1) && !drive; cz++)
-                    for (int cx = Math.Max(0, x - 2); cx <= Math.Min(w - 2, x + 1); cx++)
-                        if (_open[cz * w + cx] || _rest[cz * w + cx]) { drive = true; break; }
-                if (drive) _ht[i] = r;
+                // amid driven ground: every cell of the ring about the needle's own four (a post or a pit in a lane), not a spike on a
+                // cliff beside a road, which the filter keeps level as before
+                bool amid = x >= 2 && z >= 2 && x <= w - 3 && z <= hh - 3;
+                for (int cz = z - 2; cz <= z + 1 && amid; cz++)
+                    for (int cx = x - 2; cx <= x + 1; cx++)
+                    {
+                        if (cz >= z - 1 && cz <= z && cx >= x - 1 && cx <= x) continue;
+                        if (!_open[cz * w + cx] && !_rest[cz * w + cx]) { amid = false; break; }
+                    }
+                if (amid) _ht[i] = r;
             }
     }
+
+    /// <summary>
+    /// Whether the ground's steep bands at (fx, fz) run at a slant to the grid (<see cref="Way"/>: one way, coherence over
+    /// <see cref="SlantCoherence"/>, more than <see cref="SlantAngle"/>° off both axes): the samples step a cliff or a bank there, which
+    /// the straightening puts on its line, so a lip there is no ramp to hold (holding it kept the samples' sawtooth: M13's cliffs by
+    /// the road at the first spawn, their rims rising with the ground behind them). A ramp built of terrain runs along the grid.
+    /// </summary>
+    public bool Slanted(double fx, double fz)
+    {
+        var (tx, tz, coh, _) = Way(fx, fz);
+        if (coh < SlantCoherence) return false;
+        double a = Math.Abs(tx), b = Math.Abs(tz);
+        return Math.Min(a, b) * SlantCos > SlantSin * Math.Max(a, b);
+    }
+
+    /// <summary>See <see cref="Slanted"/>.</summary>
+    public const double SlantAngle = 12, SlantCoherence = 0.5;
+    private static readonly double SlantSin = DetMath.Sin(SlantAngle * Math.PI / 180), SlantCos = DetMath.Cos(SlantAngle * Math.PI / 180);
 
     private static readonly (int Dx, int Dz)[] LipWays = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)];
 
@@ -1010,7 +1035,7 @@ public sealed class TerrainSurface : IMapSurface
                     bool drive = dx != 0 && dz != 0 ? Drive(Math.Min(x, xb), Math.Min(z, zb))
                         : dx != 0 ? Drive(Math.Min(x, xb), z - 1) || Drive(Math.Min(x, xb), z)
                         : Drive(x - 1, Math.Min(z, zb)) || Drive(x, Math.Min(z, zb));
-                    if (drive) m |= (byte)(1 << d);
+                    if (drive && !Slanted(_sx0 + x, _sz0 + z)) m |= (byte)(1 << d);
                 }
                 ways[(z - az0) * aw + x - ax0] = m;
             }

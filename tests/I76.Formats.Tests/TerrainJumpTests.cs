@@ -100,7 +100,7 @@ public class TerrainJumpTests(ITestOutputHelper log)
 
     /// <summary>
     /// The community pack's ramp maps (Big Ramp's kickers, Drag Jump's and P15 Stunt's ramps over gaps and drops): every sharp ramp's lip
-    /// with a plane run-up takes off on the drawn ground as on the original's, within the bound (the smooth surfaces had taken Big Ramp's
+    /// with a plane run-up, on ground whose steep bands run along the grid (TerrainSurface.Slanted), takes off on the drawn ground as on the original's, within the bound (the smooth surfaces had taken Big Ramp's
     /// 30° kickers down to level and the cars rolled over them).
     /// </summary>
     [CustomMapsFact]
@@ -113,10 +113,12 @@ public class TerrainJumpTests(ITestOutputHelper log)
             var w = new MissionWorld(vfs, new ModelAssembler(vfs), s.Install.FindMission(name) ?? throw new FileNotFoundException(name));
             var rect = GroundReach.Bounds(w.Terrain);
             var original = GroundReach.Original(w.Terrain, rect);
-            var drawn = GroundReach.Drawn(new DrawnGround(TerrainSurface.ForWorld(w), w.Terrain) { MaxPages = 2048 }, rect);
+            var surf = (TerrainSurface)TerrainSurface.ForWorld(w);
+            var drawn = GroundReach.Drawn(new DrawnGround(surf, w.Terrain) { MaxPages = 2048 }, rect);
             var reach = GroundReach.Reach(original, TerrainSurface.Seeds(w).ToList(), TerrainSurface.Links(w)).Mask;
             var held = TerrainJumps.Compare(original, drawn, reach)
-                .Where(v => v.Ramp && v.Plane && v.Original is { } o && o.Kink >= TerrainSurface.LipKink).ToList();
+                .Where(v => v.Ramp && v.Plane && v.Original is { } o && o.Kink >= TerrainSurface.LipKink
+                    && !surf.Slanted(original.X0 + (double)(v.K % original.W) / GroundReach.PerSample, original.Z0 + (double)(v.K / original.W) / GroundReach.PerSample)).ToList();
             var off = held.Where(v => !v.Within(Angle, Height)).ToList();
             log.WriteLine($"{name}: {held.Count} sharp ramp lip vertices, {off.Count} off");
             Assert.True(held.Count >= 20, $"{name}: {held.Count} lip vertices");

@@ -88,7 +88,8 @@ public static class JumpSurvey
             var lips = TerrainJumps.Survey(original, vs);
             // the vertices Smooth Terrain keeps (TerrainSurface.Lips and its jump repair): a sharp ramp's lip whose run-up is a plane face
             foreach (var v in vs)
-                if (v.Ramp && v.Plane && v.Original is { } o && o.Kink >= TerrainSurface.LipKink && v.Drawn is { } d)
+                if (v.Ramp && v.Plane && v.Original is { } o && o.Kink >= TerrainSurface.LipKink && v.Drawn is { } d
+                    && !(surf is TerrainSurface ts && ts.Slanted(original.X0 + (double)(v.K % original.W) / GroundReach.PerSample, original.Z0 + (double)(v.K / original.W) / GroundReach.PerSample)))
                 {
                     kept++;
                     var k = v.K;
@@ -127,7 +128,7 @@ public static class JumpSurvey
         }
         Console.WriteLine(I($"{maps} surfaces in {clock.Elapsed.TotalSeconds:0} s"));
         Tally("all", _ => true);
-        Console.WriteLine(I($"sharp ramps' lip vertices (turning {TerrainSurface.LipKink}° or more, a plane run-up: held): {kept}; off by more than {TerrainSurface.JumpAngle}° or {TerrainSurface.JumpHeight} m {keptOff}, flying on one ground only {keptLost}; worst take-off {keptA:+0.00;-0.00}° ({keptAt}), height {keptH:+0.000;-0.000} m ({keptHAt})"));
+        Console.WriteLine(I($"sharp ramps' lip vertices (turning {TerrainSurface.LipKink}° or more, a plane run-up, on ground whose bands run along the grid: held): {kept}; off by more than {TerrainSurface.JumpAngle}° or {TerrainSurface.JumpHeight} m {keptOff}, flying on one ground only {keptLost}; worst take-off {keptA:+0.00;-0.00}° ({keptAt}), height {keptH:+0.000;-0.000} m ({keptHAt})"));
         Tally("ramps", l => l.Ramp);
         Tally($"sharp ramps (turning {TerrainSurface.LipKink}° or more, a plane run-up)", l => l.Ramp && l.Plane && l.Original.Kink >= TerrainSurface.LipKink);
         Tally("other ramps (gentler, or a slanted wall's tooth)", l => l.Ramp && !(l.Plane && l.Original.Kink >= TerrainSurface.LipKink));

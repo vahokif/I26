@@ -27,8 +27,8 @@ public class TerrainSpeedupTests(ITestOutputHelper log)
     /// both repair a way in; their keep reaches past the spawns' pages). A change to the surface's shape changes these on purpose.
     /// </summary>
     [InstallTheory]
-    [InlineData("t01", "631AE79CF9221C29")]
-    [InlineData("m13", "181C64B2BF97F2BD")]
+    [InlineData("t01", "BE0F56F402C6DBC8")]
+    [InlineData("m13", "95DFED8A0C3B7ED8")]
     public void TheSurfacesArraysAreAsPinned(string mission, string pinned)
     {
         var surf = (TerrainSurface)ModernTerrain.Of(World(mission), smooth: true).Make();

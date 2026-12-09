@@ -519,6 +519,13 @@ public partial class DamageView : Node3D
                     if (k.Vehicle.IsEmplacement) car.HideWeapon(0);
                     Sound("vexplode.wav", k.Vehicle.Pos.ToVector3(), Ds3d.LoudMinDistance);   // Sound event 7
                     break;
+                case WreckFound f when Cars.TryGetValue(f.Vehicle, out var car):
+                    // a network late joiner's old wreck: the burnt hull, with no explosion and no fire (they were long before)
+                    car.StopEngine();
+                    car.SetWrecked(true);
+                    RebuildLater(car);
+                    if (f.Vehicle.IsEmplacement) car.HideWeapon(0);
+                    break;
                 case VehicleWrecked w when Cars.TryGetValue(w.Vehicle, out var wc):
                     wc.StopHorn();
                     break;

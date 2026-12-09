@@ -90,7 +90,7 @@ using I76.Server;
 //       [--campaign]      with --coop: a campaign (docs/multiplayer.md "Co-op campaigns"). When the mission is won the players still connected
 //                         go on into the next mission with their seats and cars, when it fails into the same one again, after
 //                         --round-pause seconds; nobody left, the lobby opens again. The missions are the install's story from MISSION on
-//                         (I76's A01 and T01-T17, or its scenarios; the Nitro Pack's campaign), or --rotate's list (which implies --campaign).
+//                         (I76's T01-T17, or its scenarios; the Nitro Pack's campaign), or --rotate's list (which implies --campaign).
 //                         After the last is won the game ends, or with [--loop] starts again from the first.
 
 var a = args.ToList();

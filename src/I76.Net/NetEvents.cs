@@ -28,6 +28,13 @@ public abstract record NetEvent
 
     public void Write(NetWriter w) { w.U8((byte)Kind); Body(w); }
 
+    private static KilledEvent ReadKilled(ref NetReader r)
+    {
+        int car = (int)r.VarU();
+        byte f = r.U8();
+        return new KilledEvent(car, (f & 1) != 0, (f & 2) != 0);
+    }
+
     public static NetEvent Read(ref NetReader r)
     {
         var k = (EventKind)r.U8();
@@ -38,7 +45,7 @@ public abstract record NetEvent
             EventKind.Explosion => new ExplosionEvent(r.Name(), r.Vec()),
             EventKind.Click => new ClickEvent((int)r.VarU(), r.Name()),
             EventKind.ZoneDamaged => new ZoneEvent((int)r.VarU(), r.U8(), r.U8()),
-            EventKind.Killed => new KilledEvent((int)r.VarU(), r.Bool()),
+            EventKind.Killed => ReadKilled(ref r),
             EventKind.Wrecked => new WreckedEvent((int)r.VarU()),
             EventKind.TyreBlown => new TyreEvent((int)r.VarU(), r.U8()),
             EventKind.PartFlung => new FlungEvent((int)r.VarU(), r.U8(), r.HalfVec()),
@@ -103,10 +110,14 @@ public sealed record ZoneEvent(int Car, byte Zone, byte Level) : NetEvent
     protected override void Body(NetWriter w) { w.VarU((uint)Car); w.U8(Zone); w.U8(Level); }
 }
 
-public sealed record KilledEvent(int Car, bool DriverKilled) : NetEvent
+/// <summary>
+/// A car destroyed. <see cref="Before"/> (protocol 33): one destroyed before this client joined, told it alone after its accept (a
+/// co-op mission's AI wrecks): drawn as the wreck it is, with no explosion and no fire. A flags byte: 1 the driver killed, 2 before.
+/// </summary>
+public sealed record KilledEvent(int Car, bool DriverKilled, bool Before = false) : NetEvent
 {
     public override EventKind Kind => EventKind.Killed;
-    protected override void Body(NetWriter w) { w.VarU((uint)Car); w.Bool(DriverKilled); }
+    protected override void Body(NetWriter w) { w.VarU((uint)Car); w.U8((byte)((DriverKilled ? 1 : 0) | (Before ? 2 : 0))); }
 }
 
 public sealed record WreckedEvent(int Car) : NetEvent

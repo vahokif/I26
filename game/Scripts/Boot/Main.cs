@@ -334,8 +334,9 @@ public partial class Main : Node3D
             // a co-op story mission's briefing, as single player's before the mission: each player's own, before hosting or joining, so
             // that nobody's mission waits for it (the server holds a new mission for its first player's inputs, and a late joiner would
             // stand in a running one); Esc skips it
-            // (a joiner of a game the roster showed in its lobby, or a host, has it when the mission starts, in StartNetwork)
-            if (_launch is { Kind: I76.Game.Shell.GameKind.Multiplayer, Net: { Coop: true, Connect: not null, InLobby: false } } && !_opt.SkipMovies) await CoopBriefing(_launch.Mission);
+            // (a joiner of a game the roster showed in its lobby, or a host, has it when the mission starts, in StartNetwork; a game carried
+            // into a co-op campaign's next mission has the server's, docs/multiplayer.md "Co-op campaigns")
+            if (_launch is { Kind: I76.Game.Shell.GameKind.Multiplayer, Net: { Coop: true, Connect: not null, InLobby: false } } && _carriedNet is null && !_opt.SkipMovies) await CoopBriefing(_launch.Mission);
             if (!await StartNetwork(loading)) return;
         }
         // the map editor, or a playtest of the map in it: the mission is the editor's, with its edited heights (EditorSession.Prepare)

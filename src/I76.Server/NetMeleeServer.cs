@@ -443,15 +443,8 @@ public sealed partial class NetMeleeServer : IDisposable
         _msg.Clear();
         Host.AcceptFor(s).Write(_msg);
         peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
-        SendCraters(peer, s);
-        // a co-op joiner's mirror builds the mission's cars whole and draws a burnt hull only on a kill event: the AI cars already
-        // destroyed are told to this game alone (one whose driver was killed, 0x4000, stands whole and is no explosion)
-        if (Host.Tick > 0 && Host.Mode is CoopMode coop)
-        {
-            var wrecks = Host.Setup.World.Vehicles.Where(v => ((uint)v.Flags & 0x4020) == 0x20 && coop.Group.SeatOf(v) is null)
-                .Select(v => (I76.Net.NetEvent)new KilledEvent(v.NetId & 0xffffff, false)).ToList();
-            if (wrecks.Count > 0) SendPrivate(s, wrecks);
-        }
+        SendCraters(s);
+        SendWrecks(s);
         Log?.Invoke($"{s.Name} connected from {peer}");
         if (Host.CbMuted.Contains(s.Name)) TellMuted(s, true);
     }
@@ -462,7 +455,7 @@ public sealed partial class NetMeleeServer : IDisposable
     /// so each crater's impact goes to the joiner alone, oldest first, dated two seconds back: stamped, not drawn or heard. The
     /// others have them already (a second stamp would deepen theirs).
     /// </summary>
-    private void SendCraters(NetPeer peer, Seat s)
+    private void SendCraters(Seat s)
     {
         if (Host.Setup.World.Craters is not { Count: > 0 } craters) return;
         var stamps = new List<I76.Net.NetEvent>(craters.Count);
@@ -472,11 +465,20 @@ public sealed partial class NetMeleeServer : IDisposable
             stamps.Add(new ImpactEvent("null", "null", at, 0, (byte)I76.Sim.Weapons.Combat.CraterKind, at, System.Numerics.Vector3.UnitY, new System.Numerics.Vector3(0, -1, 0)));
         }
         uint back = (uint)Options.Rate.TicksFor(2f);
-        _msg.Clear();
-        _msg.Names = s.Names;
-        new EventBatch(Host.Tick > back ? Host.Tick - back : 0, stamps).Write(_msg, _sized);
-        _msg.Names = null;
-        peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
+        SendPrivateEvents(s, stamps, Host.Tick > back ? Host.Tick - back : 0);
+    }
+
+    /// <summary>
+    /// A co-op joiner's mirror builds the mission's cars whole and draws a burnt hull only on a kill event: the AI cars already destroyed
+    /// are told to this game alone as wrecks made before it came (<see cref="KilledEvent.Before"/>), drawn with no explosion and no fire.
+    /// One whose driver was killed (0x4000) stands whole and is left out. At most the mission's cars, once a join.
+    /// </summary>
+    private void SendWrecks(Seat s)
+    {
+        if (Host.Tick == 0 || Host.Mode is not CoopMode coop) return;
+        var wrecks = Host.Setup.World.Vehicles.Where(v => ((uint)v.Flags & 0x4020) == 0x20 && coop.Group.SeatOf(v) is null)
+            .Select(v => (I76.Net.NetEvent)new KilledEvent(v.NetId & 0xffffff, false, Before: true)).ToList();
+        if (wrecks.Count > 0) SendPrivateEvents(s, wrecks);
     }
 
     private void Refuse(Waiting w, string why)
@@ -828,16 +830,6 @@ public sealed partial class NetMeleeServer : IDisposable
                 ScoreBytes += _msg.Length;
             }
         }
-    }
-
-    /// <summary>Events for one game alone, on its connection, as the tick's batch is sent.</summary>
-    private void SendPrivate(Seat to, IReadOnlyList<I76.Net.NetEvent> events)
-    {
-        _msg.Clear();
-        _msg.Names = to.Names;
-        new EventBatch(Host.Tick, events).Write(_msg, _sized);
-        _msg.Names = null;
-        ((NetPeer)to.Connection!).Send(_msg.Span, DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>

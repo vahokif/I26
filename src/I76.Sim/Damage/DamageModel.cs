@@ -21,6 +21,11 @@ public sealed record VehicleWrecked(Vehicle Vehicle) : DamageEvent;
 /// client taking a death and its respawn in one go (catching up after its load or a stall) draws them in that order.
 /// </summary>
 public sealed record VehicleRenewed(Vehicle Vehicle, bool Respawn) : DamageEvent;
+/// <summary>
+/// A network client's car the server says was destroyed before the client joined (a co-op mission's AI wreck): drawn as the wreck,
+/// without the death's explosion and fire, which happened long before.
+/// </summary>
+public sealed record WreckFound(Vehicle Vehicle) : DamageEvent;
 public sealed record TyreBlown(Vehicle Vehicle, int Slot) : DamageEvent;
 public sealed record PartFlung(Vehicle Vehicle, int Slot, Vector3 Velocity) : DamageEvent;
 public sealed record Debris(Vector3 At, Vector3 Velocity) : DamageEvent;

@@ -53,7 +53,10 @@ public class CoopCampaignTests(ITestOutputHelper output)
             M("a01", MissionTitles.Campaign), M("t01", MissionTitles.Campaign), M("t02", MissionTitles.Campaign),
             M("s03", MissionTitles.Melee), M("s02", MissionTitles.Melee),
         };
-        Assert.Equal(["a01", "t01", "t02"], RoundPlan.Campaign(coop, "t02"));
+        // the trip alone: the training ground is apart from the story, so a looped story goes from T17 to T01
+        Assert.Equal(["t01", "t02"], RoundPlan.Campaign(coop, "t02"));
+        Assert.Equal(["a01"], RoundPlan.Campaign(coop, "a01"));
+        Assert.Equal("t01", RoundPlan.NextCoop(new ServerOptions { Install = "", Coop = "t02", Arena = "t02", Rotation = RoundPlan.Campaign(coop, "t02"), Rounds = true, Loop = true }, true)!.Coop);
         Assert.Equal(["s03", "s02"], RoundPlan.Campaign(coop, "S02.msn"));
         Assert.Empty(RoundPlan.Campaign(coop, "zzmine"));
         var nitro = new[] { M("p01", MissionTitles.Nitro), M("p02", MissionTitles.Nitro), M("b01", MissionTitles.Nitro) };
@@ -126,8 +129,8 @@ public class CoopCampaignTests(ITestOutputHelper output)
     /// <summary>
     /// Two players win T01: the end is the server's line (no MissionEndEvent, which would take a game out to its outro), the game over
     /// keeps them for the pause, and both go on into T02 on their connections, in their slots, seats and cars, every accept naming every
-    /// seat's car. The listing keeps the game flagged as in its lobby. T02 waits for both games to load, then plays its briefing for
-    /// everyone, and runs once it is over.
+    /// seat's car. The listing shows the game as it is (a mission in play, not a lobby). T02 waits for both games to load, then plays its
+    /// briefing for everyone, and runs once it is over.
     /// </summary>
     [Fact]
     public void AWonMissionCarriesThePlayersIntoTheNextWithTheirSeatsAndCars()
@@ -138,7 +141,7 @@ public class CoopCampaignTests(ITestOutputHelper output)
         var bob = g.Join("Bob", "vcgcour1.vcf");
         Assert.True(g.Wait(() => g.Server.Invoke(h => h.Tick) > 5));
         var (annSlot, bobSlot, bobSeat) = (ann.Accept!.Slot, bob.Accept!.Slot, bob.Accept.Coop!.Seat);
-        Assert.True(new SessionInfoProbe(g.Server.Port).Ask()!.Lobby, "a campaign is listed as in its lobby");
+        Assert.False(new SessionInfoProbe(g.Server.Port).Ask()!.Lobby, "a campaign's mission in play is listed as in its lobby");
 
         g.AnswerMovies = false;
         g.Server.Invoke(h => h.Setup.Script!.Host.EndMission(true, 0, -1));
@@ -168,6 +171,7 @@ public class CoopCampaignTests(ITestOutputHelper output)
         }
         Assert.True(g.Wait(() => g.Server.Invoke(h => h.Tick) > 5), "T02 did not start");
         Assert.True(g.Players.All(p => p.Client.MovieName is null));
+        Assert.False(new SessionInfoProbe(g.Server.Port).Ask()!.Lobby, "the carried mission is listed as in its lobby");
     }
 
     /// <summary>

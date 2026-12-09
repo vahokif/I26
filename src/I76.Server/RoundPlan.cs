@@ -86,14 +86,22 @@ public static class RoundPlan
     /// <summary>
     /// The campaign a co-op game started on <paramref name="start"/> plays when no list is given: the missions of the install's co-op
     /// list (<c>MissionTitles.Coop</c>, the game's own order) in the same group as the start, from the list's first. I76's story is
-    /// A01 and T01–T17, its scenarios S01–S07 another; the Nitro Pack's is its whole list. Empty when the start is not in the list.
+    /// T01–T17 (the trip), its scenarios S01–S07 another; the Nitro Pack's is its whole list. The training ground (A01) is no trip
+    /// mission (the original's shell has it apart): it is left out of the story, and a campaign started on it is that mission alone.
+    /// Empty when the start is not in the list.
     /// </summary>
     public static IReadOnlyList<string> Campaign(IReadOnlyList<I76.Formats.Mission.MapListing> coop, string start)
     {
         start = Normalize(start);
         var at = coop.FirstOrDefault(m => m.Stem.Equals(start, StringComparison.OrdinalIgnoreCase));
-        return at is null ? [] : [.. coop.Where(m => m.Group == at.Group).Select(m => m.Stem.ToLowerInvariant())];
+        if (at is null) return [];
+        if (Training(at)) return [at.Stem.ToLowerInvariant()];
+        return [.. coop.Where(m => m.Group == at.Group && !Training(m)).Select(m => m.Stem.ToLowerInvariant())];
     }
+
+    /// <summary>I76's training ground (A01, the Campaign group's 'a' mission).</summary>
+    private static bool Training(I76.Formats.Mission.MapListing m) =>
+        m.Group == I76.Formats.Mission.MissionTitles.Campaign && m.Stem.StartsWith('a');
 
     /// <summary>A limit for a round whose kind changed, when the host had set one (an unlimited game stays unlimited): the Nitro form's defaults.</summary>
     private static int DefaultLimit(I76.Sim.Missions.MeleeKind kind) => kind is I76.Sim.Missions.MeleeKind.Race or I76.Sim.Missions.MeleeKind.Ctf ? 3 : 0;

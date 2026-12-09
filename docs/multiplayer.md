@@ -607,7 +607,7 @@ the original; single player stays the base melee. They are here server-side
   car (`SimSession.EndBrake`), and a client's prediction from the end event's server tick (`MeleeClient.EndTick`), so
   the predicted car does not snap back. The original holds its car the same way while a network regen's fresh car is
   pending; here a regen's car comes at once.
-- **Wire.** Protocol version 32 adds the Fuzz-Buster's warning to the own car (`OwnCar`: its level in bits 4-5 of the flags byte, then, with a level, a byte of bearing in 256ths of a turn; docs/hidden-content.md §6.8), and the restored cut specials' types 12..14 (a car's SPEC, the restricted specials of the game's answer, whose count may now be up to 14). Protocol version 31 adds the cars burning with the Unhappiness Delivery System's napalm (docs/hidden-content.md §6.5): the snapshot tail's script byte has bit 8, a count, then each car's id and its time left in sixteenths of a second (`BurnState`); and keeps builds apart whose host migration hands over a savestate of format 22, which has none of the restored cut weapons' state (format 25: the hand-helds by their file, the burns, the craters). Protocol version 30 carries a co-op seat's poetry key (`CarCommands.Poem`, which a melee's server still drops) and names a
+- **Wire.** Protocol version 33 flags a `KilledEvent` as a wreck made before the client joined (its byte after the car: bit 1 the driver killed, bit 2 before), which a co-op late joiner is sent for the AI cars already destroyed ("Co-op over the network"). Protocol version 32 adds the Fuzz-Buster's warning to the own car (`OwnCar`: its level in bits 4-5 of the flags byte, then, with a level, a byte of bearing in 256ths of a turn; docs/hidden-content.md §6.8), and the restored cut specials' types 12..14 (a car's SPEC, the restricted specials of the game's answer, whose count may now be up to 14). Protocol version 31 adds the cars burning with the Unhappiness Delivery System's napalm (docs/hidden-content.md §6.5): the snapshot tail's script byte has bit 8, a count, then each car's id and its time left in sixteenths of a second (`BurnState`); and keeps builds apart whose host migration hands over a savestate of format 22, which has none of the restored cut weapons' state (format 25: the hand-helds by their file, the burns, the craters). Protocol version 30 carries a co-op seat's poetry key (`CarCommands.Poem`, which a melee's server still drops) and names a
   poetry line's seat as its radio line's speaker (`RadioEvent.Seat`, −3 − seat, in the event and the join accept's line on the air), and keeps
   builds apart whose host migration hands over a savestate of format 21, which has no poem mark on the CB's lines (format 22). Protocol version 29 changes nothing in a message: it keeps builds apart whose melee arenas have no vehicles of
   their own (up to 28) from those that build a map's placed cars, helicopters and guns (above, "The arena's own vehicles"),
@@ -1024,7 +1024,8 @@ from the server.
 - **A late joiner** has the state in its accept (`CoopInfo`): the objectives, the sirens on, the radio's line and how far
   into it, the end if the mission is over. Its mirror builds the mission's cars whole and draws a burnt hull only on a kill event, so
   the AI cars already destroyed come to that game alone as `KilledEvent`s after the accept (not those whose driver was killed, 0x4000,
-  which stand whole).
+  which stand whole), flagged as made before it came (`Before`, protocol 33): its views draw the burnt hull (`WreckFound`) with no
+  explosion and no fire, which were long before, rather than a death now.
 - **Host migration** works as for a melee: the savestate (format 12) holds the mission, its script and the group; the
   successor builds the mission from the options (`ServerOptions.Coop`), restores, and replays the host's inputs; the seats'
   names come from the migration extras (`IHostMode.Restore(drivers, names)`).
@@ -1142,7 +1143,8 @@ the same messages, so a stock game of the same version plays it and the protocol
 - **What comes next** (`RoundPlan.NextCoop`, decided by the server): a won mission is followed by the next of the campaign, a failed one by
   the same mission again, and so is a mission everyone left. The campaign is `--rotate a,b,c` (which implies `--campaign`), else the install's
   co-op list (`MissionTitles.Coop`, the host form's order) from the group the starting mission is in (`RoundPlan.Campaign`): I76's story
-  (A01, T01–T17) or its scenarios (S01–S07), the Nitro Pack's whole list (SCENARIO.DAT's campaign, then B01 and the P missions it does not
+  (the trip, T01–T17; the training ground A01 is apart from it, as in the original's shell, so a campaign started on A01 is A01 alone
+  and a looped story goes from T17 to T01) or its scenarios (S01–S07), the Nitro Pack's whole list (SCENARIO.DAT's campaign, then B01 and the P missions it does not
   list). A mission not in the list goes on to the list's first when won. After the last mission is won the game ends as a single mission
   does (the end event, the outro, the server exits), or with `--loop` the first follows. `--once` turns the campaign off.
 - **The end.** A mission that will be followed does not send `MissionEndEvent` (a game takes it to its own end flow, the outro and the
@@ -1166,16 +1168,16 @@ the same messages, so a stock game of the same version plays it and the protocol
   tick's input ahead of the new ones. Any carried connection's, a melee's next round too.
 - **Nobody left.** A mission everyone left ends (also while a carried mission waits for its players to load), and after the pause the same
   mission is built with its lobby open again (`--autostart`: waiting for its first player's input), as the server first started.
-- **The listing.** A campaign's game is listed as in its lobby throughout (`SessionInfo.Lobby`, the anet tag's lobby bit), so the roster
-  says "co-op lobby". A game keeps the roster's flag for the whole session, and one that joined a mission in progress plays the briefing of
-  the mission it joined, over the loading card, before each next mission it is carried into; flagged, it leaves the briefing to the server.
-  A player who joins a campaign mid-mission sees no briefing.
+- **The listing** shows a campaign as it is: in its lobby only while the lobby is open, else a mission in play. A game that joined from the
+  roster while a mission was running plays that mission's briefing before it joins, as any late joiner; carried into the next mission, it
+  plays no briefing of its own (the scene's reload keeps the connection, `_carriedNet`) and has the server's.
 - **Joins** during the pause are refused ("between rounds: try again in a few seconds"); a later join is a late joiner's, as always. The
   console's headless players (`--bots`) answer a movie at once.
 - **Tests** (`CoopCampaignTests`): the plan (a win goes on, a failure and a game everyone left again, a mission not in the list to the
-  list's first, the last won ending or looping, the install's campaign by the start's group); and on T01: two players carried into T02 in
+  list's first, the last won ending or looping, the install's campaign by the start's group, the training ground apart from the trip);
+  and on T01: two players carried into T02 in
   their slots, seats and cars (the server's end line, no end event, the pause in the game over, each accept naming the other's car, the
-  listing's flag, the start waiting for both, the briefing everyone's and the mission on after it); a failed T01 played again, with the last
+  listing not a lobby's, the start waiting for both, the briefing everyone's and the mission on after it); a failed T01 played again, with the last
   round's input refused and the new round's taken; the last mission won ending the game, or with `--loop` starting again; and everyone
   leaving reopening the lobby on the same mission.
 

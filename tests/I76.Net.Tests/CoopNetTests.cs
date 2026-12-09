@@ -622,7 +622,10 @@ public partial class CoopNetTests(ITestOutputHelper output)
         Assert.False(g.Server.Invoke(h => h.Seats[0].Actor.Destroyed));
     }
 
-    /// <summary>A player who joins after an AI car was destroyed is told of it alone, so the wreck shows (the mirror builds every car whole).</summary>
+    /// <summary>
+    /// A player who joins after an AI car was destroyed is told of it alone, so the wreck shows (the mirror builds every car whole), as a
+    /// wreck made before it came: its views draw the burnt hull with no explosion and no fire (WreckFound, not VehicleKilled).
+    /// </summary>
     [Fact]
     public void ALateJoinerSeesTheWrecksAlreadyMade()
     {
@@ -637,8 +640,12 @@ public partial class CoopNetTests(ITestOutputHelper output)
         });
         Assert.True(g.Wait(() => first.News.OfType<KilledEvent>().Any(k => k.Car == serial)));
         var late = g.Join("Late");
-        Assert.True(g.Wait(() => late.News.OfType<KilledEvent>().Any(k => k.Car == serial && !k.DriverKilled)));
-        Assert.Single(first.News.OfType<KilledEvent>(), k => k.Car == serial);
+        Assert.True(g.Wait(() => late.News.OfType<KilledEvent>().Any(k => k.Car == serial && !k.DriverKilled && k.Before)));
+        var damage = late.Mirror!.Setup.Damage.Events;
+        Assert.Contains(damage, e => e is I76.Sim.Damage.WreckFound w && w.Vehicle == late.Mirror.Car(serial));
+        Assert.DoesNotContain(damage, e => e is I76.Sim.Damage.VehicleKilled k && k.Vehicle == late.Mirror.Car(serial));
+        var told = Assert.Single(first.News.OfType<KilledEvent>(), k => k.Car == serial);
+        Assert.False(told.Before, "the kill as it happened is a death now");
     }
 
     /// <summary>The host quits mid-mission: the lowest player takes over, everyone comes back to their seats, and the mission goes on from where it was.</summary>

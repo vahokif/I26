@@ -100,12 +100,15 @@ public sealed partial class NetMeleeServer
             if (!QuietDuringBrowse(seat, line)) SendPrivateEvents(seat, [line]);
     }
 
-    /// <summary>Events to one seat alone, on its reliable channel (its names table as the tick's batches use it).</summary>
-    private void SendPrivateEvents(Seat seat, IReadOnlyList<I76.Net.NetEvent> events)
+    /// <summary>
+    /// Events to one seat alone, on its reliable channel (its names table as the tick's batches use it), dated this tick or
+    /// <paramref name="tick"/>.
+    /// </summary>
+    private void SendPrivateEvents(Seat seat, IReadOnlyList<I76.Net.NetEvent> events, uint? tick = null)
     {
         _msg.Clear();
         _msg.Names = seat.Names;
-        new EventBatch(Host.Tick, events).Write(_msg, _sized);
+        new EventBatch(tick ?? Host.Tick, events).Write(_msg, _sized);
         _msg.Names = null;
         ((NetPeer)seat.Connection!).Send(_msg.Span, DeliveryMethod.ReliableOrdered);
     }

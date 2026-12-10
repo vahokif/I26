@@ -35,7 +35,7 @@ public class DrawnGroundTests(ITestOutputHelper log)
     [InstallTheory]
     [InlineData("a01", 0x2a4c081e8621ac6fUL)]
     [InlineData("m13", 0xad5c0946e91cbd61UL)]
-    [InlineData("t01", 0xe27e1566a84c7281UL)]
+    [InlineData("t01", 0xd54c32e626a8073dUL)]
     public void TheBuiltSurfaceIsTheSameOnEveryMachine(string mission, ulong pinned)
     {
         var (_, g, spawn) = Load(mission);

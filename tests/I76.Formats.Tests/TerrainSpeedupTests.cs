@@ -27,7 +27,7 @@ public class TerrainSpeedupTests(ITestOutputHelper log)
     /// both repair a way in; their keep reaches past the spawns' pages). A change to the surface's shape changes these on purpose.
     /// </summary>
     [InstallTheory]
-    [InlineData("t01", "3B9F52EEEC518797")]
+    [InlineData("t01", "E36D0A7DBF152EAA")]
     [InlineData("m13", "72EC185BF96BF155")]
     public void TheSurfacesArraysAreAsPinned(string mission, string pinned)
     {

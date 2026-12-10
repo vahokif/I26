@@ -1022,9 +1022,10 @@ public sealed class TerrainSurface : IMapSurface
     public const double KickerLevel = 0.25;
     /// <summary>
     /// ... on a short slanted band: the slanted ground (<see cref="Slanted"/>) runs on no more than this many samples along its way through
-    /// the lip, both ways together (Drag Jump's kickers 3–12, a slanted cliff's rim further: M10's 12–24) ...
+    /// the lip, both ways together (Drag Jump's kickers by the spawn and the trenches 3–10; a slanted cliff's rim further, M10's 12–24 and
+    /// more, and a slanted rim's lone teeth on the community pack's maps 11–12) ...
     /// </summary>
-    public const int KickerBand = 12;
+    public const int KickerBand = 10;
     /// <summary>
     /// ... and a short rim: the stepped lips on slanted ground linked with it (within <see cref="KickerLink"/> samples, along ways within 45°
     /// of each other) span no more than <see cref="KickerExtent"/> samples either way (a slanted bank's teeth a sample or two apart run on

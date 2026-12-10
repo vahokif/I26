@@ -80,10 +80,16 @@ public sealed class MissionFile
 
     public MissionFile(string path) : this(path, System.IO.File.ReadAllBytes(path)) { }
 
+    /// <summary>
+    /// The top-level walk as the original's loader does it: each section is stepped over by its size, and where that
+    /// lands on something that is no chunk the sections after it are not read (none is mandatory) and the map still loads.
+    /// The community pack's ratt.rac: its ODEF size counts 43 of its 46 objects, the step lands inside the 44th, and
+    /// its (empty) LDEF and ADEF go unread.
+    /// </summary>
     public MissionFile(string path, byte[] data)
     {
         Path = path;
-        File = new Bwd2File(data);
+        File = new Bwd2File(data, stopAtBadChunk: true);
     }
 
     /// <summary>Chunks nested in a payload (TDEF holds TREV + ZMAP). Stops at the first bad header.</summary>
@@ -104,13 +110,28 @@ public sealed class MissionFile
 
     private ReadOnlySpan<byte> Body(Chunk c) => Data.AsSpan(c.PayloadOffset, c.PayloadSize);
 
-    /// <summary>(sub-chunk, its payload) for every sub-chunk of every top-level chunk tagged <paramref name="tag"/>.</summary>
+    /// <summary>
+    /// (sub-chunk, its payload) for every sub-chunk of every top-level chunk tagged <paramref name="tag"/>. A section whose
+    /// size ends inside a chunk, before its EXIT, goes on past that size to its EXIT: the original reads a section's chunks
+    /// to its EXIT, bounded only by the file's end (ratt.rac's last three objects lie past its ODEF's size).
+    /// </summary>
     private IEnumerable<(Chunk Sub, byte[] Payload)> Subs(string tag)
     {
         foreach (var c in File.Chunks.Where(c => c.Tag == tag))
         {
             var body = Data.AsSpan(c.PayloadOffset, c.PayloadSize).ToArray();
-            foreach (var sc in SubChunks(body))
+            var subs = SubChunks(body);
+            int from = subs.Count == 0 ? 0 : subs[^1].Offset + subs[^1].Size;
+            if (from < body.Length && (subs.Count == 0 || subs[^1].Tag != "EXIT"))
+            {
+                foreach (var more in SubChunks(Data.AsSpan(c.PayloadOffset + from)))
+                {
+                    subs.Add(more with { Offset = from + more.Offset });
+                    if (more.Tag == "EXIT") break;
+                }
+                body = Data.AsSpan(c.PayloadOffset, subs.Count == 0 ? 0 : subs[^1].Offset + subs[^1].Size).ToArray();
+            }
+            foreach (var sc in subs)
                 yield return (sc, body.AsSpan(sc.PayloadOffset, sc.PayloadSize).ToArray());
         }
     }

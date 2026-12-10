@@ -203,8 +203,8 @@ public sealed class MissionWorld
     /// <summary>
     /// The .ter a mission plays on: the name TDEF/ZONE gives, looked for in addon\ and then miss16\ (the ZONE handler,
     /// the Nitro Pack). When that file is in neither, the mission's own stem (.ter, beside it, then addon\ and
-    /// miss16\): a deviation for the community pack's levels whose ZONE names a file their authors never shipped
-    /// (h2h.rac names h2h16.ter, fmspeedcbt.cbt a 13-character "fmspeedcbt.te"), which the original fails to load
+    /// miss16\): a deviation for community levels whose ZONE names a file their authors never shipped
+    /// (copies in circulation: an h2h.rac names h2h16.ter, fmspeedcbt.cbt a 13-character "fmspeedcbt.te"), which the original fails to load
     /// (docs/deviations.md).
     /// </summary>
     public static string? FindTerrain(GameInstall install, MissionFile msn)

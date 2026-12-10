@@ -9,9 +9,10 @@ using Xunit.Abstractions;
 namespace I76.Formats.Tests;
 
 /// <summary>
-/// Needs the community's Nitro map pack unzipped (I76_CUSTOM_MAPS: the folder holding its miss16/, miss8/ and addon/)
-/// and the Nitro install (I76_NITRO_INSTALL). Tests only: the game itself reads custom maps from the install's own
-/// folders. Third-party content: never commit any of it.
+/// Needs the community's official Nitro map pack, interstate76.com's "17th Anniversary Consolidated Map Pack"
+/// (https://www.interstate76.com/download/consolidated.zip), unzipped (I76_CUSTOM_MAPS: the folder holding its miss16/,
+/// miss8/ and addon/), and the Nitro install (I76_NITRO_INSTALL). Tests only: the game itself reads custom maps from the
+/// install's own folders. Third-party content: never commit any of it.
 /// </summary>
 public sealed class CustomMapsFactAttribute : FactAttribute
 {
@@ -27,7 +28,8 @@ public sealed class CustomMapsFactAttribute : FactAttribute
 
 /// <summary>
 /// Needs base Interstate '76 community maps unzipped under one folder (I76_CUSTOM_MAPS_I76: each map's .lvl and .ter,
-/// in a folder per map or not) and the base install (I76_INSTALL). Tests only; third-party content: never commit it.
+/// in a folder per map or not; the "I'76 Maps" of https://www.interstate76.com/lsm/, Combat Archives I-V and Racing
+/// Archive I) and the base install (I76_INSTALL). Tests only; third-party content: never commit it.
 /// </summary>
 public sealed class BaseMapsFactAttribute : FactAttribute
 {
@@ -37,6 +39,16 @@ public sealed class BaseMapsFactAttribute : FactAttribute
     public BaseMapsFactAttribute()
     {
         if (Dir is null || TestInstall.Dir is null) Skip = "set I76_CUSTOM_MAPS_I76 to unzipped base-game maps (and I76_INSTALL) to run";
+    }
+}
+
+/// <summary>Both map collections: the Nitro pack (with the Nitro install) and the base-game maps (with the base install).</summary>
+public sealed class PackAndBaseMapsFactAttribute : FactAttribute
+{
+    public PackAndBaseMapsFactAttribute()
+    {
+        if (CustomMapsFactAttribute.Dir is null || NitroFactAttribute.Dir is null || BaseMapsFactAttribute.Dir is null || TestInstall.Dir is null)
+            Skip = "set I76_CUSTOM_MAPS and I76_CUSTOM_MAPS_I76 (and I76_NITRO_INSTALL, I76_INSTALL) to run";
     }
 }
 
@@ -152,14 +164,23 @@ public class CustomMapTests(ITestOutputHelper output)
     }
 
     [CustomMapsFact]
-    public void ZoneNamesTheTerrainAndALevelKeepsTheOldWorldLayout()
+    public void ZoneNamesTheTerrain()
     {
         // ZONE, not the stem: ofjuicy_8.cbt plays on ofjuicy.ter
         Assert.Equal("ofjuicy.ter", new MissionFile(Pack("miss16", "ofjuicy_8.cbt")).TerrainName());
         Assert.Equal("elim2.ter", new MissionFile(Pack("miss16", "elim2.cbt")).TerrainName());
+    }
 
+    /// <summary>
+    /// R66 Raceway as its author released it for Interstate '76 (r66rcway.lvl, Combat Archive II) and as the Nitro pack
+    /// carries it, converted (r66rcway.rac): the same level in the two WRLD layouts.
+    /// </summary>
+    [PackAndBaseMapsFact]
+    public void ALevelKeepsTheOldWorldLayout()
+    {
         // a .lvl is WREV 8: no horizon, everything after it 13 bytes earlier; the name where its author put it
-        var lvl = new MissionFile(Pack("miss16", "r66rcway.lvl"));
+        var lvl = new MissionFile(Directory.EnumerateFiles(BaseMapsFactAttribute.Dir!, "*", SearchOption.AllDirectories)
+            .First(f => Path.GetFileName(f).Equals("r66rcway.lvl", StringComparison.OrdinalIgnoreCase)));
         var rac = new MissionFile(Pack("miss16", "r66rcway.rac"));
         Assert.Equal(8u, lvl.WorldRevision());
         Assert.Equal(9u, rac.WorldRevision());
@@ -237,14 +258,26 @@ public class CustomMapTests(ITestOutputHelper output)
         // canyonlx.rac's terrain is only in addon\ (the engine opens addon\canyonlx.ter, measured)
         var canyon = new MissionFile(i.FindMission("canyonlx.rac")!);
         Assert.EndsWith(Path.Combine("addon", "canyonlx.ter"), MissionWorld.FindTerrain(i, canyon));
-        // h2h.rac's ZONE names h2h16.ter, which nobody shipped: the port falls back to its stem, addon\h2h.ter
-        var h2h = new MissionFile(i.FindMission("h2h.rac")!);
-        Assert.Equal("h2h16.ter", h2h.TerrainName());
-        Assert.EndsWith(Path.Combine("addon", "h2h.ter"), MissionWorld.FindTerrain(i, h2h));
-        // obsid.cbt: ZMAP counts ten tiles, its .ter holds one
-        var obsid = new MissionFile(i.FindMission("obsid")!);
-        var ter = TerrainTiles.Load(obsid, MissionWorld.FindTerrain(i, obsid)!);
-        Assert.Equal(9, ter.MissingTiles);
+        // a ZONE naming a file nobody shipped (an older h2h.rac named h2h16.ter; the pack's own names h2h.ter): the port
+        // falls back to the stem, addon\h2h.ter. A copy with that ZONE, alone in a folder of its own.
+        var h2hPath = i.FindMission("h2h.rac")!;
+        Assert.Equal("h2h.ter", new MissionFile(h2hPath).TerrainName());
+        var old = File.ReadAllBytes(h2hPath);
+        int zone = old.AsSpan().IndexOf("ZONE"u8) + 9;   // after the header and the 0xff byte
+        Assert.True(old.AsSpan(zone).StartsWith("h2h.ter\0"u8));
+        "h2h16.ter\0"u8.CopyTo(old.AsSpan(zone));
+        var dir = Directory.CreateTempSubdirectory("i76-zone-");
+        try
+        {
+            var h2h = new MissionFile(Path.Combine(dir.FullName, "h2h.rac"), old);
+            Assert.Equal("h2h16.ter", h2h.TerrainName());
+            Assert.EndsWith(Path.Combine("addon", "h2h.ter"), MissionWorld.FindTerrain(i, h2h));
+        }
+        finally { dir.Delete(); }
+        // soccer.cbt: ZMAP counts three tiles, its .ter holds two
+        var soccer = new MissionFile(i.FindMission("soccer")!);
+        var ter = TerrainTiles.Load(soccer, MissionWorld.FindTerrain(i, soccer)!);
+        Assert.Equal(1, ter.MissingTiles);
         // the shell's lists: miss16 then addon, a .cbt and a .rac of one stem both there
         var cbt = i.ListMissions(".cbt").Select(Path.GetFileName).ToList();
         Assert.Contains("ofjuicy_8.cbt", cbt);
@@ -271,6 +304,15 @@ public class CustomMapTests(ITestOutputHelper output)
     };
 
     /// <summary>
+    /// The pack's maps whose terrain it does not ship (testtown.cbt names testtown.ter, which is nowhere): listed, as in the
+    /// original, and choosing one fails its load with a note naming the file, which the shell shows back on its form.
+    /// </summary>
+    private static readonly Dictionary<string, string> TerrainMissing = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["testtown.cbt"] = "testtown.ter",
+    };
+
+    /// <summary>
     /// Every mission file in the pack's miss16 (.cbt, .rac, .cf2-4, .msn, .lvl), from a scratch install of the Nitro
     /// install plus the pack: the world (terrain by its ZONE name, placements), the melee setup with two A.I. cars, and
     /// two seconds of simulation. Prints a table of what each needed; fails on any map not in <see cref="KnownFailures"/>.
@@ -287,6 +329,14 @@ public class CustomMapTests(ITestOutputHelper output)
         foreach (var f in files)
         {
             var (why, notes, flags) = TryLoad(s.Install, vfs, asm, f!);
+            if (TerrainMissing.TryGetValue(f!, out var ter))
+            {
+                output.WriteLine($"{f,-18} no terrain: {why}");
+                if (Unexpected(why, ter) is { } bad) failures.Add($"{f}: {bad}");
+                if (!s.Install.ListMissions(Path.GetExtension(f!)).Select(Path.GetFileName).Contains(f, StringComparer.OrdinalIgnoreCase))
+                    failures.Add($"{f}: not listed");
+                continue;
+            }
             if (why is null) ok++;
             if (flags.Padded) padded++;
             if (flags.Fallback) fallback++;
@@ -296,9 +346,66 @@ public class CustomMapTests(ITestOutputHelper output)
             if (why is not null && !KnownFailures.ContainsKey(f!)) failures.Add($"{f}: {why}");
             if (why is null && KnownFailures.ContainsKey(f!)) failures.Add($"{f}: loads now; take it off the known failures");
         }
-        output.WriteLine($"{ok}/{files.Count} loaded and ran; {padded} padded terrains, {fallback} ZONE fallbacks, {unresolvedMaps} with unresolved objects, {missingRefs} with missing WRLD files");
+        output.WriteLine($"{ok}/{files.Count - TerrainMissing.Count} loaded and ran ({TerrainMissing.Count} without terrain); {padded} padded terrains, {fallback} ZONE fallbacks, {unresolvedMaps} with unresolved objects, {missingRefs} with missing WRLD files");
         Assert.True(files.Count > 250, $"only {files.Count} pack maps found");
         Assert.Empty(failures);
+    }
+
+    /// <summary>
+    /// A mission whose ODEF size stops 8 bytes into its second object, as the pack's ratt.rac's does: every object to the
+    /// section's EXIT is read, and the walk ends where ODEF's size lands (in the object's name), so LDEF and ADEF are not.
+    /// </summary>
+    [Fact]
+    public void AShortSectionIsReadToItsExitAndTheWalkEndsWhereItLands()
+    {
+        static byte[] Chunk(string tag, byte[] payload, int? size = null)
+        {
+            var b = new byte[8 + payload.Length];
+            System.Text.Encoding.Latin1.GetBytes(tag, b.AsSpan(0, 4));
+            BitConverter.TryWriteBytes(b.AsSpan(4), size ?? b.Length);
+            payload.CopyTo(b, 8);
+            return b;
+        }
+        static byte[] Obj(string name, float x)
+        {
+            var p = new byte[100];
+            System.Text.Encoding.Latin1.GetBytes(name, p);
+            p[7] |= 0x80;   // the instance id's bit, as ratt.rac's
+            BitConverter.TryWriteBytes(p.AsSpan(44), x);
+            return Chunk("OBJ\0", p);
+        }
+        byte[] rev = [1, 0, 0, 0];
+        var objects = Chunk("OREV", [3, 0, 0, 0]).Concat(Obj("spawn", 1)).Concat(Obj("regen", 2)).Concat(Obj("bebridg1", 3)).Concat(Chunk("EXIT", [])).ToArray();
+        var file = Chunk("BWD2", [], 8).Concat(Chunk("REV\0", rev))
+            .Concat(Chunk("ODEF", objects, 8 + 12 + 108 + 8))
+            .Concat(Chunk("LDEF", Chunk("LREV", rev).Concat(Chunk("EXIT", [])).ToArray()))
+            .Concat(Chunk("ADEF", Chunk("AREV", rev).Concat(Chunk("EXIT", [])).ToArray()))
+            .Concat(Chunk("EXIT", [])).ToArray();
+        Assert.Throws<InvalidDataException>(() => new I76.Formats.Bwd2.Bwd2File(file));
+        var m = new MissionFile("short.rac", file);
+        Assert.Equal(["BWD2", "REV\0", "ODEF"], m.ChunkTags());
+        Assert.Equal(["spawn", "regen", "bebridg1"], m.PlacedObjects().Select(o => o.Name));
+        Assert.Equal([1f, 2f, 3f], m.PlacedObjects().Select(o => o.Position.X));
+    }
+
+    /// <summary>
+    /// ratt.rac's ODEF size counts 43 of its 46 objects. The original reads a section's chunks to its EXIT, so all 46 are
+    /// placed; its walk then steps by ODEF's size into the 44th object, finds no section there and reads none of the rest
+    /// (LDEF and ADEF, both empty), and the map loads and plays (measured).
+    /// </summary>
+    [CustomMapsFact]
+    public void RattReadsEveryObjectPastItsShortObjectSection()
+    {
+        var m = new MissionFile(Pack("miss16", "ratt.rac"));
+        Assert.Equal(["BWD2", "REV\0", "WDEF", "TDEF", "RDEF", "ODEF"], m.ChunkTags());
+        var objects = m.PlacedObjects();
+        Assert.Equal(46, objects.Count);
+        Assert.Equal(["regen", "bebridg1", "sp0wn"], objects.TakeLast(3).Select(o => o.Name));
+        Assert.Empty(LineObjects.Read(m));
+        Assert.Empty(m.FsmPayload());
+        using var s = new ScratchInstall(NitroFactAttribute.Dir!, CustomMapsFactAttribute.Dir!);
+        var vfs = new AssetVfs(s.Install);
+        Assert.Null(TryLoad(s.Install, vfs, new ModelAssembler(vfs), "ratt.rac").Why);
     }
 
     private record struct LoadFlags(bool Padded, bool Fallback, bool Unresolved, bool MissingRefs);
@@ -342,10 +449,25 @@ public class CustomMapTests(ITestOutputHelper output)
             .Where(f => !Path.GetExtension(f).Equals(".txt", StringComparison.OrdinalIgnoreCase))
             .Select(f => (Path.GetFileName(Path.GetDirectoryName(f)!), f))];
 
+    /// <summary>The base-game maps whose archive has no terrain for them (easterx.zip: a .lvl naming EasterX.ter, and no .ter).</summary>
+    private static readonly Dictionary<string, string> BaseTerrainMissing = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["easterx.lvl"] = "EasterX.ter",
+    };
+
+    /// <summary>
+    /// Null if a map played or failed as expected: one whose terrain is nowhere (<paramref name="missing"/>) is listed, as in the
+    /// original, and its load fails naming the file (the shell goes back to its form with that note); else why not.
+    /// </summary>
+    private static string? Unexpected(string? why, string? missing) => missing is null
+        ? why
+        : why is null ? "its terrain is there now; take it off the list"
+        : why.StartsWith(nameof(FileNotFoundException)) && why.Contains(missing, StringComparison.OrdinalIgnoreCase) ? null : why;
+
     /// <summary>
     /// Base Interstate '76 community maps (a .lvl and its .ter, made for the 1997 release; "unzip into addon"), in a
     /// scratch base install: half dropped into ADDON as the readmes say, half left in a folder of their own inside it.
-    /// Each is listed (addon\*.lvl), named by its WRLD, and loads and runs.
+    /// Each is listed (addon\*.lvl), named by its WRLD, and loads and runs, but for those without a terrain.
     /// </summary>
     [BaseMapsFact]
     public void BaseGameMapsInAddonAreListedAndPlay()
@@ -355,9 +477,11 @@ public class CustomMapTests(ITestOutputHelper output)
         var flat = folders.Where((_, i) => i % 2 == 0).ToHashSet();
         using var s = new ScratchInstall(TestInstall.Dir!, null, all.Select(x => (flat.Contains(x.Folder) ? "" : x.Folder, x.File)));
         var listed = s.Install.ListMissions(".lvl", missionDir: false).Select(Path.GetFileName).ToList();
-        var levels = all.Where(x => Path.GetExtension(x.File).Equals(".lvl", StringComparison.OrdinalIgnoreCase)).Select(x => Path.GetFileName(x.File)).ToList();
+        // a name in two folders is listed once (canyon.zip's and canyon2.zip's canyon.LVL, Combat Archive IV)
+        var levels = all.Where(x => Path.GetExtension(x.File).Equals(".lvl", StringComparison.OrdinalIgnoreCase)).Select(x => Path.GetFileName(x.File))
+            .DistinctBy(f => f.ToLowerInvariant()).ToList();
         Assert.True(levels.Count >= 5, $"only {levels.Count} base maps");
-        Assert.Equal(levels.Order(StringComparer.OrdinalIgnoreCase), listed.Order(StringComparer.OrdinalIgnoreCase));
+        Assert.Equal(levels.Select(f => f.ToLowerInvariant()).Order(), listed.Select(f => f!.ToLowerInvariant()).Order());
         var vfs = new AssetVfs(s.Install);
         var asm = new ModelAssembler(vfs);
         var failures = new List<string>();
@@ -367,22 +491,34 @@ public class CustomMapTests(ITestOutputHelper output)
             var (why, notes, _) = TryLoad(s.Install, vfs, asm, f);
             output.WriteLine($"{f,-16} \"{name}\" {(why is null ? "ok" : "FAIL " + why)}{(notes.Count > 0 ? "  [" + string.Join("; ", notes) + "]" : "")}");
             if (string.IsNullOrWhiteSpace(name)) failures.Add($"{f}: no name");
-            if (why is not null) failures.Add($"{f}: {why}");
+            if (Unexpected(why, BaseTerrainMissing.GetValueOrDefault(f)) is { } bad) failures.Add($"{f}: {bad}");
         }
         Assert.Empty(failures);
     }
 
-    /// <summary>The same base-game maps dropped into a Nitro install's addon: Nitro never lists .lvl, the port does (as combat arenas) and they play.</summary>
+    /// <summary>
+    /// The same base-game maps dropped into a Nitro install's addon: Nitro never lists .lvl, the port does (as combat arenas)
+    /// and they play, but for those without a terrain there: the levels on the base game's campaign terrains (A01.TER,
+    /// M02.TER ...: Combat Archive III's collection.zip and training.zip), which the Nitro Pack does not ship, too.
+    /// </summary>
     [BaseMapsFact]
     public void BaseGameMapsPlayInTheNitroPackToo()
     {
         if (NitroFactAttribute.Dir is null) return;
+        var baseInstall = new GameInstall(TestInstall.Dir!);
         using var s = new ScratchInstall(NitroFactAttribute.Dir, null, BaseMapFiles().Select(x => ("", x.File)));
         var vfs = new AssetVfs(s.Install);
         var asm = new ModelAssembler(vfs);
         var failures = new List<string>();
         foreach (var f in s.Install.ListMissions(".lvl").Select(Path.GetFileName))
-            if (TryLoad(s.Install, vfs, asm, f!).Why is { } why) failures.Add($"{f}: {why}");
+        {
+            var (why, notes, _) = TryLoad(s.Install, vfs, asm, f!);
+            output.WriteLine($"{f,-16} {(why is null ? "ok" : "FAIL " + why)}{(notes.Count > 0 ? "  [" + string.Join("; ", notes) + "]" : "")}");
+            var ter = new MissionFile(s.Install.FindMission(f!)!).TerrainName();
+            var missing = BaseTerrainMissing.GetValueOrDefault(f!)
+                ?? (ter is not null && baseInstall.FindTerrain(ter) is not null && s.Install.FindTerrain(ter) is null ? ter : null);
+            if (Unexpected(why, missing) is { } bad) failures.Add($"{f}: {bad}");
+        }
         Assert.Empty(failures);
         // an Interstate '82 map (.msa) is not a mission file of either game
         Assert.False(GameInstall.IsMissionFile("m49.msa"));

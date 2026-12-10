@@ -125,13 +125,21 @@ public sealed class Bwd2File
     public byte[] Data { get; }
     public IReadOnlyList<Chunk> Chunks { get; }
 
-    public Bwd2File(byte[] data)
+    public Bwd2File(byte[] data) : this(data, false) { }
+
+    /// <param name="stopAtBadChunk">End the chunk list at a header whose size cannot be stepped over, instead of throwing
+    /// (see <see cref="Walk"/>).</param>
+    public Bwd2File(byte[] data, bool stopAtBadChunk)
     {
         Data = data;
-        Chunks = Walk(data);
+        Chunks = Walk(data, stopAtBadChunk);
     }
 
-    public static List<Chunk> Walk(byte[] d)
+    /// <summary>
+    /// The top-level chunks, each stepped over by its size. With <paramref name="stopAtBadChunk"/> a header whose size is
+    /// under 8 or runs past the end ends the list, and the bytes from it on are not chunks; otherwise it throws.
+    /// </summary>
+    public static List<Chunk> Walk(byte[] d, bool stopAtBadChunk = false)
     {
         if (d.Length < 4 || Bin.Latin1(d.AsSpan(0, 4)) != "BWD2")
             throw new InvalidDataException("not a BWD2 file");
@@ -142,11 +150,14 @@ public sealed class Bwd2File
             var tag = Bin.Latin1(d.AsSpan(p, 4));
             uint size = Bin.U32(d, p + 4);
             if (size < HeaderSize || p + (long)size > d.Length)
+            {
+                if (stopAtBadChunk) return o;
                 throw new InvalidDataException($"bad chunk '{tag}' size {size} at offset {p}");
+            }
             o.Add(new Chunk(tag, p, (int)size));
             p += (int)size;
         }
-        if (p != d.Length) throw new InvalidDataException($"{d.Length - p} trailing bytes");
+        if (p != d.Length && !stopAtBadChunk) throw new InvalidDataException($"{d.Length - p} trailing bytes");
         return o;
     }
 

@@ -19,6 +19,11 @@ The model is read, edit some fields, write: everything a field does not name is 
 | `.ter` | tiles of 128x128 little-endian u16 samples (0x8000 bytes): height in bits 0-11 (x 0.1 m), surface nibble in 12-15 | `TerrainTiles` |
 | `.npt` (mission text), `.hzd` (horizon), `.act`, `.lum`, `.tbl`, `.pcf` (preload), `.map` | text, palettes, textures the WRLD names | not written: a map names the stock ones, or ships them loose beside it |
 
+The game reads a section's chunks to its `EXIT` and steps from one section to the next by the section's size; where that
+step lands on no chunk, the sections after it are not read and the map still loads. The community pack's `ratt.rac` has both:
+its ODEF size counts 43 of its 46 objects, so all 46 are placed and its (empty) LDEF and ADEF go unread. `MissionFile` reads
+it the same way; the editor keeps such a file's bytes as they are, its object list showing the 43 the size counts.
+
 Spawns, regen pads, race checkpoints and CTF flags are not separate chunks: they are ODEF placements the object loader
 recognises by name and type. `MapObject.Role` classifies them: `spawn` / `#spawnN`
 (type 1; N is the CTF team), `regen`, `checkN` (N 1-98, `check99` the finish), `a1flagN` (type 2 or 3; N the team). Laps and

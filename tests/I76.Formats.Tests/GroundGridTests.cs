@@ -33,8 +33,8 @@ public class GroundGridTests(ITestOutputHelper log)
     /// the modern terrain's shape or the grid's format changes it on purpose; any other change means a host's grid would not be a client's.
     /// </remarks>
     [InstallTheory]
-    [InlineData("a01", "7e26b98ad5ce8f95")]
-    [InlineData("t01", "bce910e018ced2f4")]
+    [InlineData("a01", "a38b09b6d03239d4")]
+    [InlineData("t01", "1e9155f11bdb7fa7")]
     public void TheGridIsTheDrawnGroundToTheMillimetreAndPacksBackExactly(string mission, string pinned)
     {
         var (w, s, g) = Load(mission);

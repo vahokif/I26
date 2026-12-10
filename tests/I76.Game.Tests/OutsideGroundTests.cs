@@ -249,6 +249,11 @@ public class OutsideGroundTests(ITestOutputHelper log) : IDisposable
         Assert.Equal(OutsideTerrain.ModernReach, OutsideTerrain.Reach(modern: false, editorView: true));
         Assert.Equal(OutsideTerrain.ModernReach, OutsideTerrain.Reach(modern: true, editorView: false));
         Assert.Equal(0f, OutsideTerrain.ClipDepth(editorView: true));
+        // a map with its own far clip (WRLD's Far Clip Dist): the 1997 look draws and cuts there; the editor's view and the modern look as before
+        Assert.Equal(400f, OutsideTerrain.Reach(modern: false, editorView: false, clip1997: 400));
+        Assert.Equal(400f, OutsideTerrain.ClipDepth(editorView: false, clip1997: 400));
+        Assert.Equal(OutsideTerrain.ModernReach, OutsideTerrain.Reach(modern: true, editorView: false, clip1997: 400));
+        Assert.Equal(0f, OutsideTerrain.ClipDepth(editorView: true, clip1997: 400));
         Assert.Equal(-1, OutsideTerrain.Level(false, true, 300, int.MinValue));
         Assert.Equal(OutsideTerrain.Levels - 1, OutsideTerrain.Level(false, true, 900, int.MinValue));
         Assert.Equal(OutsideTerrain.Levels - 1, OutsideTerrain.Level(false, true, 595, OutsideTerrain.Levels - 1));   // hysteresis

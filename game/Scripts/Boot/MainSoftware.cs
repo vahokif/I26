@@ -53,7 +53,7 @@ public partial class Main
 
     /// <summary>
     /// The Software renderer's sky band (sky_dome.gdshader): the camera's forward every frame, and the lowest ground within
-    /// the 600 clip (HorizonEdge.Lowest, the original's least drawn terrain height), measured again each 60 m the eye moves.
+    /// the map's clip (HorizonEdge.Lowest, the original's least drawn terrain height), measured again each 60 m the eye moves.
     /// </summary>
     private void UpdateSoftwareBand()
     {
@@ -63,7 +63,7 @@ public partial class Main
         if (float.IsNaN(_bandAt.X) || System.Numerics.Vector2.Distance(here, _bandAt) >= 60f)
         {
             _bandAt = here;
-            _bandGround = I76.Formats.Assembly.HorizonEdge.Lowest(w, g.X, g.Z);
+            _bandGround = I76.Formats.Assembly.HorizonEdge.Lowest(w, g.X, g.Z, Far1997);
         }
         SoftwareLook.UpdateBand(_sky1997, -ActiveCamera.GlobalBasis.Z, _bandGround);
     }

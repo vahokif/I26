@@ -433,6 +433,8 @@ public sealed class MissionBuilder(AssetVfs vfs)
         return pal;
     }
     public I76.Formats.Mission.WorldSettings? Settings { get; private set; }
+    /// <summary>The map's far clip, the 1997 look's (WRLD's Far Clip Dist; 600 on every stock map: DrawDistance.MapClip).</summary>
+    public float FarClip1997 => I76.Formats.Imaging.DrawDistance.MapClip(Settings?.Unk_0x137);
     public I76.Formats.Mission.LightPreset Light { get; private set; } = I76.Formats.Mission.Lighting.ForHour(12);
     public Texture2DArray? Horizon { get; private set; }
     /// <summary>The horizon panels' images (kept for the modern look's distant terrain, which measures them off the main thread).</summary>
@@ -905,7 +907,7 @@ public sealed class MissionBuilder(AssetVfs vfs)
         root.AddChild(Terrain);
         if (world.Outside is not null && System.Environment.GetEnvironmentVariable("I76_OUTSIDE_CHUNKS") != "0")   // I76_OUTSIDE_CHUNKS=0: the ring alone out there (A/B)
         {
-            OutsideNode = new OutsideTerrain { Name = "OutsideTerrain", Roads = !huge };
+            OutsideNode = new OutsideTerrain { Name = "OutsideTerrain", Roads = !huge, Clip1997 = FarClip1997 };
             OutsideNode.Setup(world, TerrainMaterial);
             float roadLightY = Light.Direction.Y * Light.Intensity;
             foreach (var (x0, z0) in outsideOrigins)

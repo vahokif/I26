@@ -232,7 +232,7 @@ public static class ObservationCapture
                     seat?.Tally.Kills ?? bot?.Tally.Kills ?? 0, seat?.Tally.Deaths ?? bot?.Tally.Deaths ?? 0, seat?.Rtt,
                     state.Zones.Take(5).ToArray(), state.Zones.Skip(5).ToArray(), state.Parts, state.Blown,
                     h.WeaponRack(v, definition),
-                    new(Enumerable.Range(0, 6).Where(i => v.WheelAt(i) is not null).Select(i => { var w = v.WheelAt(i)!; return new ObservedWheel(i, w.SteerAngle, i is 2 or 3 ? v.FrontRight.Spin : w.Spin, w.Travel, Math.Max(.05f, w.Rest)); }).ToArray(),
+                    new(Enumerable.Range(0, 6).Where(i => v.WheelAt(i) is not null).Select(i => { var w = v.WheelAt(i)!; return new ObservedWheel(i, w.SteerAngle, i is 2 or 3 ? v.FrontRight.Spin : w.Spin, w.Travel, Math.Max(.05f, w.Radius)); }).ToArray(),
                         !wreck && v.IsHeli && ((uint)v.Flags & (0x80 | (uint)VehicleFlags.Dead)) == 0,
                         !wreck && (v.Flags & VehicleFlags.Lights) != 0, !wreck && state.Turrets.Count != 0 ? CaptureTurrets(v.Armory!) : null,
                         smoke, Skids(v), flames.GetValueOrDefault(v),

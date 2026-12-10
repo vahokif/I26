@@ -55,7 +55,8 @@ public class CaltropTests
         var rl = (WheelPart)car.Health!.Slots[5]!;
         Assert.Equal((25, 100), (rl.Hp, rl.Max));
         Assert.True(car.RearLeft.Blown);
-        Assert.Equal(0.5f * 0.688f, car.RearLeft.Rest, 5);
+        Assert.Equal(0.5f * 0.688f, car.RearLeft.Radius, 5);
+        Assert.Equal(0.5f, car.RearLeft.Rest);   // the mount stays
         // The caltrop hit sets the hit points alone: grip and rolling are as they were
         Assert.Equal((1f, 1f), (car.RearLeft.Grip, car.RearLeft.Rolling));
         Assert.Equal(new TyreBlown(car, 5), Assert.Single(dm.Events));

@@ -14,8 +14,8 @@ public class WireTests
     [Fact]
     public void TheProtocolIs34()
     {
-        Assert.Equal(34, Protocol.Version);   // 34: the host's smoothed ground's fingerprint in the join accept, and its ground grid offered before the seat (33: a kill told as a wreck made before the client joined (32: the Fuzz-Buster's warning and the restored cut specials; 31: the cars burning with napalm; 30: co-op poems; 29: a melee arena's own vehicles; 28: the host's Smooth Terrain; 27: the co-op lobby's rename, and the sim's portable maths)
-        Assert.Equal(26, I76.Sim.Save.SnapshotHeader.CurrentVersion);   // 26: the ground grid's hash in the header (25: the craters in the ground; 24: the napalm burns; 23: a car's handguns by their file)
+        Assert.Equal(35, Protocol.Version);   // 35: a wheel's slow state carries the tyre's radius, not its mount; 34: the host's smoothed ground's fingerprint in the join accept, and its ground grid offered before the seat (33: a kill told as a wreck made before the client joined (32: the Fuzz-Buster's warning and the restored cut specials; 31: the cars burning with napalm; 30: co-op poems; 29: a melee arena's own vehicles; 28: the host's Smooth Terrain; 27: the co-op lobby's rename, and the sim's portable maths)
+        Assert.Equal(27, I76.Sim.Save.SnapshotHeader.CurrentVersion);   // 27: a wheel's tyre radius apart from its mount; 26: the ground grid's hash in the header (25: the craters in the ground; 24: the napalm burns; 23: a car's handguns by their file)
     }
 
     /// <summary>The host's ignition lock (protocol 23): the join accept's last byte and one of the listing's host rules; an older listing without them reads as off.</summary>
@@ -245,7 +245,7 @@ public class WireTests
         Assert.Equal((11138u, 0xdeadbeefu, 32768u, 0x12345678u), (fp.MapSize, fp.MapCrc, fp.TerrainSize, fp.TerrainCrc));
 
         // the server's rate rides in the accept; one that is not offered is refused, and so is a client of the old protocol
-        Assert.Equal(34, Protocol.Version);
+        Assert.Equal(35, Protocol.Version);
         Assert.Equal(20, acc2.RateHz);
         w.Clear();
         (acc with { RateHz = 60 }).Write(w);
@@ -370,7 +370,7 @@ public class WireTests
         };
         v.Engine.Gear = 3; v.Engine.Rpm = 4321.5f; v.Engine.Speedo = 61.7f; v.Engine.Force = 123456.7f; v.Engine.Damage = 0.75f;
         v.P.BrakeStrength = 0.6f;
-        v.RearLeft.Y1 = 0.123456789012; v.RearLeft.Y2 = -0.0987654321; v.RearLeft.Travel = 0.031f; v.FrontRight.Blown = true; v.FrontRight.Rest = 0.21f;
+        v.RearLeft.Y1 = 0.123456789012; v.RearLeft.Y2 = -0.0987654321; v.RearLeft.Travel = 0.031f; v.FrontRight.Blown = true; v.FrontRight.Radius = 0.21f;
         var d = new Driver(v, 0) { State = new DriverState { HoldUp = 1.25f, HoldLeft = 0.5f } };
         var m = OwnMotion.Capture(v, d, slow: true);
         var w = new NetWriter();
@@ -396,7 +396,7 @@ public class WireTests
         Assert.Same(other, u.Rec.Other);
         Assert.Equal(0.75f, u.Engine.Damage);
         Assert.Equal(0.6f, u.P.BrakeStrength);
-        Assert.Equal(0.21f, u.FrontRight.Rest);
+        Assert.Equal(0.21f, u.FrontRight.Radius);
         Assert.Equal(1.25f, du.State.HoldUp);
         Assert.Equal(u.NetGeneration, du.Generation);
         // a renewal the driver's keys have not caught up with: the next tick resets them, on the client as on the server

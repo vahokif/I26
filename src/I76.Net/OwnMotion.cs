@@ -56,7 +56,7 @@ public sealed class OwnMotion
     {
         public readonly float[] Params = new float[12];
         public float Curve, PeakForce, EngineDamage;
-        public (float Grip, float Rolling, float RestHeight)[] Wheels = [];
+        public (float Grip, float Rolling, float Radius)[] Wheels = [];
 
         public static SlowMotion Capture(Vehicle v)
         {
@@ -64,7 +64,7 @@ public sealed class OwnMotion
             var p = v.P;
             float[] ps = [p.Mass, p.DriveScale, p.SteerGain, p.PivotForward, p.Drag, p.EngineScale, p.YawRateLimit, p.RideOffset, p.ChassisGrip, p.BrakeStrength, p.Wheelbase, p.Track];
             ps.CopyTo(s.Params, 0);
-            s.Wheels = [.. AllWheels(v).Select(w => (w.Grip, w.Rolling, w.Rest))];
+            s.Wheels = [.. AllWheels(v).Select(w => (w.Grip, w.Rolling, w.Radius))];
             return s;
         }
 
@@ -79,7 +79,7 @@ public sealed class OwnMotion
             foreach (var w in AllWheels(v))
             {
                 if (k >= Wheels.Length) break;
-                (w.Grip, w.Rolling, w.Rest) = Wheels[k++];
+                (w.Grip, w.Rolling, w.Radius) = Wheels[k++];
             }
         }
 
@@ -88,7 +88,7 @@ public sealed class OwnMotion
             foreach (var x in Params) w.F32(x);
             w.F32(Curve); w.F32(PeakForce); w.F32(EngineDamage);
             w.U8((byte)Wheels.Length);
-            foreach (var (g, r, rest) in Wheels) { w.F32(g); w.F32(r); w.F32(rest); }
+            foreach (var (g, r, radius) in Wheels) { w.F32(g); w.F32(r); w.F32(radius); }
         }
 
         public static SlowMotion Read(ref NetReader r)

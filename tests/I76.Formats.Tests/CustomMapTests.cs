@@ -142,6 +142,15 @@ public class CustomMapTests(ITestOutputHelper output)
         Assert.Equal(0, new TerrainTiles(new byte[MissionFile.TerrainTileBytes * 2 + 7], 1, grid).MissingTiles);
     }
 
+    /// <summary>The pack's maps set their own Far Clip Dist (WRLD +0x137; the 1997 look's far plane): 300 to 800 where every stock map has 600.</summary>
+    [CustomMapsFact]
+    public void ThePacksMapsCarryTheirOwnFarClip()
+    {
+        Assert.Equal(400, WorldSettings.Read(new MissionFile(Pack("miss16", "btlgrot.cbt")))!.Unk_0x137);
+        Assert.Equal(300, WorldSettings.Read(new MissionFile(Pack("miss16", "isle4n.rac")))!.Unk_0x137);
+        Assert.Equal(700, WorldSettings.Read(new MissionFile(Pack("miss16", "elim2.cbt")))!.Unk_0x137);
+    }
+
     [CustomMapsFact]
     public void ZoneNamesTheTerrainAndALevelKeepsTheOldWorldLayout()
     {

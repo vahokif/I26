@@ -450,7 +450,8 @@ public class SessionTests(Xunit.Abstractions.ITestOutputHelper output)
         float rest = wheel.Rest;
         Assert.True(((I76.Sim.Damage.WheelPart)car.Health.Slots[0]!).BlowOut());
         Assert.True(wheel.Blown);
-        Assert.Equal(rest * 0.688f, wheel.Rest, 5);
+        Assert.Equal(rest * 0.688f, wheel.Radius, 5);
+        Assert.Equal(rest, wheel.Rest);   // the mount stays
         bool renewed = false;
         game.PlayerRenewed += v => renewed |= v == car;
         s.Tick([]);
@@ -462,7 +463,7 @@ public class SessionTests(Xunit.Abstractions.ITestOutputHelper output)
         }
         Assert.True(renewed);
         Assert.False(wheel.Blown);
-        Assert.Equal(rest, wheel.Rest, 5);
+        Assert.Equal(rest, wheel.Radius, 5);
     }
 
     /// <summary>The driver's .45s are not part of the car's build: a regen pad's fresh armoury must still carry them, loaded.</summary>

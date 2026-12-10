@@ -180,7 +180,7 @@ public partial class TyreDust : Node3D
                 if (MathF.Abs(h - Ground.BareHeight(g.X, g.Z)) > 0.05f) { _wheels[i] = at; return 0f; }   // a bridge's, a ramp's deck
                 if (Builder?.Terrain?.Drawn?.Height(g.X, g.Z) is { } dh) h = dh;
                 at.Y = h - _origin.Y;
-                if (hub.Y - at.Y > w.Rest + 0.25f) { _wheels[i] = at; return 0f; }   // hanging clear of the ground
+                if (hub.Y - at.Y > w.Radius + 0.25f) { _wheels[i] = at; return 0f; }   // hanging clear of the ground
                 float slip = TyreDustRate.Slip(lateral, forward, v.Throttle, isRear, hand, sliding);
                 var (road, near) = _roads?.At(g.X, g.Z) ?? (-1, false);
                 float strength = TyreDustRate.Strength(speed, slip, TyreDustRate.Ground(Ground.SurfaceId(g.X, g.Z), road, near), true);

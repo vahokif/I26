@@ -370,7 +370,7 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
         for (int i = 0; i < 6; i++)
         {
             if (d.Slots[i] is not WheelPart wp) continue;
-            var c = v.Pos.ToVector3() + v.Rot.ToWorld(wp.Wheel.Mount) - new Vector3(0, wp.Wheel.Rest, 0);
+            var c = v.Pos.ToVector3() + v.Rot.ToWorld(wp.Wheel.Mount) - new Vector3(0, wp.Wheel.Radius, 0);
             float d2 = (at - c).LengthSquared();
             if (d2 < best) { best = d2; near = wp; slot = i; }
         }

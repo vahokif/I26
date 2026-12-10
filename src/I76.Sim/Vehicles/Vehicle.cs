@@ -23,8 +23,13 @@ public sealed class Wheel
     // The suspension, wheel block offsets.
     /// <summary>Travel, clamped to [TravelMin, TravelMax].</summary>
     public float Travel;
-    /// <summary>Rest height, the WLOC slot's y (also the tyre's radius for contact).</summary>
+    /// <summary>Rest height, the WLOC slot's y: the mount, where the wheel sits on the body. A blow-out leaves it.</summary>
     public float Rest;
+    /// <summary>
+    /// The tyre's radius, where it meets the ground: the WLOC slot's y, × 0.688 once blown. The attitude takes each
+    /// wheel's contact as its centre − this, so a blown corner's contact sits higher on an unchanged mount.
+    /// </summary>
+    public float Radius;
     /// <summary>Ground height under the wheel.</summary>
     public float Ground;
     /// <summary>Last target height and its rate.</summary>
@@ -48,7 +53,7 @@ public sealed class Wheel
     /// </summary>
     public void InitSuspension()
     {
-        Rest = Offset.Y;
+        Rest = Radius = Offset.Y;
         TravelMax = 0.25f * Rest;
         TravelMin = -0.25f * Rest;
         double r = 0.7, w = 2 * System.Math.PI / 15.0;

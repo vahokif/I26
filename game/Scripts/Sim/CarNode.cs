@@ -1251,7 +1251,7 @@ public partial class CarNode : Node3D
                 foreach (var (mat, frames) in look.Strips) Assets.MaterialLibrary.ShowFrame(mat, frames[i % frames.Length]);
             }
             // rolling forward the tyre's top goes toward the nose, Godot's -Z: a negative turn about +X
-            float spin = look is { Rolls: false } ? 0f : (float)(Lerp(_prevRoll, _roll) / (w.Rest > 0.05f ? w.Rest : 0.33f));
+            float spin = look is { Rolls: false } ? 0f : (float)(Lerp(_prevRoll, _roll) / (w.Radius > 0.05f ? w.Radius : 0.33f));
             var basis = new Basis(Vector3.Right, -spin);
             if (front) basis = new Basis(Vector3.Up, -steerA) * basis;
             node.Transform = new Transform3D(basis, Coords.ToGodot(centre with { Y = centre.Y + travelA }));

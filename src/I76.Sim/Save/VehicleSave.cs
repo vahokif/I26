@@ -30,7 +30,7 @@ public static class VehicleSave
             nameof(VehicleParams.ChassisGrip), nameof(VehicleParams.BrakeStrength), nameof(VehicleParams.Wheelbase), nameof(VehicleParams.Track));
         a.For<Engine>().Saved(nameof(Engine.Gear), nameof(Engine.Curve), nameof(Engine.Force), nameof(Engine.PeakForce), nameof(Engine.Damage), nameof(Engine.Rpm), nameof(Engine.Speedo));
         a.For<Wheel>()
-            .Saved(nameof(Wheel.Grip), nameof(Wheel.Rolling), nameof(Wheel.SteerAngle), nameof(Wheel.Blown), nameof(Wheel.Spin), nameof(Wheel.Travel), nameof(Wheel.Rest),
+            .Saved(nameof(Wheel.Grip), nameof(Wheel.Rolling), nameof(Wheel.SteerAngle), nameof(Wheel.Blown), nameof(Wheel.Spin), nameof(Wheel.Travel), nameof(Wheel.Rest), nameof(Wheel.Radius),
                 nameof(Wheel.Ground), nameof(Wheel.PrevTarget), nameof(Wheel.PrevRate), nameof(Wheel.AtLimit), nameof(Wheel.Marking), nameof(Wheel.Y1), nameof(Wheel.Y2))
             .Structural("the wheel's mount and its suspension filter, from the car's files (InitSuspension)",
                 nameof(Wheel.Offset), nameof(Wheel.TravelMax), nameof(Wheel.TravelMin), nameof(Wheel.A1), nameof(Wheel.A2), nameof(Wheel.B0));
@@ -140,7 +140,7 @@ public static class VehicleSave
         w.Int(e.Gear); w.F32(e.Curve); w.F32(e.Force); w.F32(e.PeakForce); w.F32(e.Damage); w.F32(e.Rpm); w.F32(e.Speedo);
         foreach (var wh in v.Wheels.Concat(v.MiddleWheels))
         {
-            w.F32(wh.Grip); w.F32(wh.Rolling); w.F32(wh.SteerAngle); w.Bool(wh.Blown); w.F32(wh.Spin); w.F32(wh.Travel); w.F32(wh.Rest);
+            w.F32(wh.Grip); w.F32(wh.Rolling); w.F32(wh.SteerAngle); w.Bool(wh.Blown); w.F32(wh.Spin); w.F32(wh.Travel); w.F32(wh.Rest); w.F32(wh.Radius);
             w.F32(wh.Ground); w.F32(wh.PrevTarget); w.F32(wh.PrevRate); w.Bool(wh.AtLimit); w.Bool(wh.Marking); w.F64(wh.Y1); w.F64(wh.Y2);
         }
         foreach (var arm in (CrewArm[])[v.Arms.Right, v.Arms.Left]) { w.Bool(arm.Busy); w.Int(arm.Cur); w.Int(arm.Tgt); w.Int(arm.Axis); w.F64(arm.Next); }
@@ -177,7 +177,7 @@ public static class VehicleSave
         e.Gear = r.Int(); e.Curve = r.F32(); e.Force = r.F32(); e.PeakForce = r.F32(); e.Damage = r.F32(); e.Rpm = r.F32(); e.Speedo = r.F32();
         foreach (var wh in v.Wheels.Concat(v.MiddleWheels))
         {
-            wh.Grip = r.F32(); wh.Rolling = r.F32(); wh.SteerAngle = r.F32(); wh.Blown = r.Bool(); wh.Spin = r.F32(); wh.Travel = r.F32(); wh.Rest = r.F32();
+            wh.Grip = r.F32(); wh.Rolling = r.F32(); wh.SteerAngle = r.F32(); wh.Blown = r.Bool(); wh.Spin = r.F32(); wh.Travel = r.F32(); wh.Rest = r.F32(); wh.Radius = r.F32();
             wh.Ground = r.F32(); wh.PrevTarget = r.F32(); wh.PrevRate = r.F32(); wh.AtLimit = r.Bool(); wh.Marking = r.Bool(); wh.Y1 = r.F64(); wh.Y2 = r.F64();
         }
         foreach (var arm in (CrewArm[])[v.Arms.Right, v.Arms.Left]) { arm.Busy = r.Bool(); arm.Cur = r.Int(); arm.Tgt = r.Int(); arm.Axis = r.Int(); arm.Next = r.F64(); }

@@ -36,8 +36,10 @@ public partial class OutsideTerrain : Node3D
     private const float ChunkSize = Chunk * TerrainNode.SampleSize;
     /// <summary>The modern look draws chunks whose box is this near the camera (the ring beyond).</summary>
     public const float ModernReach = 1200f;
-    /// <summary>The 1997 look draws within the original's clip.</summary>
+    /// <summary>The 1997 look draws within the original's clip: a stock map's (<see cref="Clip1997"/> is this map's).</summary>
     public const float Reach1997 = HorizonEdge.Clip;
+    /// <summary>This map's far clip, the 1997 look's reach and view depth here (DrawDistance.MapClip; set before <see cref="Setup"/>).</summary>
+    public float Clip1997 { get; init; } = Reach1997;
     /// <summary>
     /// Modern levels: 1.25 m between vertices nearer than LevelRange[0], 2.5 m nearer than LevelRange[1], 5 m nearer than LevelRange[2],
     /// else 10 m. The vertices are on the simulation's bilinear surface; between them a triangle stands off it by a quarter of its cell's
@@ -213,9 +215,9 @@ public partial class OutsideTerrain : Node3D
         {
             _groundTex = faithful.GetShaderParameter("ground_tex").As<Texture2D>();
             _faithful = (ShaderMaterial)faithful.Duplicate();
-            _faithful.SetShaderParameter("clip_depth", ClipDepth(false));
+            _faithful.SetShaderParameter("clip_depth", ClipDepth(false, Clip1997));
             _faithfulOpen = (ShaderMaterial)faithful.Duplicate();
-            _faithfulOpen.SetShaderParameter("clip_depth", ClipDepth(true));
+            _faithfulOpen.SetShaderParameter("clip_depth", ClipDepth(true, Clip1997));
             _near1997 = Lit1997("res://Shaders/outside_1997.gdshader", faithful, world.Outside?.Centre ?? default);
             _near1997.SetShaderParameter("morph_start", MorphStart);
             _near1997.SetShaderParameter("morph_end", ModernReach);
@@ -239,11 +241,11 @@ public partial class OutsideTerrain : Node3D
         return m;
     }
 
-    /// <summary>How far round the camera chunks are drawn (the far plane aside): the modern look's reach, the original's clip in a mission's 1997 look.</summary>
-    public static float Reach(bool modern, bool editorView) => modern || editorView ? ModernReach : Reach1997;
+    /// <summary>How far round the camera chunks are drawn (the far plane aside): the modern look's reach, the map's clip in a mission's 1997 look.</summary>
+    public static float Reach(bool modern, bool editorView, float clip1997 = Reach1997) => modern || editorView ? ModernReach : clip1997;
 
-    /// <summary>The view depth the 1997 look's chunks of the map's own terrain are cut at (0: none): the original's clip but in the map editor's own view.</summary>
-    public static float ClipDepth(bool editorView) => editorView ? 0 : Reach1997;
+    /// <summary>The view depth the 1997 look's chunks of the map's own terrain are cut at (0: none): the map's clip but in the map editor's own view.</summary>
+    public static float ClipDepth(bool editorView, float clip1997 = Reach1997) => editorView ? 0 : clip1997;
 
     /// <summary>
     /// The distance a chunk's level goes by: across the ground (<paramref name="across"/>, to the chunk's box), and in the map editor's
@@ -297,7 +299,7 @@ public partial class OutsideTerrain : Node3D
         float ex = eye.X, ez = -eye.Z;   // game frame
         bool modern = _modern, open = !modern && _editorView;   // open: the editor's 1997 view, as far as the modern look
         if (modern && Modern is null) { Clear(); return; }
-        float reach = MathF.Min(Reach(modern, _editorView), cam.Far + ChunkSize);
+        float reach = MathF.Min(Reach(modern, _editorView, Clip1997), cam.Far + ChunkSize);
         // the editor's camera flies high: there a chunk's level goes by its distance in 3D (to the highest of it shown, else the ground under the eye)
         float eyeGround = 0;
         if (_editorView)

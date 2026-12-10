@@ -47,7 +47,7 @@ public struct StateHash
         Add(e.Gear); Add(e.Force); Add(e.Damage); Add(e.Rpm); Add(e.Speedo);
         foreach (var w in v.Wheels.Concat(v.MiddleWheels))
         {
-            Add(w.Grip); Add(w.Rolling); Add(w.SteerAngle); Add(w.Blown); Add(w.Spin); Add(w.Travel); Add(w.Rest); Add(w.Ground);
+            Add(w.Grip); Add(w.Rolling); Add(w.SteerAngle); Add(w.Blown); Add(w.Spin); Add(w.Travel); Add(w.Rest); Add(w.Radius); Add(w.Ground);
             Add(w.PrevTarget); Add(w.PrevRate); Add(w.AtLimit); Add(w.Y1); Add(w.Y2);
         }
         foreach (var arm in (CrewArm[])[v.Arms.Right, v.Arms.Left]) { Add(arm.Busy); Add(arm.Cur); Add(arm.Tgt); Add(arm.Axis); Add(arm.Next); }

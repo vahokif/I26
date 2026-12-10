@@ -10,8 +10,10 @@ public static class DrawDistance
     public const int Original = 0, Far = 1;
     public static readonly string[] Names = ["Original", "Far"];
 
-    /// <summary>The original's far clip, metres from the eye.</summary>
+    /// <summary>The original's far clip, metres from the eye: every stock map's (WRLD's Far Clip Dist).</summary>
     public const float OriginalClip = 600f;
+    /// <summary>The nearest a map's far clip is taken at.</summary>
+    public const float MinMapClip = 100f;
     public const float FarClip = 20000f;
     /// <summary>The modern look's distance fade at Original: clear to FogBegin, wholly sky by FogEnd, a little inside the clip so no edge shows.</summary>
     public const float FogBegin = 200f, FogEnd = 560f;
@@ -21,6 +23,19 @@ public static class DrawDistance
 
     /// <summary>The camera's far plane for a setting.</summary>
     public static float CameraFar(int setting) => setting == Original ? OriginalClip : FarClip;
+
+    /// <summary>
+    /// The 1997 look's far plane for a setting: at Original, the map's own far clip (<see cref="MapClip"/>); Far as the modern look's.
+    /// </summary>
+    public static float CameraFar1997(int setting, float mapClip) => setting == Original ? mapClip : FarClip;
+
+    /// <summary>
+    /// A map's far clip: WRLD's Far Clip Dist (an int, payload +0x137), which the original's world loader makes the camera's far plane
+    /// with Visibility Range on. 600 in every stock mission, the base game's and the Nitro Pack's; a custom map can set its own. A map
+    /// without one (0 or less, a short chunk) keeps 600; one nearer than 100 or farther than the Far setting's 20 km is held there.
+    /// </summary>
+    public static float MapClip(int? farClipDist) =>
+        farClipDist is > 0 and var d ? System.Math.Clamp((float)d, MinMapClip, FarClip) : OriginalClip;
 
     /// <summary>Whether the modern look fades its distance into the sky (it hides the clip at Original; at Far nothing is clipped).</summary>
     public static bool ModernFog(int setting) => setting == Original;

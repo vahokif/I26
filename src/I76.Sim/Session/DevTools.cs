@@ -83,7 +83,7 @@ public static class DevTools
         {
             if (part is null) continue;
             part.Detached = false;
-            if (part is WheelPart wp && wp.Wheel.Blown) { wp.Wheel.Blown = false; wp.Wheel.Rest = wp.Wheel.Offset.Y; }
+            if (part is WheelPart wp && wp.Wheel.Blown) { wp.Wheel.Blown = false; wp.Wheel.Radius = wp.Wheel.Offset.Y; }
             if (part is SpecialPart sp) { sp.Charges = SpecialPart.FullCharges(sp.Type); sp.Unk_0x10 = 0; }
             if (part.Hp >= part.Max) continue;
             part.Hp = part.Max;

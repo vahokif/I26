@@ -26,18 +26,18 @@ public class RespawnWheelTests
         public I76.Sim.Terrain.Surface Surface(int id) => new(2f, 0.03f, 0, 0, 0);
     }
 
-    /// <summary>A six-wheeler as built: every wheel whole, grip 2, rest 0.5.</summary>
+    /// <summary>A six-wheeler as built: every wheel whole, grip 2, rest and radius 0.5.</summary>
     private static Vehicle SixWheeler()
     {
         var v = new Vehicle { MiddleRight = new Wheel(), MiddleLeft = new Wheel() };
-        for (int k = 0; k < 6; k++) { var w = v.WheelAt(k)!; w.Grip = 2f; w.Rolling = 0.01f; w.Rest = 0.5f; w.Offset = new Vector3(k % 2 == 0 ? 1 : -1, 0.5f, 2 - k); }
+        for (int k = 0; k < 6; k++) { var w = v.WheelAt(k)!; w.Grip = 2f; w.Rolling = 0.01f; w.Rest = w.Radius = 0.5f; w.Offset = new Vector3(k % 2 == 0 ? 1 : -1, 0.5f, 2 - k); }
         return v;
     }
 
-    /// <summary>Every tyre blown, as a death leaves them: grip gone, the rim's lower rest.</summary>
+    /// <summary>Every tyre blown, as a death leaves them: grip gone, the rim's smaller radius.</summary>
     private static void BlowAll(Vehicle v)
     {
-        for (int k = 0; k < 6; k++) { var w = v.WheelAt(k)!; w.Blown = true; w.Grip = 0.5f; w.Rest = 0.3f; }
+        for (int k = 0; k < 6; k++) { var w = v.WheelAt(k)!; w.Blown = true; w.Grip = 0.5f; w.Radius = 0.3f; }
     }
 
     /// <summary>A melee on flat ground; single player with its player's car, a network game with none yet.</summary>
@@ -70,7 +70,7 @@ public class RespawnWheelTests
         {
             var w = v.WheelAt(k)!;
             Assert.False(w.Blown, $"wheel {k} still blown");
-            Assert.Equal((2f, 0.5f), (w.Grip, w.Rest));
+            Assert.Equal((2f, 0.5f, 0.5f), (w.Grip, w.Rest, w.Radius));
         }
     }
 

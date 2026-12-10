@@ -716,7 +716,7 @@ public sealed partial class MeleeGame
         {
             if (p.WheelAt(k) is not { } w || fresh.WheelAt(k) is not { } f) continue;
             if (full) Session.FieldCopy.Into(f, w);
-            else { w.Grip = f.Grip; w.Rolling = f.Rolling; w.Blown = false; w.Rest = f.Rest; }   // the blow-out's lower rest height too
+            else { w.Grip = f.Grip; w.Rolling = f.Rolling; w.Blown = false; w.Radius = f.Radius; }   // the blow-out's smaller radius too
         }
         p.P = fresh.P;
         p.Engine = fresh.Engine;

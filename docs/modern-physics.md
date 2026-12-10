@@ -172,7 +172,7 @@ model.
 | tyre curve | magic formula sin(C·atan(B·α)), B 13 (rear ×1.35, so it understeers at the limit), C 1.45: peak near 8°, 80% when sliding; slip angle measured against at least 2.5 u/s, so a car at rest is held rather than jittered; the lateral force first, drive and brake take what the friction ellipse leaves (at least a third) |
 | rolling | the surface's rolling × the wheel's, on each wheel's load, as the original's (the first version had half; `loose` keeps that) |
 | drag | the original's: VDFC drag · 0.1 · v² per unit mass |
-| blown tyre | 45% grip on that wheel |
+| blown tyre | 45% grip on that wheel and the original's pull; the ride height stays: the tyre's ray keeps the whole tyre's radius (the original's blow-out shrinks the contact radius × 0.688 on the same mount, which its attitude mostly snaps away; a sprung corner taking it sits 0.1 m low and the parked car creeps round on the pull) |
 
 Every number lives in `ModernCar.Tuning`. `I76_MODERN_TUNE="GripScale=0.7,Frequency=2"`
 overrides any of them for a run.

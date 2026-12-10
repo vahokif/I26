@@ -1188,7 +1188,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
         bool inverted = v.Rot.Up.Y <= 0.1f;
         float roof = v.P.RideOffset;
         float Corner(float x, float z) => (pos + v.Rot.ToWorld(new Vector3(x, roof, z))).Y;
-        float C(Wheel w) => (pos + v.Rot.ToWorld(w.Mount)).Y - w.Rest;   // wheel centre − rest
+        float C(Wheel w) => (pos + v.Rot.ToWorld(w.Mount)).Y - w.Radius;   // wheel centre − the tyre's radius (a blown one's is smaller)
         float fl, fr, rl, rr;
         if (inverted) { fl = Corner(v.BoxX[0], v.BoxZ[3]); fr = Corner(v.BoxX[3], v.BoxZ[3]); rl = Corner(v.BoxX[0], v.BoxZ[0]); rr = Corner(v.BoxX[3], v.BoxZ[0]); }
         else { fl = C(v.FrontLeft); fr = C(v.FrontRight); rl = C(v.RearLeft); rr = C(v.RearRight); }

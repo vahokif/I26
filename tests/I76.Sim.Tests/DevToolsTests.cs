@@ -141,7 +141,7 @@ public class DevToolsTests
         Assert.Equal(h.ChassisMax, h.Chassis);
         foreach (var part in h.Slots) if (part is not null) Assert.Equal(part.Max, part.Hp);
         Assert.False(p.FrontLeft.Blown);
-        Assert.Equal(p.FrontLeft.Offset.Y, p.FrontLeft.Rest);
+        Assert.Equal(p.FrontLeft.Offset.Y, p.FrontLeft.Radius);
         Assert.Equal(1f, p.FrontLeft.Grip);
         Assert.Equal(1f, p.FrontLeft.Rolling);
         Assert.Equal(1f, p.Engine.Damage);

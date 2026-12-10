@@ -42,12 +42,12 @@ public sealed class WheelPart(Wheel w, int hp) : Part
         return false;
     }
 
-    /// <summary>Once, the tyre blows: rest height × 0.688, tblow.wav.</summary>
+    /// <summary>Once, the tyre blows: its radius × 0.688 (the mount stays), tblow.wav.</summary>
     public bool BlowOut()
     {
         if (Wheel.Blown) return false;
         Wheel.Blown = true;
-        Wheel.Rest *= 0.688f;
+        Wheel.Radius *= 0.688f;
         return true;
     }
 }

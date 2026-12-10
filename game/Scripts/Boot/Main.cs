@@ -2734,8 +2734,11 @@ public partial class Main : Node3D
     }
 
 
-    /// <summary>The 1997 look's far clip: the world camera rebuild's 600 with Visibility Range on (DrawDistance.OriginalClip).</summary>
-    private const float Far1997 = I76.Formats.Imaging.DrawDistance.OriginalClip;
+    /// <summary>
+    /// The 1997 look's far clip: the world camera rebuild's with Visibility Range on, the map's Far Clip Dist (600 on every stock map;
+    /// DrawDistance.MapClip). The modern look keeps DrawDistance.OriginalClip.
+    /// </summary>
+    private float Far1997 => _builder?.FarClip1997 ?? I76.Formats.Imaging.DrawDistance.OriginalClip;
 
     private DropShadows? _drops;
     private Vector3 _lightDir = new(0.7071f, 0.7071f, 0);
@@ -3780,8 +3783,8 @@ public partial class Main : Node3D
             if (_opt.QuitAfter > 0 && _frames >= _opt.QuitAfter) GetTree().Quit();
             return;
         }
-        // Draw Distance: Original clips where the original did (the world camera rebuild's 600), in either look (not the map editor's view)
-        ActiveCamera.Far = I76.Formats.Imaging.DrawDistance.CameraFar(DrawDistanceNow);
+        // Draw Distance: Original clips where the original did (the world camera rebuild's 600; in the 1997 look the map's own far clip), in either look (not the map editor's view)
+        ActiveCamera.Far = _mode1997 ? I76.Formats.Imaging.DrawDistance.CameraFar1997(DrawDistanceNow, Far1997) : I76.Formats.Imaging.DrawDistance.CameraFar(DrawDistanceNow);
         if (_pit is not null) _pit.MirrorFar = ActiveCamera.Far;   // the rear-view mirror draws as far as the view (not the binoculars' zoomed far)
         UpdateSoftwareBand();   // MainSoftware.cs
         UpdateClouds(delta);   // MainClouds.cs

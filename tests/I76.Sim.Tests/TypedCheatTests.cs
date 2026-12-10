@@ -106,12 +106,12 @@ public class TypedCheatTests
         dm.FlattenTyre(car, 1);
         Assert.Equal((0, 80), (wp.Hp, wp.Max));
         Assert.True(car.FrontLeft.Blown);
-        Assert.Equal(0.5f * 0.688f, car.FrontLeft.Rest, 5);
+        Assert.Equal(0.5f * 0.688f, car.FrontLeft.Radius, 5);
         Assert.Equal(grip, car.FrontLeft.Grip);   // a caltrop hit leaves grip as it was
         Assert.Equal(new TyreBlown(car, 1), Assert.Single(dm.Events));
         dm.FlattenTyre(car, 1);
         Assert.Single(dm.Events);                 // blown once
-        Assert.Equal(0.5f * 0.688f, car.FrontLeft.Rest, 5);
+        Assert.Equal(0.5f * 0.688f, car.FrontLeft.Radius, 5);
         dm.FlattenTyre(car, 2);                   // no wheel in that slot: nothing
         Assert.Single(dm.Events);
     }

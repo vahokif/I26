@@ -2,16 +2,17 @@ using I76.Formats.Vfs;
 
 namespace I76.Formats.Exe;
 
-/// <summary>A tactics rule: its predicate (a code address in the executable it was read from, 0 for none), name, options (state ids) and weights per aggression row 0..4.</summary>
+/// <summary>A terminator: its predicate (a code address in the executable it was read from, 0 for none), name, options (state ids) and weights per aggression row 0..4.</summary>
 public sealed record PtRule(string Name, uint Pred, int[] Options, int[][] Weights);
 
 /// <summary>
-/// A tactics state: name, id (= its index), tick, enter and on-match handlers, preconditions (all must hold for the state to be
-/// chosen), transitions (predicate → pushed state) and rules (terminate conditions). The handlers are code addresses in the
+/// A tactics state: name, id (= its index), tick, enter and cleanup handlers, pretests (all must hold for the state to be
+/// chosen), interrupts (predicate → pushed state) and terminators (the end conditions, each with its per-aggression
+/// weights). The handlers are code addresses in the
 /// executable the table was read from (0 for none); the AI binds them to its own implementations by where they appear in the
 /// table, never by their values.
 /// </summary>
-public sealed record PtEntry(int Id, string Name, uint Tick, uint Enter, uint OnMatch, uint[] Pre, (uint Pred, int Next)[] Trans, PtRule[] Rules);
+public sealed record PtEntry(int Id, string Name, uint Tick, uint Enter, uint Cleanup, uint[] Pretests, (uint Pred, int Next)[] Interrupts, PtRule[] Terminators);
 
 /// <summary>
 /// The AI's tactics table (the "Ptable"), read from the player's own game executable (i76.exe or nitro.exe) at run time, as
@@ -19,9 +20,9 @@ public sealed record PtEntry(int Id, string Name, uint Tick, uint Enter, uint On
 /// a fixed-size block of <see cref="EntrySize"/> bytes:
 /// <code>
 ///   +0x000 char name[0x50]       +0x050 int id             +0x054 tick          +0x058 enter
-///   +0x05c int nPre              +0x060 pre[10]            +0x088 int nTrans    +0x08c {pred, int next} trans[10]
-///   +0x0dc int nRules            +0x0e0 Rule rules[10]     +0x1350 on-match
-/// Rule (RuleSize bytes): +0x00 pred, +0x04 char name[0x50], +0x54 int nOptions, +0x58 int option[16], +0x98 int weight[5][16]
+///   +0x05c int nPretests         +0x060 pretest[10]        +0x088 int nInterrupts +0x08c {pred, int next} interrupt[10]
+///   +0x0dc int nTerminators      +0x0e0 terminator[10]     +0x1350 cleanup
+/// Terminator (RuleSize bytes): +0x00 pred, +0x04 char name[0x50], +0x54 int nOptions, +0x58 int option[16], +0x98 int weight[5][16]
 /// </code>
 /// It is found by its contents, not by an address: the record named "tactics init" with id 0 followed, one record further on,
 /// by "road_ram" with id 1, then every record whose id equals its index; each must pass the checks in <see cref="Decode"/>

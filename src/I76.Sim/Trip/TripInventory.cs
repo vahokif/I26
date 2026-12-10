@@ -381,7 +381,7 @@ public sealed class TripInventory
         var tyres = Slots.Select((s, i) => (s, i)).Where(x => x.s.Type == 5).Select(x => InSlot(x.i)).ToList();
         var car = new TripCar
         {
-            Variant = Car.Variant, Vdf = Car.Vdf, Vtf = Car.Vtf, Ninth = Car.Ninth, Hand = Car.Hand,
+            Variant = Car.Variant, Vdf = Car.Vdf, Vtf = Car.Vtf, SpareArmour = Car.SpareArmour, Hand = Car.Hand,
             Armour = (int[])Car.Armour.Clone(), Chassis = (int[])Car.Chassis.Clone(),
             Engine = Ordinal(2), Suspension = Ordinal(3), Brakes = Ordinal(4),
             Wdf = [Own(0, tyres.ElementAtOrDefault(0)), tyres.Count > 4 ? Own(1, tyres[2]) : "null", Own(2, tyres.ElementAtOrDefault(tyres.Count > 4 ? 4 : 2))],
@@ -409,13 +409,14 @@ public sealed class TripInventory
 
     private sealed record SavedNode(string Stem, int Type, string Id, int Health, int State, int Slot, int Saved);
     private sealed record Saved(TripCarDto Car, List<SavedNode> Nodes, List<int> Repairs, List<CarSlot>? Slots = null, string? MakeModel = null, float VehicleMass = 0);
+    // Ninth is the spare armour under the name the kept JSON uses
     private sealed record TripCarDto(string Variant, string Vdf, string Vtf, int Engine, int Suspension, int Brakes, string[] Wdf, int[] Armour, int[] Chassis, int Ninth, int[] Specials, List<int> Hardpoints, List<string> Gdfs);
 
     /// <summary>The car and every node as JSON (what the bookmark .cmp and reconfig.spc keep).</summary>
     public string Save()
     {
         var c = Car;
-        var dto = new TripCarDto(c.Variant, c.Vdf, c.Vtf, c.Engine, c.Suspension, c.Brakes, c.Wdf, c.Armour, c.Chassis, c.Ninth, c.Specials,
+        var dto = new TripCarDto(c.Variant, c.Vdf, c.Vtf, c.Engine, c.Suspension, c.Brakes, c.Wdf, c.Armour, c.Chassis, c.SpareArmour, c.Specials,
             c.Weapons.Select(w => w.Hardpoint).ToList(), c.Weapons.Select(w => w.Gdf).ToList());
         var nodes = Nodes.Select(n => new SavedNode(n.Part.Stem, n.Part.Type, n.Part.Id, n.Health, (int)n.State, n.Slot, (int)n.Saved)).ToList();
         return System.Text.Json.JsonSerializer.Serialize(new Saved(dto, nodes, Repairs.Select(r => Nodes.IndexOf(r)).ToList(), Slots, MakeModel, VehicleMass));
@@ -431,7 +432,7 @@ public sealed class TripInventory
         var car = new TripCar
         {
             Variant = d.Variant, Vdf = d.Vdf, Vtf = d.Vtf, Engine = d.Engine, Suspension = d.Suspension, Brakes = d.Brakes,
-            Wdf = d.Wdf, Armour = d.Armour, Chassis = d.Chassis, Ninth = d.Ninth, Specials = d.Specials,
+            Wdf = d.Wdf, Armour = d.Armour, Chassis = d.Chassis, SpareArmour = d.Ninth, Specials = d.Specials,
             Weapons = d.Hardpoints.Zip(d.Gdfs).ToList(),
         };
         // the slots as they were kept (the car's own file may have changed since, and its empty mounts must stay slots);

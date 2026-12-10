@@ -8,16 +8,16 @@ namespace I76.Sim.Ai;
 /// <summary>The AI block fields the controllers read.</summary>
 public sealed class AiBlock
 {
-    /// <summary>Skill / aggression, 0..1 (setSkill / setAgg). Scales the steering demand.</summary>
-    public float Skill = 0.4f;
+    /// <summary>The steering skill, 0..1 (setSkill's driving index). Scales the steering demand.</summary>
+    public float SteerSkill = 0.4f;
     /// <summary>Acceleration factor; scales a positive speed error and the throttle cap 0.75 + 0.25·this.</summary>
     public float AccelFactor = 0.4f;
     /// <summary>The commanded speed and target (goto/follow/evade).</summary>
     public float CommandSpeed = 30f;
     /// <summary>The fire decision's accuracy (setSkill's second index).</summary>
     public float FireAccuracy = 0.2f;
-    /// <summary>The fire decision's skill (setSkill's second index).</summary>
-    public float FireSkill = 0.6f;
+    /// <summary>The gunnery rate (setSkill's second index): the fire decision's per-frame gate.</summary>
+    public float FireRate = 0.6f;
 
     /// <summary>The setSkill tables the original writes (index 1 best … 5 worst; index 0 stays 0).</summary>
     public static readonly float[] DriveSkill = [0, 1.0f, 0.8f, 0.6f, 0.5f, 0.4f];
@@ -28,8 +28,8 @@ public sealed class AiBlock
     public void SetSkill(int a, int b)
     {
         static float At(float[] t, int i) => i >= 0 && i < t.Length ? t[i] : 0;
-        Skill = At(DriveSkill, a); AccelFactor = At(DriveSkill, a);
-        FireAccuracy = At(Accuracy, b); FireSkill = At(Shooting, b);
+        SteerSkill = At(DriveSkill, a); AccelFactor = At(DriveSkill, a);
+        FireAccuracy = At(Accuracy, b); FireRate = At(Shooting, b);
     }
 
     /// <summary>The block's defaults: the worst tier.</summary>
@@ -99,7 +99,7 @@ public static class AiDriver
         float speed = v.Speed;
         if (speed > -1e-4f && speed < 1e-4f) { v.Steer = 0; return; }
         float err = AngleDelta(Heading(v), targetHeading);
-        float demand = ai.Skill * -err;
+        float demand = ai.SteerSkill * -err;
         float gain = v.P.SteerGain;
         float lat = MaxLat(v, g, out _);
         if (lat < 0.001f) { v.Steer = 0; return; }

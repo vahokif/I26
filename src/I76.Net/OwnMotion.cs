@@ -22,7 +22,7 @@ public sealed class OwnMotion
     public Double3 Pos;
     public Vector3 Vel, AngVel, Accel;
     public float Speed, Steer, Throttle, Gear;
-    public int Handbrake, Unk_0xf4, StartEngineKey, DriveState;
+    public int Handbrake, ExhaustBrake, StartEngineKey, GearLever;
     public VehicleFlags Flags;
     public int Surface;
     public Vector3 GroundNormal;
@@ -114,7 +114,7 @@ public sealed class OwnMotion
         var m = new OwnMotion
         {
             Rot = v.Rot, Pos = v.Pos, Vel = v.Vel, AngVel = v.AngVel, Accel = v.Accel, Speed = v.Speed, Steer = v.Steer, Throttle = v.Throttle,
-            Gear = v.Gear, Handbrake = v.Handbrake, Unk_0xf4 = v.Unk_0xf4, StartEngineKey = v.StartEngineKey, DriveState = v.DriveState,
+            Gear = v.Gear, Handbrake = v.Handbrake, ExhaustBrake = v.ExhaustBrake, StartEngineKey = v.StartEngineKey, GearLever = v.GearLever,
             Flags = v.Flags, Surface = v.Surface, GroundNormal = v.GroundNormal, NormalLoad = v.NormalLoad, HeightAboveGround = v.HeightAboveGround,
             GroundHeight = v.GroundHeight, Timer = v.Timer, Wreck = v.Wreck, Generation = v.NetGeneration, Rec = v.Rec,
             EngineGear = v.Engine.Gear, Rpm = v.Engine.Rpm, Speedo = v.Engine.Speedo, Force = v.Engine.Force,
@@ -151,7 +151,7 @@ public sealed class OwnMotion
     public void ApplyTo(Vehicle v, Driver? d, SlowMotion? slow, Func<int, Vehicle?> car, Func<int, StaticObject?> structure)
     {
         v.Rot = Rot; v.Pos = Pos; v.Vel = Vel; v.AngVel = AngVel; v.Accel = Accel; v.Speed = Speed; v.Steer = Steer; v.Throttle = Throttle;
-        v.Gear = Gear; v.Handbrake = Handbrake; v.Unk_0xf4 = Unk_0xf4; v.StartEngineKey = StartEngineKey; v.DriveState = DriveState;
+        v.Gear = Gear; v.Handbrake = Handbrake; v.ExhaustBrake = ExhaustBrake; v.StartEngineKey = StartEngineKey; v.GearLever = GearLever;
         v.Flags = Flags; v.Surface = Surface; v.GroundNormal = GroundNormal; v.NormalLoad = NormalLoad; v.HeightAboveGround = HeightAboveGround;
         v.GroundHeight = GroundHeight; v.Timer = Timer; v.Wreck = Wreck; v.NetGeneration = Generation;
         var rec = Rec;
@@ -182,8 +182,8 @@ public sealed class OwnMotion
         w.F64(Pos.X); w.F64(Pos.Y); w.F64(Pos.Z);
         w.Vec(Vel); w.Vec(AngVel); w.Vec(Accel);
         w.F32(Speed); w.F32(Steer); w.F32(Throttle); w.F32(Gear);
-        w.U8((byte)((Handbrake != 0 ? 1 : 0) | (Unk_0xf4 != 0 ? 2 : 0) | (StartEngineKey != 0 ? 4 : 0) | (Wreck ? 8 : 0) | (KeysStale ? 16 : 0) | (Slow is not null ? 32 : 0) | (IsHeli ? 64 : 0)));
-        w.U8((byte)Math.Clamp(DriveState, 0, 255));
+        w.U8((byte)((Handbrake != 0 ? 1 : 0) | (ExhaustBrake != 0 ? 2 : 0) | (StartEngineKey != 0 ? 4 : 0) | (Wreck ? 8 : 0) | (KeysStale ? 16 : 0) | (Slow is not null ? 32 : 0) | (IsHeli ? 64 : 0)));
+        w.U8((byte)Math.Clamp(GearLever, 0, 255));
         w.U32((uint)Flags);
         w.VarI(Surface);
         w.Vec(GroundNormal);
@@ -218,9 +218,9 @@ public sealed class OwnMotion
             Vel = r.Vec(), AngVel = r.Vec(), Accel = r.Vec(), Speed = r.F32(), Steer = r.F32(), Throttle = r.F32(), Gear = r.F32(),
         };
         byte bits = r.U8();
-        (m.Handbrake, m.Unk_0xf4, m.StartEngineKey) = ((bits & 1) != 0 ? 1 : 0, (bits & 2) != 0 ? 1 : 0, (bits & 4) != 0 ? 1 : 0);
+        (m.Handbrake, m.ExhaustBrake, m.StartEngineKey) = ((bits & 1) != 0 ? 1 : 0, (bits & 2) != 0 ? 1 : 0, (bits & 4) != 0 ? 1 : 0);
         (m.Wreck, m.KeysStale) = ((bits & 8) != 0, (bits & 16) != 0);
-        m.DriveState = r.U8();
+        m.GearLever = r.U8();
         m.Flags = (VehicleFlags)r.U32();
         m.Surface = r.VarI();
         m.GroundNormal = r.Vec();

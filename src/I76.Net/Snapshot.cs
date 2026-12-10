@@ -30,8 +30,8 @@ public sealed class CarState
     public Vector3 Vel, AngVel;
     public float Steer, Throttle, Rpm, Speed;
     public int EngineGear;
-    /// <summary>The gear selector (P R N D 2 1 as 0..5, <see cref="Vehicle.DriveState"/>): the dash's PRNDL strip.</summary>
-    public int DriveState = 3;
+    /// <summary>The gear lever (P R N D 2 1 as 0..5, <see cref="Vehicle.GearLever"/>): the dash's PRNDL strip.</summary>
+    public int GearLever = 3;
     public bool Reverse, Handbrake, Wreck;
     public readonly float[] Travel = new float[4];
     public float SteerFront0, SteerFront1;
@@ -55,7 +55,7 @@ public sealed class CarState
         {
             Serial = v.NetId & 0xffffff, Generation = (byte)v.NetGeneration, Flags = v.Flags, Pos = v.Pos, Rot = v.Rot,
             Vel = v.Vel, AngVel = v.AngVel, Steer = v.Steer, Throttle = v.Throttle, Rpm = v.Engine.Rpm, Speed = v.Speed,
-            EngineGear = v.Engine.Gear, DriveState = v.DriveState, Reverse = v.Gear < 0, Handbrake = v.Handbrake != 0, Wreck = v.Wreck,
+            EngineGear = v.Engine.Gear, GearLever = v.GearLever, Reverse = v.Gear < 0, Handbrake = v.Handbrake != 0, Wreck = v.Wreck,
             SteerFront0 = v.FrontRight.SteerAngle, SteerFront1 = v.FrontLeft.SteerAngle,
         };
         int k = 0;
@@ -101,7 +101,7 @@ public sealed class CarState
         v.Steer = Steer; v.Throttle = Throttle; v.Speed = Speed;
         v.Engine.Rpm = Rpm; v.Engine.Gear = EngineGear;
         v.Gear = Reverse ? -MathF.Abs(v.Gear == 0 ? 1 : v.Gear) : MathF.Abs(v.Gear == 0 ? 1 : v.Gear);
-        v.DriveState = DriveState;
+        v.GearLever = GearLever;
         v.Handbrake = Handbrake ? 1 : 0;
         v.Wreck = Wreck;
         v.NetGeneration = (v.NetGeneration & ~0xff) | Generation;
@@ -185,7 +185,7 @@ public sealed class CarState
         w.U8(Generation);
         w.U32((uint)Flags);
         w.U8((byte)((EngineGear & 7) | (Reverse ? 8 : 0) | (Handbrake ? 16 : 0) | (Wreck ? 32 : 0)));
-        w.U8((byte)Math.Clamp(DriveState, 0, 5));
+        w.U8((byte)Math.Clamp(GearLever, 0, 5));
         w.U8(Blown);
         foreach (var z in Zones) w.VarI(z);
         w.Bytes(Parts);
@@ -201,7 +201,7 @@ public sealed class CarState
         Flags = (VehicleFlags)r.U32();
         byte d = r.U8();
         EngineGear = d & 7; Reverse = (d & 8) != 0; Handbrake = (d & 16) != 0; Wreck = (d & 32) != 0;
-        DriveState = Math.Min((int)r.U8(), 5);
+        GearLever = Math.Min((int)r.U8(), 5);
         Blown = r.U8();
         for (int z = 0; z < 10; z++) Zones[z] = r.VarI();
         r.Bytes(3).CopyTo(Parts);
@@ -283,7 +283,7 @@ public sealed class OwnCar
         if (v.Health is { } h)
         {
             for (int i = 0; i < 20; i++) o.Parts[i] = h.Slots[i]?.Hp ?? -1;
-            for (int i = 0; i < 3; i++) o.Charges[i] = h.Slots[17 + i] is Sim.Damage.SpecialPart sp ? (byte)(Math.Clamp(sp.Charges, 0, 127) | (sp.Unk_0x10 != 0 ? 0x80 : 0)) : (byte)0;
+            for (int i = 0; i < 3; i++) o.Charges[i] = h.Slots[17 + i] is Sim.Damage.SpecialPart sp ? (byte)(Math.Clamp(sp.Charges, 0, 127) | (sp.SwitchedOn != 0 ? 0x80 : 0)) : (byte)0;
         }
         else Array.Fill(o.Parts, -1);
         for (int ch = 1; ch <= 2; ch++)
@@ -318,7 +318,7 @@ public sealed class OwnCar
         if (v.Health is { } h)
         {
             for (int i = 0; i < 20; i++) if (h.Slots[i] is { } p && Parts[i] >= 0) p.Hp = Parts[i];
-            for (int i = 0; i < 3; i++) if (h.Slots[17 + i] is Sim.Damage.SpecialPart sp) (sp.Charges, sp.Unk_0x10) = (Charges[i] & 0x7f, Charges[i] >> 7);
+            for (int i = 0; i < 3; i++) if (h.Slots[17 + i] is Sim.Damage.SpecialPart sp) (sp.Charges, sp.SwitchedOn) = (Charges[i] & 0x7f, Charges[i] >> 7);
         }
         for (int ch = 1; ch <= 2; ch++)
         {

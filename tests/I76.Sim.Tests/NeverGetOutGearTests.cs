@@ -29,10 +29,10 @@ public class NeverGetOutGearTests(ITestOutputHelper output)
             s.Tick([new CarInput { Commands = i == 28 * 3 ? CarCommands.Skip : 0 }]); SnapshotRig.TakeEvents(s);
             if (released < 0 && i > 28 * 3 && !host.View.Active) released = i;
             if (released >= 0 && (i - released) % 28 == 0)
-                output.WriteLine($"{(i - released) / 28f:0.0} s after the release: v {p.Speed:0.0} ds {p.DriveState} thr {p.Throttle:0.00} gear {p.Gear}");
+                output.WriteLine($"{(i - released) / 28f:0.0} s after the release: v {p.Speed:0.0} ds {p.GearLever} thr {p.Throttle:0.00} gear {p.Gear}");
         }
         Assert.True(released >= 0, "the skip let the camera go");
-        Assert.Equal(3, p.DriveState);
+        Assert.Equal(3, p.GearLever);
         Assert.InRange(p.Throttle, -0.05f, 0.05f);
         Assert.True(p.Speed > 15f, $"the car coasts (it does not brake): {p.Speed:0.0} m/s 5 s after the release");
         Assert.False(host.ScriptDrove(p), "the keys have the car again once the goto is over");

@@ -183,9 +183,9 @@ public class WireTests
         var client = Car();
         OwnCar.Read(ref r).ApplyTo(client, null, _ => null);
         var sp = (I76.Sim.Damage.SpecialPart)client.Health!.Slots[17]!;
-        Assert.Equal((4, 1), (sp.Charges, sp.Unk_0x10));
+        Assert.Equal((4, 1), (sp.Charges, sp.SwitchedOn));
         Assert.Equal(3, ((I76.Sim.Damage.SpecialPart)client.Health.Slots[18]!).Charges);
-        Assert.Equal(0, ((I76.Sim.Damage.SpecialPart)client.Health.Slots[18]!).Unk_0x10);
+        Assert.Equal(0, ((I76.Sim.Damage.SpecialPart)client.Health.Slots[18]!).SwitchedOn);
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public class WireTests
     {
         var v = new Vehicle { Pos = new Double3(1500.25, 31.5, -800.75), Vel = new(10, -2, 30), AngVel = new(0.1f, 2f, -0.3f), Steer = -0.5f, Throttle = 0.9f, Speed = 31.7f };
         v.Rot = Wire.ToRows(Quaternion.CreateFromYawPitchRoll(1.1f, 0.05f, -0.02f));
-        v.Engine.Rpm = 4321; v.Engine.Gear = 3; v.Gear = -1; v.DriveState = 1; v.Flags = VehicleFlags.Lights | VehicleFlags.Dead; v.NetId = 1 << 24 | 300; v.NetGeneration = 2;
+        v.Engine.Rpm = 4321; v.Engine.Gear = 3; v.Gear = -1; v.GearLever = 1; v.Flags = VehicleFlags.Lights | VehicleFlags.Dead; v.NetId = 1 << 24 | 300; v.NetGeneration = 2;
         v.FrontLeft.Travel = 0.12f; v.RearRight.Travel = -0.07f; v.FrontRight.SteerAngle = 0.3f; v.RearLeft.Blown = true;
         var s = CarState.Capture(v);
         var w = new NetWriter();
@@ -327,7 +327,7 @@ public class WireTests
         Assert.True(Vector3.Distance(m.Vel, v.Vel) < 0.05f);
         Assert.True(Vector3.Distance(m.Rot.Forward, v.Rot.Forward) < 2e-4f);
         Assert.Equal((4321f, 3, true), (m.Engine.Rpm, m.Engine.Gear, m.Gear < 0));
-        Assert.Equal(1, m.DriveState);   // the dash's PRNDL strip
+        Assert.Equal(1, m.GearLever);   // the dash's PRNDL strip
         Assert.InRange(m.FrontLeft.Travel, 0.1195f, 0.1205f);
         Assert.InRange(m.FrontRight.SteerAngle, 0.2995f, 0.3005f);
         Assert.True(m.RearLeft.Blown && !m.FrontLeft.Blown);
@@ -364,7 +364,7 @@ public class WireTests
         {
             NetId = 1 << 24 | 4, NetGeneration = 300, Pos = new Double3(2086.123456789, 51.5, 49914.987654321), Rot = new Rows(new(0.6f, 0, -0.8f), Vector3.UnitY, new(0.8f, 0, 0.6f)),
             Vel = new(1.1f, -0.2f, 30.3f), AngVel = new(0, 0.31f, 0.01f), Accel = new(0.5f, 0, 4), Speed = 30.32f, Steer = -0.4f, Throttle = 0.9999f, Gear = -1,
-            Handbrake = 1, StartEngineKey = 1, DriveState = 1, Flags = VehicleFlags.EngineOn | VehicleFlags.Sliding | (VehicleFlags)0x80000010, Surface = 3,
+            Handbrake = 1, StartEngineKey = 1, GearLever = 1, Flags = VehicleFlags.EngineOn | VehicleFlags.Sliding | (VehicleFlags)0x80000010, Surface = 3,
             GroundNormal = Vector3.Normalize(new(0.1f, 1, 0)), NormalLoad = 9.6f, HeightAboveGround = 0.25f, GroundHeight = 51.2f, Timer = 7.5f,
             Rec = new Contact { Hit = true, Other = other, OtherMass = 1500, OtherVel = new(3, 0, 1), T = 0.01f, C = new(0.9f, 0.5f, 2), RelVel = new(-2, 0, 29), N = Vector3.UnitX, Node = null },
         };

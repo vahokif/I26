@@ -96,7 +96,7 @@ public class EventOverlayTests(Xunit.Abstractions.ITestOutputHelper output)
             car.Rot = new Rows(-Vector3.UnitX, -Vector3.UnitY, Vector3.UnitZ);
             car.GroundNormal = Vector3.UnitY;
             car.AngVel = Vector3.Zero;
-            car.Flags &= ~(VehicleFlags.Airborne | VehicleFlags.JustLanded);
+            car.Flags &= ~(VehicleFlags.Airborne | VehicleFlags.Settling);
             host.Setup.World.Step.Step(car, (float)host.Session.TickSeconds, true);
         }
         else host.Setup.Damage.FallKill(car);

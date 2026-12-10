@@ -26,8 +26,8 @@ public static class Specials
     /// <summary>On if it has a charge and is off (stamping the time), else off.</summary>
     public static void Toggle(SpecialPart sp, float now)
     {
-        if (sp.Charges > 0 && sp.Unk_0x10 == 0) { sp.Unk_0x10 = 1; sp.OnSince = now; }
-        else sp.Unk_0x10 = 0;
+        if (sp.Charges > 0 && sp.SwitchedOn == 0) { sp.SwitchedOn = 1; sp.OnSince = now; }
+        else sp.SwitchedOn = 0;
     }
 
     /// <summary>
@@ -42,7 +42,7 @@ public static class Specials
             case 1:
                 // the lock warning (clockon.wav) is stopped here too: the view stops it on this click
                 if (sp.Charges <= 0 || sp.Hp <= 0) return null;
-                if (sp.Unk_0x10 == 0) Toggle(sp, now);   // a press during a jam uses a charge and does not restart the 8 s
+                if (sp.SwitchedOn == 0) Toggle(sp, now);   // a press during a jam uses a charge and does not restart the 8 s
                 sp.Charges--;
                 p.Flags |= VehicleFlags.Jamming;
                 return "cjamm.wav";
@@ -52,7 +52,7 @@ public static class Specials
                 p.Flags |= VehicleFlags.TurboDrive | (VehicleFlags)0x80000000;
                 nitro.Charges--;
                 return "bnitro.wav";
-            case 4: p.Unk_0xf4 = 1; return null;                       // for good, no test at all
+            case 4: p.ExhaustBrake = 1; return null;                       // for good, no test at all
         }
         return null;
     }
@@ -156,7 +156,7 @@ public static class Specials
         if (v is null || (v.Flags & VehicleFlags.Jamming) == 0) return false;
         if (trustFlag) return true;
         if (FindActive(v, 1) is not { } sp) return false;   // the original returns "network game" here (docs/deviations.md)
-        if (sp.Unk_0x10 != 0)
+        if (sp.SwitchedOn != 0)
         {
             if (!Combat.IsDead(v) && sp.Hp > 0 && now <= sp.OnSince + JamSeconds) return true;
             v.Flags &= ~VehicleFlags.Jamming;

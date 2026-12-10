@@ -290,7 +290,7 @@ public sealed partial class Ptable
             }
         }
 
-        if (Rand() % 1000 > 850 + 150 * (1 - e.Ai.Skill) && IncomingRound(e, ref tImpact, out float tr))
+        if (Rand() % 1000 > 850 + 150 * (1 - e.Ai.SteerSkill) && IncomingRound(e, ref tImpact, out float tr))
         {
             outSteer = 1f; outVal = tr + 0.5f;
             return true;
@@ -513,7 +513,7 @@ public sealed partial class Ptable
     private void AvoidEnter(Entity e, Entity? _)
     {
         var v = e.Vehicle!;
-        v.Handbrake = 0; v.DriveState = 3; v.Gear = 1f;
+        v.Handbrake = 0; v.GearLever = 3; v.Gear = 1f;
         e.AttackCommit = null;
         AvoidPlan(e, true);
         e.AvoidSpeed = v.Speed; e.AvoidStart = Now;
@@ -537,7 +537,7 @@ public sealed partial class Ptable
         if (e.ImpactTime >= 1f)
         {
             float best = InputSearch(e, e.Obstacle);
-            e.EscapeTimer = Now + 2f * (1f - e.Ai.Skill) + best;
+            e.EscapeTimer = Now + 2f * (1f - e.Ai.SteerSkill) + best;
             if (enter) e.AvoidSkip = true;
             else { e.AvoidSkip = false; Throttle(e, Cruise(e)); }
             return;
@@ -554,7 +554,7 @@ public sealed partial class Ptable
             }
             else Throttle(e, Cruise(e));
         }
-        e.EscapeTimer = Now + 2f * (1f - e.Ai.Skill) + 0.5f;
+        e.EscapeTimer = Now + 2f * (1f - e.Ai.SteerSkill) + 0.5f;
         e.AvoidSkip = true;
     }
 
@@ -645,7 +645,7 @@ public sealed partial class Ptable
         e.OrderSpeed = 35f;
         e.PlanState = 2;
         StartPath(e);
-        v.Gear = 1f; v.DriveState = 3;
+        v.Gear = 1f; v.GearLever = 3;
     }
 
     /// <summary>termTF: close enough again.</summary>

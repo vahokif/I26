@@ -34,13 +34,13 @@ public static class PropSurvey
                 if (m is null) continue;
                 foreach (var part in m.Parts)
                     foreach (var f in part.Mesh.Faces)
-                        if (f.Texture.Length > 0 && f.Unk_0x20 != 0 && res.ResolveFace(f.Texture, m.ObjectCode, m.TmtNames, vtfMaps: m.VtfMaps) is { } member)
+                        if (f.Texture.Length > 0 && f.TextureFlags != 0 && res.ResolveFace(f.Texture, m.ObjectCode, m.TmtNames, vtfMaps: m.VtfMaps) is { } member)
                         {
                             if (!use.TryGetValue(member, out var u)) use[member] = u = (0, 0, [], [], [], [], w.PaletteName ?? "");
                             use[member] = (u.Faces + 1, u.Placed + g.Count(), u.Defs, u.Types, u.Modes, u.Missions, u.Palette);
                             u.Defs.Add(g.Key);
                             u.Types.Add($"{g.First().Object.ObjectType:x2}");
-                            u.Modes.Add($"{f.Unk_0x20:x2}/{f.Unk_0x21:x2}");
+                            u.Modes.Add($"{f.TextureFlags:x2}/{f.Translucency:x2}");
                             u.Missions.Add(w.Mission.Name);
                         }
             }

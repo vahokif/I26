@@ -21,7 +21,7 @@ public class OriginalSaveImportTests
         var s = new OriginalSave
         {
             CarName = "Picard Piranha", Variant = "Stock (Orange)", Vdf = "vppirnha.vdf", Vtf = "piranha2.vtf",
-            Wdf = [t.Stem, "", t.Stem], Armour = [910, 570, 570, 700], Chassis = [300, 250, 250, 280], Ninth = 30,
+            Wdf = [t.Stem, "", t.Stem], Armour = [910, 570, 570, 700], Chassis = [300, 250, 250, 280], SpareArmour = 30,
         };
         var hps = I76.Formats.Bwd2.Hardpoint.Read(new I76.Formats.Bwd2.Bwd2File(TestInstall.Vfs.Read("vppirnha.vdf")));
         s.Registry.Add(new OriginalSlot(2, "ENGINE", 0, 0));
@@ -59,7 +59,7 @@ public class OriginalSaveImportTests
         Assert.Equal(("vppirnha.vdf", "piranha2.vtf"), (inv.Car.Vdf, inv.Car.Vtf));
         Assert.Equal([910, 570, 570, 700], inv.Car.Armour);
         Assert.Equal([300, 250, 250, 280], inv.Car.Chassis);
-        Assert.Equal(30, inv.Car.Ninth);
+        Assert.Equal(30, inv.Car.SpareArmour);
         Assert.Equal(s.Inventory.Count, inv.Nodes.Count);
         // the engine, four tyres, the gun and the special in their slots, the engine and gun damaged as saved
         var onCar = inv.Nodes.Where(n => n.State == PartState.Car).ToList();

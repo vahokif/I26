@@ -542,14 +542,14 @@ public class HotkeyCommandTests
     {
         if (InstallDir is null) return;
         var (s, car) = Session();
-        Assert.Equal(3, car.DriveState);
+        Assert.Equal(3, car.GearLever);
         for (int i = 0; i < 5; i++) s.Tick([Cmd(CarCommands.ShiftUp)]);
-        Assert.Equal(5, car.DriveState);
+        Assert.Equal(5, car.GearLever);
         for (int i = 0; i < 8; i++) s.Tick([Cmd(CarCommands.ShiftDown)]);
-        Assert.Equal(0, car.DriveState);
+        Assert.Equal(0, car.GearLever);
         Assert.Equal(1f, car.Gear);
         s.Tick([Cmd(CarCommands.ShiftUp)]);   // 1 is reverse
-        Assert.Equal(1, car.DriveState);
+        Assert.Equal(1, car.GearLever);
         Assert.Equal(-1f, car.Gear);
     }
 
@@ -563,7 +563,7 @@ public class HotkeyCommandTests
         s.Tick([Cmd(CarCommands.Special1)]);
         Assert.Equal(0, (int)(car.Flags & VehicleFlags.TurboDrive));
         s.Tick([Cmd(CarCommands.Special2)]);
-        Assert.Equal(1, car.Unk_0xf4);
+        Assert.Equal(1, car.ExhaustBrake);
         s.Tick([Cmd(CarCommands.Special3)]);   // an empty slot
         Assert.Equal(0, (int)(car.Flags & VehicleFlags.TurboDrive));
         var nitro = new Damage.SpecialPart(2);
@@ -593,7 +593,7 @@ public class HotkeyCommandTests
         var (s, car) = Session();
         // Shift 3 -> 4, e8 = +1, then reverse: e8 = -1, selector 1
         s.Tick([Cmd(CarCommands.ShiftUp | CarCommands.Reverse)]);
-        Assert.Equal(1, car.DriveState);
+        Assert.Equal(1, car.GearLever);
         Assert.Equal(-1f, car.Gear);
     }
 

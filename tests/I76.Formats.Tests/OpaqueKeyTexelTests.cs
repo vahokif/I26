@@ -43,7 +43,7 @@ public class OpaqueKeyTexelTests
         foreach (var part in m.Parts)
             foreach (var f in part.Mesh.Faces)
             {
-                if (f.Texture.Length == 0 || f.Unk_0x20 == 0 || ModelObj.ModeOf(f) != ModelObj.FaceMode.Opaque) continue;
+                if (f.Texture.Length == 0 || f.TextureFlags == 0 || ModelObj.ModeOf(f) != ModelObj.FaceMode.Opaque) continue;
                 if (res.ResolveFace(f.Texture, m.ObjectCode, m.TmtNames, vtfMaps: m.VtfMaps) is not { } member || !seen.Add(member)) continue;
                 if (res.Load(member) is not { } tex) continue;
                 faces++;

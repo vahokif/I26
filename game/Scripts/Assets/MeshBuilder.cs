@@ -35,7 +35,7 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
     /// </summary>
     public Color? FaceColour(AssembledModel model, I76.Formats.Geo.GeoFace f)
     {
-        if (f.Texture.Length == 0 || f.Unk_0x20 == 0) return Color.Color8(f.R, f.G, f.B);
+        if (f.Texture.Length == 0 || f.TextureFlags == 0) return Color.Color8(f.R, f.G, f.B);
         var member = resolver.AnimatedFace(f.Texture) is { } anim ? anim.Frames[0] : resolver.ResolveFace(f.Texture, model.ObjectCode, model.TmtNames, vtfMaps: model.VtfMaps);
         if (member is null) return null;
         if (_meanColour.TryGetValue(member, out var known)) return known;
@@ -60,7 +60,7 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
         if (model.Kind != "vcf") return null;
         if (_paints.TryGetValue(model.Definition, out var p)) return p;
         var members = model.Parts.SelectMany(part => part.Mesh.Faces)
-            .Where(f => f.Texture.Length > 0 && f.Unk_0x20 != 0)
+            .Where(f => f.Texture.Length > 0 && f.TextureFlags != 0)
             .Select(f => resolver.ResolveFace(f.Texture, model.ObjectCode, model.TmtNames, vtfMaps: model.VtfMaps)).OfType<string>();
         return _paints[model.Definition] = materials.PaintOf(members);
     }
@@ -219,11 +219,11 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
                 bool sheeting = sign && I76.Formats.Geo.FaceLight.SelfLit(f);
                 // a face with texture coordinates beyond ±32 is drawn in its own colour, untextured, as the original does
                 bool untextured = f.UvsUnset;
-                var mode = MaterialLibrary.ModeOf(f.Unk_0x20, f.Unk_0x21, unkeyed);
-                if (!untextured && f.Texture.Length > 0 && f.Unk_0x20 != 0 && resolver.AnimatedFace(f.Texture) is { } anim)
+                var mode = MaterialLibrary.ModeOf(f.TextureFlags, f.Translucency, unkeyed);
+                if (!untextured && f.Texture.Length > 0 && f.TextureFlags != 0 && resolver.AnimatedFace(f.Texture) is { } anim)
                     mat = materials.ForAnimated(anim.Frames, anim.Fps, mode, partPaint, partFamily, bothSides,
                         unlit: I76.Formats.Geo.FaceLight.Unlit(f), selfLit: shines, retro: sheeting);
-                else if (!untextured && f.Texture.Length > 0 && f.Unk_0x20 != 0 && resolver.ResolveFace(f.Texture, model.ObjectCode, model.TmtNames, vtfMaps: model.VtfMaps, frame: frameOf?.Invoke(f.Texture) ?? 0) is { } member)
+                else if (!untextured && f.Texture.Length > 0 && f.TextureFlags != 0 && resolver.ResolveFace(f.Texture, model.ObjectCode, model.TmtNames, vtfMaps: model.VtfMaps, frame: frameOf?.Invoke(f.Texture) ?? 0) is { } member)
                     mat = (faceMember = member) is null ? null! : materials.ForTexture(member, mode, partPaint, partFamily, oneSided: plates.Contains((partIndex, f)), bothSides: bothSides,
                         unlit: I76.Formats.Geo.FaceLight.Unlit(f), oneSided1997: oneSided1997,
                         scheme: scheme is { } sc && sc.Members.Contains(member) ? sc.Key : null, selfLit: shines, retro: sheeting);
@@ -505,11 +505,11 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
         var frames = new Dictionary<Material, Texture2D[]>();
         foreach (var f in geo.Faces)
         {
-            if (f.Texture.Length == 0 || f.Unk_0x20 == 0 || resolver.AnimatedFace(f.Texture) is not null) continue;
+            if (f.Texture.Length == 0 || f.TextureFlags == 0 || resolver.AnimatedFace(f.Texture) is not null) continue;
             if (resolver.TmtFrames(f.Texture) is not { Length: > 1 } names) continue;
             if (resolver.ResolveFace(f.Texture, part.ObjectCode, part.TmtNames, vtfMaps: part.VtfMaps) is not { } member) continue;
-            var shared = materials.ForTexture(member, MaterialLibrary.ModeOf(f.Unk_0x20, f.Unk_0x21), paint, family, unlit: I76.Formats.Geo.FaceLight.Unlit(f));
-            var tex = names.Select(n => materials.TextureOf(n, MaterialLibrary.ModeOf(f.Unk_0x20, f.Unk_0x21))).ToArray();
+            var shared = materials.ForTexture(member, MaterialLibrary.ModeOf(f.TextureFlags, f.Translucency), paint, family, unlit: I76.Formats.Geo.FaceLight.Unlit(f));
+            var tex = names.Select(n => materials.TextureOf(n, MaterialLibrary.ModeOf(f.TextureFlags, f.Translucency))).ToArray();
             if (tex.All(t => t is not null)) frames.TryAdd(shared, tex!);
         }
         var o = new List<(ShaderMaterial, Texture2D[])>();
@@ -575,12 +575,12 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
     /// </summary>
     private ArrayMesh? SmoothWheelMesh(AssembledModel model, I76.Formats.Geo.GeoMesh geo, Affine node)
     {
-        var face = geo.Faces.FirstOrDefault(f => f.Texture.Length > 0 && f.Unk_0x20 != 0);
+        var face = geo.Faces.FirstOrDefault(f => f.Texture.Length > 0 && f.TextureFlags != 0);
         if (face is null || resolver.ResolveFace(face.Texture, model.ObjectCode, model.TmtNames, vtfMaps: model.VtfMaps) is not { } member
             || resolver.Load(member) is not { } tex || SmoothWheel.Build(geo, node, tex, Wheels.SmoothSegments) is not { } w) return null;
         var paint = PaintOf(model);
         var family = I76.Formats.Imaging.PropMaterial.FamilyOf(model.Definition);
-        var faceMat = materials.ForTexture(member, MaterialLibrary.ModeOf(face.Unk_0x20, face.Unk_0x21), paint, family, unlit: I76.Formats.Geo.FaceLight.Unlit(face));
+        var faceMat = materials.ForTexture(member, MaterialLibrary.ModeOf(face.TextureFlags, face.Translucency), paint, family, unlit: I76.Formats.Geo.FaceLight.Unlit(face));
         if (paint is not null) faceMat = materials.ForWheelFace(faceMat);
         var treadMat = materials.ForTread(w.R, w.G, w.B);
         var disc = new Surface(); var tread = new Surface();

@@ -18,8 +18,8 @@ public static class VehicleSave
         a.For<Vehicle>()
             .Saved(nameof(Vehicle.P), nameof(Vehicle.Engine), nameof(Vehicle.FrontRight), nameof(Vehicle.FrontLeft), nameof(Vehicle.RearRight), nameof(Vehicle.RearLeft), nameof(Vehicle.MiddleRight), nameof(Vehicle.MiddleLeft),
                 nameof(Vehicle.Rot), nameof(Vehicle.Pos), nameof(Vehicle.Vel), nameof(Vehicle.AngVel), nameof(Vehicle.Speed), nameof(Vehicle.Accel),
-                nameof(Vehicle.Steer), nameof(Vehicle.Throttle), nameof(Vehicle.Gear), nameof(Vehicle.Handbrake), nameof(Vehicle.Unk_0xf4), nameof(Vehicle.StartEngineKey),
-                nameof(Vehicle.DriveState), nameof(Vehicle.Flags), nameof(Vehicle.Surface), nameof(Vehicle.GroundNormal), nameof(Vehicle.NormalLoad),
+                nameof(Vehicle.Steer), nameof(Vehicle.Throttle), nameof(Vehicle.Gear), nameof(Vehicle.Handbrake), nameof(Vehicle.ExhaustBrake), nameof(Vehicle.StartEngineKey),
+                nameof(Vehicle.GearLever), nameof(Vehicle.Flags), nameof(Vehicle.Surface), nameof(Vehicle.GroundNormal), nameof(Vehicle.NormalLoad),
                 nameof(Vehicle.HeightAboveGround), nameof(Vehicle.GroundHeight), nameof(Vehicle.Rec), nameof(Vehicle.Armory), nameof(Vehicle.Health),
                 nameof(Vehicle.Timer), nameof(Vehicle.Wreck), nameof(Vehicle.Arms), nameof(Vehicle.NetId), nameof(Vehicle.NetGeneration),
                 nameof(Vehicle.Heli), nameof(Vehicle.Emplacement), nameof(Vehicle.Paint))
@@ -65,7 +65,7 @@ public static class VehicleSave
         a.For<BrakePart>().Saved(nameof(BrakePart.Hp), nameof(BrakePart.Max), nameof(BrakePart.Nominal)).Structural("the car's parameters", "P");
         a.For<SuspensionPart>().Saved(nameof(SuspensionPart.Hp), nameof(SuspensionPart.Max), nameof(SuspensionPart.Nominal), nameof(SuspensionPart.ImpactScale),
             nameof(SuspensionPart.Unk_0x0c), nameof(SuspensionPart.Unk_0x10)).Structural("the car's parameters", "P");
-        a.For<SpecialPart>().Saved(nameof(SpecialPart.Hp), nameof(SpecialPart.Max), nameof(SpecialPart.Charges), nameof(SpecialPart.Unk_0x10), nameof(SpecialPart.OnSince))
+        a.For<SpecialPart>().Saved(nameof(SpecialPart.Hp), nameof(SpecialPart.Max), nameof(SpecialPart.Charges), nameof(SpecialPart.SwitchedOn), nameof(SpecialPart.OnSince))
             .Structural("the special's type, from the car's files", nameof(SpecialPart.Type));
         a.For<WeaponPart>().Structural("the weapon it stands for (whose hit points it is)", nameof(WeaponPart.Weapon));
     }
@@ -129,7 +129,7 @@ public static class VehicleSave
     internal static void Write(SaveWriter w, Vehicle v)
     {
         w.Rows(v.Rot); w.D3(v.Pos); w.V3(v.Vel); w.V3(v.AngVel); w.F32(v.Speed); w.V3(v.Accel);
-        w.F32(v.Steer); w.F32(v.Throttle); w.F32(v.Gear); w.Int(v.Handbrake); w.Int(v.Unk_0xf4); w.Int(v.StartEngineKey); w.Int(v.DriveState);
+        w.F32(v.Steer); w.F32(v.Throttle); w.F32(v.Gear); w.Int(v.Handbrake); w.Int(v.ExhaustBrake); w.Int(v.StartEngineKey); w.Int(v.GearLever);
         w.U32((uint)v.Flags); w.Int(v.Surface); w.V3(v.GroundNormal); w.F32(v.NormalLoad); w.F32(v.HeightAboveGround); w.F32(v.GroundHeight);
         WriteContact(w, v.Rec);
         w.F32(v.Timer); w.Bool(v.Wreck); w.Int(v.NetGeneration);
@@ -166,7 +166,7 @@ public static class VehicleSave
     internal static void Read(SaveReader r, Vehicle v)
     {
         v.Rot = r.Rows(); v.Pos = r.D3(); v.Vel = r.V3(); v.AngVel = r.V3(); v.Speed = r.F32(); v.Accel = r.V3();
-        v.Steer = r.F32(); v.Throttle = r.F32(); v.Gear = r.F32(); v.Handbrake = r.Int(); v.Unk_0xf4 = r.Int(); v.StartEngineKey = r.Int(); v.DriveState = r.Int();
+        v.Steer = r.F32(); v.Throttle = r.F32(); v.Gear = r.F32(); v.Handbrake = r.Int(); v.ExhaustBrake = r.Int(); v.StartEngineKey = r.Int(); v.GearLever = r.Int();
         v.Flags = (VehicleFlags)r.U32(); v.Surface = r.Int(); v.GroundNormal = r.V3(); v.NormalLoad = r.F32(); v.HeightAboveGround = r.F32(); v.GroundHeight = r.F32();
         v.Rec = ReadContact(r);
         v.Timer = r.F32(); v.Wreck = r.Bool(); v.NetGeneration = r.Int();
@@ -234,7 +234,7 @@ public static class VehicleSave
             case WheelPart wp: w.F32(wp.GripNominal); w.F32(wp.RollingNominal); break;
             case BrakePart bp: w.F32(bp.Nominal); break;
             case SuspensionPart sp: w.F32(sp.Nominal); w.F32(sp.ImpactScale); w.F32(sp.Unk_0x0c); w.F32(sp.Unk_0x10); break;
-            case SpecialPart xp: w.Int(xp.Charges); w.Int(xp.Unk_0x10); w.F32(xp.OnSince); break;
+            case SpecialPart xp: w.Int(xp.Charges); w.Int(xp.SwitchedOn); w.F32(xp.OnSince); break;
         }
     }
 
@@ -248,7 +248,7 @@ public static class VehicleSave
             case WheelPart wp: wp.GripNominal = r.F32(); wp.RollingNominal = r.F32(); break;
             case BrakePart bp: bp.Nominal = r.F32(); break;
             case SuspensionPart sp: sp.Nominal = r.F32(); sp.ImpactScale = r.F32(); sp.Unk_0x0c = r.F32(); sp.Unk_0x10 = r.F32(); break;
-            case SpecialPart xp: xp.Charges = r.Int(); xp.Unk_0x10 = r.Int(); xp.OnSince = r.F32(); break;
+            case SpecialPart xp: xp.Charges = r.Int(); xp.SwitchedOn = r.Int(); xp.OnSince = r.F32(); break;
         }
     }
 }

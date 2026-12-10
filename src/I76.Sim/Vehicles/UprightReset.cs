@@ -52,7 +52,7 @@ public static class UprightReset
         // standing on the ground: no flight, no landing in progress, no slide, no contact waiting for a response.
         // CommandedYaw (0x1000) is not a state but the car's grip model (the factory sets it on every car): cleared, a car falls back
         // to the per-wheel force model, which spins a long one (the Limo) in circles on a slope.
-        v.Flags &= ~(VehicleFlags.Airborne | VehicleFlags.JustLanded | VehicleFlags.Sliding | VehicleFlags.Blending);
+        v.Flags &= ~(VehicleFlags.Airborne | VehicleFlags.Settling | VehicleFlags.Sliding | VehicleFlags.Blending);
         v.Rec = default;
         v.GroundNormal = up;
         v.GroundHeight = h;

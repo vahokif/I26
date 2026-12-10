@@ -495,7 +495,7 @@ public sealed partial class MeleeHost
     internal int[]? ChassisHitCounts(Vehicle v) => Options.VehicleTelemetry && v.Health is not null && !v.Wreck && !DamageModel.IsDead(v)
         ? _chassisHits.GetValue(v, _ => new int[4]).ToArray() : null;
     internal static ObservedSpecial?[] SpecialRack(Vehicle v) => Enumerable.Range(0, 3).Select(i => Specials.Slot(v, i) is { } s ?
-        new ObservedSpecial(s.Type, s.Charges, s.Max > 0 ? 100 * s.Hp / s.Max : 0, s.Charges >= 1 && s.Unk_0x10 != 0,
+        new ObservedSpecial(s.Type, s.Charges, s.Max > 0 ? 100 * s.Hp / s.Max : 0, s.Charges >= 1 && s.SwitchedOn != 0,
             s.Hp, s.Max, I76.Sim.Damage.SpecialPart.FullCharges(s.Type)) : null).ToArray();
     internal ObservedCockpit CockpitReading(Vehicle v)
     {
@@ -503,7 +503,7 @@ public sealed partial class MeleeHost
         var weapons = rack?.Weapons.Take(5).Select((w, i) => new ObservedDashWeapon(w.Hardpoint.Id,
             rack.Selected == i || rack.Group.Contains(i) ? w.Def.PlateOn : w.Def.PlateOff, w.MountKind)).ToArray() ?? [];
         return new(Vector3.Dot(v.Accel, v.Rot.Forward), Vector3.Dot(v.Accel, v.Rot.Right), v.P.Track, v.P.Wheelbase,
-            v.IsHeli ? v.Speed * 2.2369363f : v.Engine.Speedo, v.Steer, v.DriveState, weapons, SpecialRack(v),
+            v.IsHeli ? v.Speed * 2.2369363f : v.Engine.Speedo, v.Steer, v.GearLever, weapons, SpecialRack(v),
             _cockpitImpacts.TryGetValue(v, out var impact) && impact.Generation == v.NetGeneration &&
                 (DateTime.UtcNow - impact.At).TotalSeconds < 2 ? impact.At : null,
             Combat.IsLive(v), Setup.Combat?.RadarRange.GetValueOrDefault(v, 1) == 0 ? 100 : 600,
@@ -513,7 +513,7 @@ public sealed partial class MeleeHost
     // conditions instead of calling it.
     internal static float? JamLeft(Vehicle v, float now)
     {
-        if ((v.Flags & VehicleFlags.Jamming) == 0 || Combat.IsDead(v) || Specials.FindActive(v, 1) is not { Unk_0x10: not 0, Hp: > 0 } jammer) return null;
+        if ((v.Flags & VehicleFlags.Jamming) == 0 || Combat.IsDead(v) || Specials.FindActive(v, 1) is not { SwitchedOn: not 0, Hp: > 0 } jammer) return null;
         float left = jammer.OnSince + Specials.JamSeconds - now;
         return left > 0 ? Math.Min(left, Specials.JamSeconds) : null;
     }
@@ -787,7 +787,7 @@ public sealed partial class MeleeHost
             var c = I76.Sim.Trip.TripCar.FromVcf(bytes, e => I76.Sim.Vehicles.VehicleFactory.EngineCompId(Vfs, e));
             result = new(I76.Formats.Shell.CarNames.Of(Vfs, body), c.Engine, c.Suspension, c.Brakes,
                 c.Wdf.Select(w => string.IsNullOrWhiteSpace(w) || w.Equals("null", StringComparison.OrdinalIgnoreCase) ? null : w).ToArray(),
-                c.Armour, c.Chassis, c.Ninth, c.Specials.Where(s => s > 0).Select(I76.Sim.Trip.WeaponRestrictions.SpecialName).ToArray(), c.Variant);
+                c.Armour, c.Chassis, c.SpareArmour, c.Specials.Where(s => s > 0).Select(I76.Sim.Trip.WeaponRestrictions.SpecialName).ToArray(), c.Variant);
         }
         return _loadouts[file] = result;
     }

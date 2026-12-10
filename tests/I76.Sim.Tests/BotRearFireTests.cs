@@ -105,7 +105,7 @@ public class BotRearFireTests(ITestOutputHelper output)
         Place(r, r.Enemy, 15f);
         Place(r, r.Mate, null);
         var c = r.Host.Combat!;
-        output.WriteLine($"rear: class {r.Rear.Def.Class} style {r.Rear.Style} facing {r.Rear.MuzzleRot.Forward} muzzle {r.Rear.MuzzlePos} speed {r.Rear.Def.Speed} sees {c.CanSee(r.Bot.Car, r.Enemy.Car)} skill {r.Bot.Entity.Ai.FireSkill} acc {r.Bot.Entity.Ai.FireAccuracy}; direct {Enumerable.Range(0, 40).Count(_ => c.AiShouldFire(r.Bot.Car, r.Enemy.Car, r.Rear, r.Bot.Entity.Ai.FireSkill, r.Bot.Entity.Ai.FireAccuracy))}/40");
+        output.WriteLine($"rear: class {r.Rear.Def.Class} style {r.Rear.Style} facing {r.Rear.MuzzleRot.Forward} muzzle {r.Rear.MuzzlePos} speed {r.Rear.Def.Speed} sees {c.CanSee(r.Bot.Car, r.Enemy.Car)} skill {r.Bot.Entity.Ai.FireRate} acc {r.Bot.Entity.Ai.FireAccuracy}; direct {Enumerable.Range(0, 40).Count(_ => c.AiShouldFire(r.Bot.Car, r.Enemy.Car, r.Rear, r.Bot.Entity.Ai.FireRate, r.Bot.Entity.Ai.FireAccuracy))}/40");
         foreach (var w in r.Bot.Car.Armory!.Weapons) output.WriteLine($"  weapon class {w.Def.Class} style {w.Style} kind {w.MountKind} facing {w.MuzzleRot.Forward}");
         var (rear, drop, other) = Tries(r);
         output.WriteLine($"enemy 15 m behind: rear gun {rear}/40, dropper {drop}/40, forward weapons {other}/40");

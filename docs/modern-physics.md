@@ -190,7 +190,7 @@ flips the gear for reverse. Full lock is 0.6 rad at a standstill. At speed it
 falls to what turns the car at about 16 u/s² plus the front tyres' slip
 (wheelbase·16/v² + 0.11), so the keyboard's full lock asks for the limit and
 not far past it. The wheels turn at most 3.2 rad/s. Throttle < 0 brakes,
-drive state 0 brakes and 2 cuts the drive, as the step reads them. The
+gear lever 0 (P) brakes and 2 (N) cuts the drive, as the step reads them. The
 handbrake slides the rear wheels.
 
 **Rollover.** Nothing stops it: the car rolls on its hull. On its side or roof,

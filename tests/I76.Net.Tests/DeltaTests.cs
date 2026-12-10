@@ -90,7 +90,7 @@ public class DeltaTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             Serial = serial, Generation = (byte)rng.Next(256), Flags = (VehicleFlags)rng.Next(), Pos = new Double3(F(3000), F(200), F(3000)),
             Rot = Wire.ToRows(Quaternion.Normalize(new Quaternion(F(1), F(1), F(1), F(1)))), Vel = new(F(60), F(10), F(60)), AngVel = new(F(3), F(3), F(3)),
-            Steer = F(1), Throttle = F(1), Rpm = rng.Next(0, 9000), Speed = F(60), EngineGear = rng.Next(8), DriveState = rng.Next(6),
+            Steer = F(1), Throttle = F(1), Rpm = rng.Next(0, 9000), Speed = F(60), EngineGear = rng.Next(8), GearLever = rng.Next(6),
             Reverse = rng.Next(2) == 0, Handbrake = rng.Next(2) == 0, Wreck = rng.Next(2) == 0, SteerFront0 = F(1.5f), SteerFront1 = F(1.5f), Blown = (byte)rng.Next(64),
         };
         for (int i = 0; i < 4; i++) s.Travel[i] = F(0.5f);

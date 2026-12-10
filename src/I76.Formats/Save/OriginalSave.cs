@@ -73,8 +73,8 @@ public sealed class OriginalSave
     public string[] Equipped = new string[EquippedCount];
     /// <summary>Armour and chassis by zone in tenths of a point (910 shows as 91), in the order the shell copies them into the car file.</summary>
     public int[] Armour = new int[4], Chassis = new int[4];
-    /// <summary>The dword after the eight zone values, copied into the car file with them.</summary>
-    public int Ninth;
+    /// <summary>The spare armour: what is not yet given to a zone (tenths), after the eight zone values and copied into the car file with them.</summary>
+    public int SpareArmour;
     public string Vdf = "", Vtf = "";
     /// <summary>Front, middle (empty on four wheels) and rear wheel files.</summary>
     public string[] Wdf = ["", "", ""];
@@ -96,7 +96,7 @@ public sealed class OriginalSave
             CarName = Bin.CStr(d, 0x00, 20), Variant = Bin.CStr(d, 0x14, 20), Ident = Bin.CStr(d, 0x28, 16),
             Vdf = Bin.CStr(d, 0x820, 13), Vtf = Bin.CStr(d, 0x82d, 13),
             Wdf = [Bin.CStr(d, 0x83a, 13), Bin.CStr(d, 0x847, 13), Bin.CStr(d, 0x854, 13)],
-            Ninth = Bin.I32(d, 0x81c),
+            SpareArmour = Bin.I32(d, 0x81c),
         };
         int reg = Bin.I32(d, 0x3c);
         for (int i = 0; i < reg && 0x40 + 32 * (i + 1) <= 0x400; i++)

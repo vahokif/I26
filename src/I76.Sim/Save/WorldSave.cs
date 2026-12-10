@@ -39,7 +39,7 @@ namespace I76.Sim
             // the cars another model drives (the game's placeholder chase): which still are, and their blocks; their targets are the host's
             var ai = Ai.OrderBy(kv => kv.Key.NetId).ToList();
             w.VarU((ulong)ai.Count);
-            foreach (var (v, (b, _)) in ai) { w.Car(v); w.F32(b.Skill); w.F32(b.AccelFactor); w.F32(b.CommandSpeed); w.F32(b.FireAccuracy); w.F32(b.FireSkill); }
+            foreach (var (v, (b, _)) in ai) { w.Car(v); w.F32(b.SteerSkill); w.F32(b.AccelFactor); w.F32(b.CommandSpeed); w.F32(b.FireAccuracy); w.F32(b.FireRate); }
         }
 
         internal void Load(SaveReader r)
@@ -57,7 +57,7 @@ namespace I76.Sim
             {
                 var v = r.Car()!;
                 if (!Ai.TryGetValue(v, out var e)) throw r.Mismatch($"car {v.NetId:x} is AI-driven in the snapshot, not in the rebuilt mission");
-                (e.Ai.Skill, e.Ai.AccelFactor, e.Ai.CommandSpeed, e.Ai.FireAccuracy, e.Ai.FireSkill) = (r.F32(), r.F32(), r.F32(), r.F32(), r.F32());
+                (e.Ai.SteerSkill, e.Ai.AccelFactor, e.Ai.CommandSpeed, e.Ai.FireAccuracy, e.Ai.FireRate) = (r.F32(), r.F32(), r.F32(), r.F32(), r.F32());
                 keep.Add(v);
             }
             foreach (var v in Ai.Keys.Where(v => !keep.Contains(v)).ToList()) Ai.Remove(v);

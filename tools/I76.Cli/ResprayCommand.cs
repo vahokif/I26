@@ -140,7 +140,7 @@ public static class ResprayCommand
                     var code = ms.Model.ObjectCode ?? "";
                     foreach (var part in ms.Model.Parts.Where(q => q.NodeName.StartsWith(code, StringComparison.OrdinalIgnoreCase)))
                     {
-                        var g = part.Mesh.Faces.Where(f => !(f.Texture.Length > 0 && f.Unk_0x20 != 0 && ms.Resolved[ms.Vtfs[0]].ContainsKey(f.Texture))).GroupBy(f => $"{f.R},{f.G},{f.B} tex='{f.Texture}' m={f.Unk_0x20:x2}");
+                        var g = part.Mesh.Faces.Where(f => !(f.Texture.Length > 0 && f.TextureFlags != 0 && ms.Resolved[ms.Vtfs[0]].ContainsKey(f.Texture))).GroupBy(f => $"{f.R},{f.G},{f.B} tex='{f.Texture}' m={f.TextureFlags:x2}");
                         foreach (var x in g) Console.WriteLine($"   {part.NodeName} flat {x.Key} x{x.Count()}");
                     }
                 }

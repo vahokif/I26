@@ -62,8 +62,8 @@ public class TacticsTableTests(ITestOutputHelper output)
         Assert.Equal("do search", t[Ptable.DoSearch].Name);
         Assert.Equal("race", t[Ptable.Race].Name);
         Assert.Equal(["sit", "guard", "hide"], t[Ptable.Sit..].Select(e => e.Name));
-        Assert.Equal(6, t[0].Rules[0].Options.Length);
-        Assert.All(t.SelectMany(e => e.Rules), r => Assert.All(r.Weights, w => Assert.Equal(r.Options.Length, w.Length)));
+        Assert.Equal(6, t[0].Terminators[0].Options.Length);
+        Assert.All(t.SelectMany(e => e.Terminators), r => Assert.All(r.Weights, w => Assert.Equal(r.Options.Length, w.Length)));
         Assert.Equal(34, Bind(t));
     }
 
@@ -78,7 +78,7 @@ public class TacticsTableTests(ITestOutputHelper output)
         var merged = t.Select(e => e.Id == 2 ? e with { Tick = t[1].Tick } : e).ToArray();
         Assert.Throws<InvalidDataException>(() => Bind(merged));
         // dirt_rvs's tick (dirt_gunner's function) made a function of its own: split
-        uint unused = t.SelectMany(e => new[] { e.Tick, e.Enter, e.OnMatch }).Max() + 0x10;
+        uint unused = t.SelectMany(e => new[] { e.Tick, e.Enter, e.Cleanup }).Max() + 0x10;
         var split = t.Select(e => e.Name == "dirt_rvs" ? e with { Tick = unused } : e).ToArray();
         Assert.Throws<InvalidDataException>(() => Bind(split));
     }

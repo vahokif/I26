@@ -44,9 +44,9 @@ public sealed class PaintMasks
             if (!part.NodeName.StartsWith(code, StringComparison.OrdinalIgnoreCase)) continue;
             foreach (var f in part.Mesh.Faces)
             {
-                if (f.Texture.Length == 0 || f.Unk_0x20 == 0) continue;
+                if (f.Texture.Length == 0 || f.TextureFlags == 0) continue;
                 var s = slots.GetValueOrDefault(f.Texture);
-                slots[f.Texture] = (s.Faces + 1, s.Cutout | (f.Unk_0x20 & 4) != 0);
+                slots[f.Texture] = (s.Faces + 1, s.Cutout | (f.TextureFlags & 4) != 0);
             }
         }
         var o = new List<(string, bool)>();

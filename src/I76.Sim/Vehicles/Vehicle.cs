@@ -222,7 +222,7 @@ public enum VehicleFlags : uint
     Started = 8,
     Dead = 0x20,
     /// <summary>Set by a landing, cleared once the car has settled; while set the airborne test is skipped.</summary>
-    JustLanded = 0x200,
+    Settling = 0x200,
     NoGripOnLowSurface = 0x400,
     TurboDrive = 0x800,
     /// <summary>The radar jammer is running.</summary>
@@ -304,12 +304,13 @@ public sealed class Vehicle
     public float Gear = 1;
     /// <summary>Handbrake / locked rear.</summary>
     public int Handbrake;
-    public int Unk_0xf4;
+    /// <summary>The X-Aust Brake: set for good by that special (type 4); braking then counts twice.</summary>
+    public int ExhaustBrake;
     /// <summary>start_engine was pressed this tick (the original writes it every frame). Nothing reads it: its behaviour is not documented.</summary>
     public int StartEngineKey;
-    /// <summary>Drive state: 0 forces full brake; 2 cuts drive.</summary>
-    public int DriveState = 3;
-    /// <summary>Post-load 0x1001 (VehicleFactory); 0x200 marks a landing until the car settles.</summary>
+    /// <summary>The automatic's gear lever, P R N D 2 1 as 0..5 (3 at build; shift up and down move it): 0 forces full brake, 1 is reverse, 2 cuts drive, 4 and 5 hold the low gears.</summary>
+    public int GearLever = 3;
+    /// <summary>Post-load 0x1001 (VehicleFactory); 0x200 (settling) marks a landing until the car settles.</summary>
     public VehicleFlags Flags = VehicleFlags.EngineOn;
     public int Surface;
     public Vector3 GroundNormal = Vector3.UnitY;

@@ -190,9 +190,9 @@ public class RoadPieceTypeTests(ITestOutputHelper log)
     {
         var m = RoadPieceObjects.Drawn(new ModelAssembler(TestInstall.Vfs).Assemble("awatert1.sdf")!);
         Assert.True(ScenerySpawner.HasCutouts(m));
-        var cut = m.Parts.SelectMany(p => p.Mesh.Faces).First(f => f.Texture.Length > 0 && Assets.MaterialLibrary.ModeOf(f.Unk_0x20, f.Unk_0x21) == Assets.MaterialLibrary.FaceMode.Cutout);
-        Assert.Equal(Assets.MaterialLibrary.FaceMode.Opaque, Assets.MaterialLibrary.ModeOf(cut.Unk_0x20, cut.Unk_0x21, unkeyed: true));
-        Assert.Equal(Assets.MaterialLibrary.FaceMode.Cutout, Assets.MaterialLibrary.ModeOf(cut.Unk_0x20, cut.Unk_0x21, unkeyed: false));
+        var cut = m.Parts.SelectMany(p => p.Mesh.Faces).First(f => f.Texture.Length > 0 && Assets.MaterialLibrary.ModeOf(f.TextureFlags, f.Translucency) == Assets.MaterialLibrary.FaceMode.Cutout);
+        Assert.Equal(Assets.MaterialLibrary.FaceMode.Opaque, Assets.MaterialLibrary.ModeOf(cut.TextureFlags, cut.Translucency, unkeyed: true));
+        Assert.Equal(Assets.MaterialLibrary.FaceMode.Cutout, Assets.MaterialLibrary.ModeOf(cut.TextureFlags, cut.Translucency, unkeyed: false));
     }
 
     /// <summary>

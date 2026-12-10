@@ -26,12 +26,12 @@ public static class ResprayRender
                 var pts = f.Vertices.Where(v => (uint)v.Index < part.Mesh.Vertices.Length).Select(v => Vector3.Transform(part.ToModel.Apply(part.Mesh.Vertices[v.Index]), yaw)).ToArray();
                 if (pts.Length != f.Vertices.Length || pts.Length < 3) continue;
                 string? member = null;
-                if (f.Texture.Length > 0 && f.Unk_0x20 != 0 && ms.Resolved[vtf].TryGetValue(f.Texture, out var m)) member = m;
+                if (f.Texture.Length > 0 && f.TextureFlags != 0 && ms.Resolved[vtf].TryGetValue(f.Texture, out var m)) member = m;
                 var n = Vector3.Normalize(Vector3.Cross(pts[1] - pts[0], pts[2] - pts[0]));
                 if (float.IsNaN(n.X)) n = Vector3.UnitZ;
                 if (n.Z < 0) n = -n; // both sides draw, lit from the viewer's side
                 float shade = 0.55f + 0.45f * MathF.Max(0, Vector3.Dot(n, Vector3.Normalize(new Vector3(-0.3f, 0.6f, 0.75f))));
-                tris.Add((pts, f.Vertices.Select(v => new Vector2(v.U, v.V)).ToArray(), member, (f.Unk_0x20 & 4) != 0, new Vector3(f.R, f.G, f.B), shade));
+                tris.Add((pts, f.Vertices.Select(v => new Vector2(v.U, v.V)).ToArray(), member, (f.TextureFlags & 4) != 0, new Vector3(f.R, f.G, f.B), shade));
                 foreach (var p in pts) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
             }
         }

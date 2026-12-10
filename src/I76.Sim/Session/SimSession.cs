@@ -276,14 +276,14 @@ public sealed partial class SimSession
         bool car = p.ObjectClass == 1;   // object class 1: the gear block of
         if (car && (c & (CarCommands.ShiftUp | CarCommands.ShiftDown)) != 0)
         {
-            if ((c & CarCommands.ShiftUp) != 0 && p.DriveState < 5) p.DriveState++;
-            if ((c & CarCommands.ShiftDown) != 0 && p.DriveState > 0) p.DriveState--;
-            p.Gear = p.DriveState == 1 ? -1f : 1f;
+            if ((c & CarCommands.ShiftUp) != 0 && p.GearLever < 5) p.GearLever++;
+            if ((c & CarCommands.ShiftDown) != 0 && p.GearLever > 0) p.GearLever--;
+            p.Gear = p.GearLever == 1 ? -1f : 1f;
         }
         if (car && (c & CarCommands.Reverse) != 0)
         {
             p.Gear = -p.Gear;
-            p.DriveState = p.Gear < 0 ? 1 : 3;
+            p.GearLever = p.Gear < 0 ? 1 : 3;
         }
         if ((c & (CarCommands.Special1 | CarCommands.Special2 | CarCommands.Special3)) != 0 && (p.Flags & VehicleFlags.Dead) == 0)
             for (int i = 0; i < 3; i++)

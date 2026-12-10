@@ -61,7 +61,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
         v.GroundNormal = Vector3.UnitY;
         v.Surface = 2;
         v.Flags = flags | (VehicleFlags)0x20000;
-        v.Engine.Update(v.Throttle, speed, v.Flags, v.Gear < 0, v.DriveState, frameDelta);
+        v.Engine.Update(v.Throttle, speed, v.Flags, v.Gear < 0, v.GearLever, frameDelta);
     }
 
     /// <summary>
@@ -73,8 +73,8 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
     private bool CheapMotion(Vehicle v, float dt, bool isPlayer, out Vector3 pos, out Vector3 vel, out Rows rot, out float sp, out float yaw)
     {
         float throttle = v.Throttle;
-        if (v.Handbrake != 0 || v.DriveState == 0) throttle = -1;
-        if (throttle < 0 && v.Unk_0xf4 != 0) throttle += throttle;
+        if (v.Handbrake != 0 || v.GearLever == 0) throttle = -1;
+        if (throttle < 0 && v.ExhaustBrake != 0) throttle += throttle;
         var flags = v.Flags & ~(VehicleFlags)0x206;
         float speed = v.Speed;
         pos = v.Pos.ToVector3(); vel = Vector3.Zero; rot = v.Rot; sp = 0; yaw = 0;
@@ -239,7 +239,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
             foreach (var w in v.Wheels.Concat(v.MiddleWheels)) Suspension(v, w, true, 0, 0);   // locked, surface 0 in flight; the middle pair too
         }
         // With the step's flags and signed speed
-        v.Engine.Update(v.Throttle, signedSpeed, v.Flags, v.Gear < 0, v.DriveState, FrameDelta);
+        v.Engine.Update(v.Throttle, signedSpeed, v.Flags, v.Gear < 0, v.GearLever, FrameDelta);
     }
 
     /// <summary>When a SimWorld runs the frame's collision pass itself (it also needs car pairs).</summary>
@@ -260,7 +260,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
         var flags = v.Flags;
 
         // ---- airborne ----
-        if ((flags & VehicleFlags.Airborne) != 0 || (flags & VehicleFlags.JustLanded) == 0)
+        if ((flags & VehicleFlags.Airborne) != 0 || (flags & VehicleFlags.Settling) == 0)
         {
             var p = v.Pos.ToVector3();
             var av = v.Vel;
@@ -290,7 +290,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
                 v.Pos = Double3.From(p);
                 v.Vel = av;
                 signedSpeedOut = av.Length();
-                var nf = (flags & ~VehicleFlags.Airborne) | VehicleFlags.JustLanded;
+                var nf = (flags & ~VehicleFlags.Airborne) | VehicleFlags.Settling;
                 if (isPlayer && MathF.Abs(Vector3.Dot(v.Rot.Right, av)) > 1) nf |= VehicleFlags.Sliding;   // row 0
                 return nf;
             }
@@ -302,9 +302,9 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
         var fwd = v.Rot.Forward;
         var right = v.Rot.Right;
         bool tipped = Vector3.Dot(n, v.Rot.Up) < 0.1f;
-        if (tipped || !(v.Handbrake == 0 && v.DriveState != 0)) throttle = -1f;
-        if (throttle > -1e-4f && v.DriveState == 2) throttle = 0;
-        if (throttle < 0 && v.Unk_0xf4 != 0) throttle += throttle;
+        if (tipped || !(v.Handbrake == 0 && v.GearLever != 0)) throttle = -1f;
+        if (throttle > -1e-4f && v.GearLever == 2) throttle = 0;
+        if (throttle < 0 && v.ExhaustBrake != 0) throttle += throttle;
 
         var vel0 = v.Vel;
         float signedSpeed = v.Speed * (Vector3.Dot(fwd, vel0) < 0 ? -1 : 1);
@@ -513,7 +513,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
         }
 
         // common tail
-        if ((v.Flags & VehicleFlags.JustLanded) == 0)
+        if ((v.Flags & VehicleFlags.Settling) == 0)
         {
             var om = v.AngVel + w * v.P.YawRateLimit;
             if (om.X > MathF.PI / 2) om *= (MathF.PI / 2) / om.X; else if (om.X < -MathF.PI / 2) om *= (-MathF.PI / 2) / om.X;
@@ -932,10 +932,10 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
             v.AngVel.Z = 0;
         }
     Settled:
-        if ((v.Flags & VehicleFlags.JustLanded) != 0)
+        if ((v.Flags & VehicleFlags.Settling) != 0)
         {
             Landings.Add(v);
-            v.Flags &= ~VehicleFlags.JustLanded;
+            v.Flags &= ~VehicleFlags.Settling;
         }
     }
 
@@ -987,7 +987,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
     /// </summary>
     private float DriveForce(Vehicle v, float throttle, bool tipped, uint flags, ref bool slide)
     {
-        if (throttle > 0 && ((flags & 1) == 0 || v.DriveState == 2)) return 0;
+        if (throttle > 0 && ((flags & 1) == 0 || v.GearLever == 2)) return 0;
         float load = SurfaceGrip(v) * (v.NormalLoad * 0.25f);
         float fwdVel = Vector3.Dot(v.Vel, v.Rot.Forward);
         uint mode;

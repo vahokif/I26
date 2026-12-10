@@ -127,7 +127,7 @@ public sealed class OriginalSaveTests : IDisposable
         Assert.Equal(PiranhaEquipped, s.Equipped);
         Assert.Equal([910, 570, 570, 700], s.Armour);
         Assert.Equal([300, 250, 250, 280], s.Chassis);
-        Assert.Equal(12, s.Ninth);
+        Assert.Equal(12, s.SpareArmour);
         Assert.Equal(("vppirnha.vdf", "piranha2.vtf"), (s.Vdf, s.Vtf));
         Assert.Equal(["wauto_1a.wdf", "", "wauto_1a.wdf"], s.Wdf);
         Assert.Equal(2, s.Unk_0x864[0]);

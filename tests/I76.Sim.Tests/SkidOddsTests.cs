@@ -18,7 +18,7 @@ public class SkidOddsTests
     [Fact]
     public void TheDefaultSkillIsTheOneThatMoved()
     {
-        Assert.Equal(0.4f, new AiBlock().Skill);
+        Assert.Equal(0.4f, new AiBlock().SteerSkill);
         Assert.Equal(32, (int)((1f - 0.4f) * 40f) + 8);   // float arithmetic: what the port drew before
     }
 }

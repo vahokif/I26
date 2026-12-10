@@ -121,7 +121,7 @@ public static class GroundSplit
                 geoFaces.Add(new I76.Formats.Geo.GeoFace
                 {
                     Unk_0x00 = f.Unk_0x00, VertexCount = (uint)fv.Length, R = f.R, G = f.G, B = f.B, Plane = new Vector4(n, f.Plane.W),
-                    Unk_0x1B = f.Unk_0x1B, Unk_0x1F = f.Unk_0x1F, Unk_0x20 = f.Unk_0x20, Unk_0x21 = f.Unk_0x21, Texture = f.Texture,
+                    Unk_0x1B = f.Unk_0x1B, RasterRow = f.RasterRow, TextureFlags = f.TextureFlags, Translucency = f.Translucency, Texture = f.Texture,
                     Unk_0x32 = f.Unk_0x32, Vertices = fv,
                 });
             }

@@ -27,7 +27,7 @@ public static class DebugCar
     {
         var car = new TripCar
         {
-            Variant = "OP " + basis.Variant, Vdf = basis.Vdf, Vtf = basis.Vtf, Ninth = 0,
+            Variant = "OP " + basis.Variant, Vdf = basis.Vdf, Vtf = basis.Vtf, SpareArmour = 0,
             Armour = [.. Enumerable.Repeat(ArmourPerZone, 4)], Chassis = [.. Enumerable.Repeat(ArmourPerZone, 4)],
             Specials = [5, 2, 3],           // Structo Bmpr, NitrousOxide, Blower, as the T17 car
         };

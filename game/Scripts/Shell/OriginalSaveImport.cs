@@ -46,7 +46,7 @@ public static class OriginalSaveImport
             Variant = save.Variant, Vdf = save.Vdf, Vtf = save.Vtf,
             Engine = ById(save.Equipped[0], 2)?.Ordinal ?? 0, Suspension = ById(save.Equipped[1], 3)?.Ordinal ?? 0, Brakes = ById(save.Equipped[2], 4)?.Ordinal ?? 0,
             Wdf = [.. save.Wdf.Select(w => w.Length == 0 ? "null" : w)],
-            Armour = (int[])save.Armour.Clone(), Chassis = (int[])save.Chassis.Clone(), Ninth = save.Ninth,
+            Armour = (int[])save.Armour.Clone(), Chassis = (int[])save.Chassis.Clone(), SpareArmour = save.SpareArmour,
         };
         for (int k = 0; k < 3; k++)
         {

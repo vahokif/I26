@@ -16,7 +16,7 @@ public sealed partial class Entity
             .Saved(nameof(OwnPath))
             .Saved(nameof(StaticPosition), nameof(StaticRot), nameof(_dead), nameof(Removed),
                 nameof(ShotTick), nameof(RammedTick), nameof(AttackedTick), nameof(LastRammer), nameof(LastShooter), nameof(LastAttacker), nameof(KilledByPlayer),
-                nameof(Order), nameof(OrderTarget), nameof(FollowRef), nameof(Path), nameof(OrderSpeed), nameof(FollowF1), nameof(FollowF2), nameof(FollowFlag),
+                nameof(Order), nameof(OrderTarget), nameof(FollowRef), nameof(Path), nameof(OrderSpeed), nameof(FollowF1), nameof(FollowF2), nameof(FireWhileFollowing),
                 nameof(Arrived), nameof(AtFollow), nameof(Ai), nameof(Stack), nameof(Depth), nameof(LastTarget), nameof(NavPath), nameof(NavIndex),
                 nameof(Waypoints), nameof(WaypointIndex), nameof(PlanState), nameof(ReachedLeg), nameof(ReachedEnd), nameof(WeaveTimer), nameof(Weave),
                 nameof(LastDamageTime), nameof(SkillA), nameof(SkillB), nameof(Aggression), nameof(Avoid), nameof(MaxAttackers),
@@ -25,7 +25,7 @@ public sealed partial class Entity
                 nameof(AvoidSteer), nameof(BackHeading), nameof(BackHeight), nameof(ClearanceRing), nameof(StallTime), nameof(BackStart), nameof(BackFarthest), nameof(PlanStamp), nameof(SnapshotPath),
                 nameof(WaypointBridge), nameof(Search), nameof(Controls), nameof(ControlDone), nameof(ScriptDriven), nameof(Lights), nameof(Siren),
                 nameof(CoopAim), nameof(KillerSeat), nameof(ExtraOf), nameof(Scaled));
-        a.For<AiBlock>().Saved(nameof(AiBlock.Skill), nameof(AiBlock.AccelFactor), nameof(AiBlock.CommandSpeed), nameof(AiBlock.FireAccuracy), nameof(AiBlock.FireSkill));
+        a.For<AiBlock>().Saved(nameof(AiBlock.SteerSkill), nameof(AiBlock.AccelFactor), nameof(AiBlock.CommandSpeed), nameof(AiBlock.FireAccuracy), nameof(AiBlock.FireRate));
         a.For<RoadPos>().Saved(nameof(RoadPos.Idx), nameof(RoadPos.Dir), nameof(RoadPos.Band), nameof(RoadPos.Cls), nameof(RoadPos.A960), nameof(RoadPos.Off),
             nameof(RoadPos.Heading), nameof(RoadPos.Seg));
         a.For<RoadPiece>().Structural("the mission's roads (a road record names its piece by its place in them)", nameof(RoadPiece.Road), nameof(RoadPiece.Points),
@@ -38,9 +38,9 @@ public sealed partial class Entity
         w.Bool(OwnPath is not null);
         if (OwnPath is not null) { w.VarU((ulong)OwnPath.Count); foreach (var q in OwnPath) w.V3(q); }
         w.Int(ShotTick); w.Int(RammedTick); w.Int(AttackedTick); w.Ent(LastRammer); w.Ent(LastShooter); w.Ent(LastAttacker); w.Bool(KilledByPlayer);
-        w.NInt(Order is { } o ? (int)o : null); w.Ent(OrderTarget); w.Ent(FollowRef); w.Path(Path); w.F32(OrderSpeed); w.F32(FollowF1); w.F32(FollowF2); w.Int(FollowFlag);
+        w.NInt(Order is { } o ? (int)o : null); w.Ent(OrderTarget); w.Ent(FollowRef); w.Path(Path); w.F32(OrderSpeed); w.F32(FollowF1); w.F32(FollowF2); w.Int(FireWhileFollowing);
         w.Bool(Arrived); w.Bool(AtFollow);
-        w.F32(Ai.Skill); w.F32(Ai.AccelFactor); w.F32(Ai.CommandSpeed); w.F32(Ai.FireAccuracy); w.F32(Ai.FireSkill);
+        w.F32(Ai.SteerSkill); w.F32(Ai.AccelFactor); w.F32(Ai.CommandSpeed); w.F32(Ai.FireAccuracy); w.F32(Ai.FireRate);
         w.Ints(Stack); w.Int(Depth); w.Ent(LastTarget); w.Path(NavPath); w.Int(NavIndex);
         w.VarU((ulong)Waypoints.Count); foreach (var p in Waypoints) w.V3(p);
         w.Int(WaypointIndex); w.Int(PlanState); w.Bool(ReachedLeg); w.Bool(ReachedEnd); w.F32(WeaveTimer); w.Bool(Weave);
@@ -73,9 +73,9 @@ public sealed partial class Entity
         StaticPosition = r.V3(); StaticRot = r.Rows(); _dead = r.Bool(); Removed = r.Bool();
         if (r.Bool()) { OwnPath = []; for (int k = r.Count(); k > 0; k--) OwnPath.Add(r.V3()); } else OwnPath = null;
         ShotTick = r.Int(); RammedTick = r.Int(); AttackedTick = r.Int(); LastRammer = r.Ent(); LastShooter = r.Ent(); LastAttacker = r.Ent(); KilledByPlayer = r.Bool();
-        Order = r.NInt() is { } o ? (AiOrder)o : null; OrderTarget = r.Ent(); FollowRef = r.Ent(); Path = r.Path(); OrderSpeed = r.F32(); FollowF1 = r.F32(); FollowF2 = r.F32(); FollowFlag = r.Int();
+        Order = r.NInt() is { } o ? (AiOrder)o : null; OrderTarget = r.Ent(); FollowRef = r.Ent(); Path = r.Path(); OrderSpeed = r.F32(); FollowF1 = r.F32(); FollowF2 = r.F32(); FireWhileFollowing = r.Int();
         Arrived = r.Bool(); AtFollow = r.Bool();
-        Ai.Skill = r.F32(); Ai.AccelFactor = r.F32(); Ai.CommandSpeed = r.F32(); Ai.FireAccuracy = r.F32(); Ai.FireSkill = r.F32();
+        Ai.SteerSkill = r.F32(); Ai.AccelFactor = r.F32(); Ai.CommandSpeed = r.F32(); Ai.FireAccuracy = r.F32(); Ai.FireRate = r.F32();
         Stack.Clear(); Stack.AddRange(r.Ints()); Depth = r.Int(); LastTarget = r.Ent(); NavPath = r.Path(); NavIndex = r.Int();
         Waypoints.Clear(); for (int k = r.Count(); k > 0; k--) Waypoints.Add(r.V3());
         WaypointIndex = r.Int(); PlanState = r.Int(); ReachedLeg = r.Bool(); ReachedEnd = r.Bool(); WeaveTimer = r.F32(); Weave = r.Bool();

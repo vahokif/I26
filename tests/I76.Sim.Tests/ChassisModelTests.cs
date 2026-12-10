@@ -83,7 +83,7 @@ public class ChassisModelTests
             Assert.True(m.AdjustDefense(0, chassis: false, more: false));
             Assert.True(m.AdjustDefense(3, chassis: true, more: true));
             var c = inv.Car;
-            c.Armour[0] -= 10; c.Ninth += 10; c.Chassis[3] += 10; c.Ninth -= 10;
+            c.Armour[0] -= 10; c.SpareArmour += 10; c.Chassis[3] += 10; c.SpareArmour -= 10;
             var paint = m.PaintSchemes().Last().Stem;
             Assert.NotEqual(Stock(vfs, vcf).Vtf, paint);
             m.SetPaint(paint);

@@ -111,7 +111,7 @@ public sealed class BrakePart(VehicleParams P, int hp) : Part
 
 /// <summary>
 /// Suspension (0x17): the cornering factor falls toward
-/// 0.5. An impact packet is compared scaled by the impact scale but subtracted raw.
+/// 0.5 and the field at 0x0c rises toward 5. An impact packet is compared scaled by the impact scale but subtracted raw.
 /// </summary>
 public sealed class SuspensionPart(VehicleParams P, int hp, float impactScale) : Part
 {
@@ -119,6 +119,7 @@ public sealed class SuspensionPart(VehicleParams P, int hp, float impactScale) :
     public override int Max { get; set; } = hp;
     public float Nominal = P.ChassisGrip;
     public float ImpactScale = impactScale;
+    /// <summary>1 as built, toward 5 with damage (from <see cref="Unk_0x10"/>), 5 when destroyed. Nothing reads it.</summary>
     public float Unk_0x0c = 1f;
     public float Unk_0x10 = 1f;
     public override bool Apply(DamagePacket p)
@@ -147,16 +148,17 @@ public sealed class SpecialPart(int type) : Part
     public int Charges = FullCharges(type);
     /// <summary>A special's charges as built: 3 for type 2, 5 for type 1, else 1.</summary>
     public static int FullCharges(int type) => type == 2 ? 3 : type == 1 ? 5 : 1;
-    public int Unk_0x10;
+    /// <summary>The special is switched on (the jammer while it runs); the toggle sets it only with charges left.</summary>
+    public int SwitchedOn;
     /// <summary>When the jammer went on: the simulation clock, <see cref="SimWorld.Time"/>.</summary>
     public float OnSince;
-    public bool Active => Charges >= 1 || Unk_0x10 != 0;
+    public bool Active => Charges >= 1 || SwitchedOn != 0;
     public override bool Apply(DamagePacket p)
     {
         for (int i = 0; i < 4; i++)
         {
             if (!Set(p, i)) continue;
-            if (Hp < p.Ch[i]) { Hp = 0; Charges = 0; Unk_0x10 = 0; return true; }
+            if (Hp < p.Ch[i]) { Hp = 0; Charges = 0; SwitchedOn = 0; return true; }
             Hp -= p.Ch[i];
         }
         return false;

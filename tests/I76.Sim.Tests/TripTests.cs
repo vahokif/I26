@@ -233,9 +233,9 @@ public class TripTests
         var db = PartsDatabase.Build(vfs);
         var inv = TripInventory.FromCar(TripCar.FromVcf(vfs.Read("vppt01.vcf"), n => VehicleFactory.EngineCompId(vfs, n)), db, vfs);
         int w0 = inv.Weight();
-        inv.Car.Armour[0] -= 100; inv.Car.Ninth += 100;       // FRONT armour 10.0 lower: the pool takes it
+        inv.Car.Armour[0] -= 100; inv.Car.SpareArmour += 100;       // FRONT armour 10.0 lower: the pool takes it
         Assert.Equal(w0 - 10, inv.Weight());                  // 0.1 lb per unit, the pool not counted
-        inv.Car.Ninth -= 100; inv.Car.Armour[2] += 100;        // and back into another zone
+        inv.Car.SpareArmour -= 100; inv.Car.Armour[2] += 100;        // and back into another zone
         Assert.Equal(w0, inv.Weight());
     }
 

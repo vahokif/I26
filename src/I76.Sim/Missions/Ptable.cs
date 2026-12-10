@@ -11,8 +11,8 @@ namespace I76.Sim.Missions;
 /// <summary>
 /// The AI's behaviour state machine, the "Ptable":
 /// The AI order is the AI's whole per-frame tick, run when the script
-/// (re-)issues an order: the top state's rules (pop, or re-choose the base),
-/// its tick, its transitions (push), then the fire decision at the order's
+/// (re-)issues an order: the top state's terminators (pop, or re-choose the base),
+/// its tick, its interrupts (push), then the fire decision at the order's
 /// target. The table itself is data, read from the player's executable
 /// (<see cref="TacticsTable"/>); this class binds its handlers: the driver and
 /// ChooseTactic, the navigation planner and driver pairs (here), the combat
@@ -28,7 +28,7 @@ public sealed partial class Ptable
     private delegate bool Pred(Entity e, Entity? target);
 
     private sealed record Rule(PtRule Data, Pred? Test);
-    private sealed record State(PtEntry Data, Handler Tick, Handler? Enter, Handler? OnMatch, Pred[] Pre, (Pred Pred, int Next)[] Trans, Rule[] Rules);
+    private sealed record State(PtEntry Data, Handler Tick, Handler? Enter, Handler? Cleanup, Pred[] Pretests, (Pred Pred, int Next)[] Interrupts, Rule[] Terminators);
 
     private readonly ScriptHost host;
     private readonly State[]? _states;
@@ -81,7 +81,7 @@ public sealed partial class Ptable
                 {
                     int r = MatchingRule(e, target, s);
                     if (r < 0) break;
-                    S[s].OnMatch?.Invoke(e, target);
+                    S[s].Cleanup?.Invoke(e, target);
                     if (e.Depth < 1)
                     {
                         s = IsAttack(st[0]) ? ChooseTactic(e, target, s, r) : StateOf(order);
@@ -109,7 +109,7 @@ public sealed partial class Ptable
 
     private int MatchingRule(Entity e, Entity? target, int s)
     {
-        var rules = S[s].Rules;
+        var rules = S[s].Terminators;
         for (int r = 0; r < rules.Length; r++)
             if (rules[r].Test is { } t && t(e, target)) return r;
         return -1;
@@ -121,7 +121,7 @@ public sealed partial class Ptable
         for (int guard = 0; guard < 64; guard++)
         {
             int next = -1;
-            foreach (var (pred, n) in S[s].Trans)
+            foreach (var (pred, n) in S[s].Interrupts)
                 if (pred(e, target)) { next = n; break; }
             if (next < 0) break;
             s = next;
@@ -137,16 +137,16 @@ public sealed partial class Ptable
     }
 
     /// <summary>
-    /// ChooseTactic: a weighted draw over rule r of state s
+    /// ChooseTactic: a weighted draw over terminator r of state s
     /// in the aggression row, one rand() per attempt; a candidate whose
-    /// preconditions fail is struck and the draw repeats (at most 18 tries);
+    /// pretests fail is struck and the draw repeats (at most 18 tries);
     /// dirt_circle when nothing is left.
     /// </summary>
     public int ChooseTactic(Entity e, Entity? target, int s, int r)
     {
         int agg = e.Aggression;
         if (agg is < 0 or > 4) { host.Log("calc_sum - agg out of bounds"); agg = System.Math.Clamp(agg, 0, 4); }
-        var R = S[s].Rules[r].Data;
+        var R = S[s].Terminators[r].Data;
         var w = R.Weights[agg].ToArray();
         int sum = w.Sum();
         int tries = 0;
@@ -156,7 +156,7 @@ public sealed partial class Ptable
             int i = 0;
             while (w[i] <= x) { x -= w[i]; i++; }
             int cand = R.Options[i];
-            if (S[cand].Pre.All(p => p(e, target))) return cand;
+            if (S[cand].Pretests.All(p => p(e, target))) return cand;
             sum -= w[i]; w[i] = 0;
             if (++tries >= 18) break;
         }
@@ -166,7 +166,7 @@ public sealed partial class Ptable
     /// <summary>The tail of the AI order: follow fires at its ref when flagged; any other order at its target.</summary>
     private void Fire(Entity e, Entity? target, AiOrder order)
     {
-        var at = order == AiOrder.Follow ? (e.FollowFlag != 0 ? e.FollowRef : null) : target;
+        var at = order == AiOrder.Follow ? (e.FireWhileFollowing != 0 ? e.FollowRef : null) : target;
         if (at is null || at == e) return;
         host.FireAt(e, at);
     }
@@ -230,14 +230,14 @@ public sealed partial class Ptable
     /// <summary>The grip steering limit.</summary>
     private float SteerLimit(Entity e) => AiDriver.SteerLimit(e.Vehicle!, World.Ground, World.IsFar(e.Vehicle!));
     /// <summary>Forward gear: veh+0xf0 = 0, veh+0xe8 = +1, drive state 3.</summary>
-    private static void Forward(Vehicle v) { v.Handbrake = 0; v.Gear = 1f; v.DriveState = 3; }
+    private static void Forward(Vehicle v) { v.Handbrake = 0; v.Gear = 1f; v.GearLever = 3; }
     /// <summary>Reverse gear: veh+0xf0 = 0, veh+0xe8 = −1, drive state 1.</summary>
-    private static void Reverse(Vehicle v) { v.Handbrake = 0; v.Gear = -1f; v.DriveState = 1; }
+    private static void Reverse(Vehicle v) { v.Handbrake = 0; v.Gear = -1f; v.GearLever = 1; }
     /// <summary>The gear flip of the escape states: +1 → −1 (drive state 1), otherwise → +1 (3).</summary>
     private static void FlipGear(Vehicle v)
     {
-        if (MathF.Abs(v.Gear - 1f) < 1e-4f) { v.Gear = -1f; v.DriveState = 1; }
-        else { v.Gear = 1f; v.DriveState = 3; }
+        if (MathF.Abs(v.Gear - 1f) < 1e-4f) { v.Gear = -1f; v.GearLever = 1; }
+        else { v.Gear = 1f; v.GearLever = 3; }
     }
 
     /// <summary>GetAiCruiseSpeed: the speed where full lock meets the flat grip, sqrt(7.84·Σgrip / gain).</summary>
@@ -493,7 +493,7 @@ public sealed partial class Ptable
         var v = e.Vehicle!;
         Advance(e);
         Steer(e, PathHeading(e, false, 11f));
-        v.Gear = 1f; v.DriveState = 3;
+        v.Gear = 1f; v.GearLever = 3;
         Throttle(e, !e.IsHeli && MathF.Abs(v.Steer) > 0.45f ? Cruise(e) : e.OrderSpeed);
     }
 
@@ -553,16 +553,16 @@ public sealed partial class Ptable
         var v = e.Vehicle!;
         if ((v.Flags & VehicleFlags.EngineOn) != 0 && !v.IsHeli) host.Damage?.Events.Add(new I76.Sim.Damage.EngineStopped(v));
         v.Flags &= ~VehicleFlags.EngineOn;
-        v.DriveState = 0;
+        v.GearLever = 0;
     }
 
-    /// <summary>hide's on-match (unreachable: hide has no rules): the engine restarts.</summary>
+    /// <summary>hide's cleanup (unreachable: hide has no terminators): the engine restarts.</summary>
     private void HideMatch(Entity e, Entity? _)
     {
         var v = e.Vehicle!;
         if (host.Damage is { } d) d.Ignite(v);
         else { v.Flags |= VehicleFlags.Started | (VehicleFlags)0x80000000; v.Timer = 0; }
-        v.DriveState = 3;
+        v.GearLever = 3;
     }
 
     // ---- follow ----
@@ -632,10 +632,11 @@ public sealed partial class Ptable
     private static string Canonical(string key) => SameAs.GetValueOrDefault(key, key);
 
     /// <summary>
-    /// How the table binds without the original's addresses: each handler slot (a state's tick, enter or on-match, its Nth
-    /// precondition or transition, or the predicate of a rule by name) takes the port's handler keyed by the first slot that
-    /// holds the same function, in table order (states in order; in each its tick, enter, on-match, preconditions,
-    /// transitions, then rules): "road_ram.tick", "road_ram.pre0", "road_ram.trans4", "road_ram.clsnDmg". Every address
+    /// How the table binds without the original's addresses: each handler slot (a state's tick, enter or cleanup, its Nth
+    /// pretest or interrupt, or the predicate of a terminator by name) takes the port's handler keyed by the first slot that
+    /// holds the same function, in table order (states in order; in each its tick, enter, cleanup, pretests,
+    /// interrupts, then terminators): "road_ram.tick", "road_ram.pre0", "road_ram.trans4", "road_ram.clsnDmg" (the keys keep
+    /// their short names: "match" is the cleanup, "pre" a pretest, "trans" an interrupt). Every address
     /// differs between the executables, but which slots share a function does not (the GOG Interstate '76 and Nitro Pack
     /// builds; the 1997 CD release with the two <see cref="SameAs"/> pairs), so these keys name the same functions in all of
     /// them, where an ordinal of distinct functions would shift at the first function one build splits. A slot the port
@@ -656,10 +657,10 @@ public sealed partial class Ptable
                 if (!first.TryGetValue(fn, out var key)) first[fn] = key = slot;
                 list.Add((d.Id, slot, Canonical(key)));
             }
-            Add("tick", d.Tick); Add("enter", d.Enter); Add("match", d.OnMatch);
-            for (int i = 0; i < d.Pre.Length; i++) Add($"pre{i}", d.Pre[i]);
-            for (int i = 0; i < d.Trans.Length; i++) Add($"trans{i}", d.Trans[i].Pred);
-            foreach (var r in d.Rules) Add(r.Name, r.Pred);
+            Add("tick", d.Tick); Add("enter", d.Enter); Add("match", d.Cleanup);
+            for (int i = 0; i < d.Pretests.Length; i++) Add($"pre{i}", d.Pretests[i]);
+            for (int i = 0; i < d.Interrupts.Length; i++) Add($"trans{i}", d.Interrupts[i].Pred);
+            foreach (var r in d.Terminators) Add(r.Name, r.Pred);
         }
         return list;
     }
@@ -686,24 +687,24 @@ public sealed partial class Ptable
             ["stop_sliding_backward.enter"] = StopSlidingEnter, ["avoid clsn.enter"] = AvoidEnter, ["back_away.enter"] = BackAwayEnter, ["just do it.enter"] = JustDoItEnter,
             ["handle too far search.enter"] = TooFarEnter, ["do search.enter"] = BeginPathFollow, ["follow path.enter"] = BeginDriver, ["do race.enter"] = BeginRace,
             ["tactic on deck.enter"] = OnDeckEnter, ["handle follow leader.enter"] = BeginDriver, ["hide.enter"] = HideEnter,
-            // on-match
-            ["r_rvs_flee.match"] = (e, _) => { e.Vehicle!.Gear = 1f; e.Vehicle!.DriveState = 3; },
+            // cleanup
+            ["r_rvs_flee.match"] = (e, _) => { e.Vehicle!.Gear = 1f; e.Vehicle!.GearLever = 3; },
             ["rockford.match"] = (e, _) => Forward(e.Vehicle!),
             ["avoid clsn.match"] = AvoidMatch, ["back_away.match"] = BackAwayMatch, ["just do it.match"] = (e, _) => FlipGear(e.Vehicle!),
             ["tactic on deck.match"] = (e, t) => e.AttackCommit = t, ["hide.match"] = HideMatch,
         };
         var preds = new Dictionary<string, Pred>
         {
-            // preconditions
+            // pretests
             ["road_ram.pre0"] = (_, _) => true, ["road_ram.pre1"] = (_, t) => IsVehicle(t), ["road_ram.pre2"] = FrontIntact,
             ["road_ram.pre3"] = SharesRoad, ["rw_flee.pre2"] = CloseAndHurt, ["dirt_ram.pre2"] = OffRoadAllowed, ["dirt_brave.pre1"] = (e, _) => ForwardGunLoaded(e),
             ["dirt_standoff.pre2"] = StandoffWeapon, ["road_flee.pre1"] = SameRoad, ["dirt_rvs.pre1"] = (e, t) => e.Vehicle!.Speed < 5 && Dist(e, t!) < 40,
-            // transitions
+            // interrupts
             ["road_ram.trans0"] = OnDeckNeeded, ["road_ram.trans1"] = LosLost, ["road_ram.trans2"] = TooFar, ["road_ram.trans3"] = SlidingBackward,
             ["road_ram.trans4"] = (e, t) => AvoidTrigger(e, t, AvoidKind.KeepSteer), ["dirt_gunner.trans4"] = (e, t) => AvoidTrigger(e, t, AvoidKind.Vehicles),
             ["rw_flee.trans2"] = (e, t) => AvoidTrigger(e, t, AvoidKind.Terrain), ["road_ram.trans5"] = BoxedIn, ["dirt_brave.trans6"] = SkidChance,
             ["avoid clsn.trans0"] = AvoidToBackAway, ["back_away.trans0"] = BackAwayToJustDoIt, ["handle too far search.trans0"] = SearchComplete,
-            // rules
+            // terminators
             ["road_ram.clsnDmg"] = (e, _) => e.RammedTick == host.FsmTick,   // this frame's ram only (isRammed also sees the next frame)
             ["road_ram.timeUp"] = (e, _) => Now > e.TacticDeadline, ["tactic_skid.clsnTime"] = (e, _) => Now > e.EscapeTimer,
             ["road_ram.termRW"] = TermRoadWar, ["road_side.termSd"] = (e, t) => Motion(t).Speed < 5 && Dist(e, t!) < 30,
@@ -723,9 +724,9 @@ public sealed partial class Ptable
         return table.Select(d => new State(d,
             d.Tick == 0 ? (_, _) => { } : H(d, "tick"),
             d.Enter == 0 ? null : H(d, "enter"),
-            d.OnMatch == 0 ? null : H(d, "match"),
-            d.Pre.Select((_, i) => P(d, $"pre{i}")).ToArray(),
-            d.Trans.Select((t, i) => (P(d, $"trans{i}"), t.Next)).ToArray(),
-            d.Rules.Select(r => new Rule(r, r.Pred == 0 ? null : P(d, r.Name))).ToArray())).ToArray();
+            d.Cleanup == 0 ? null : H(d, "match"),
+            d.Pretests.Select((_, i) => P(d, $"pre{i}")).ToArray(),
+            d.Interrupts.Select((t, i) => (P(d, $"trans{i}"), t.Next)).ToArray(),
+            d.Terminators.Select(r => new Rule(r, r.Pred == 0 ? null : P(d, r.Name))).ToArray())).ToArray();
     }
 }

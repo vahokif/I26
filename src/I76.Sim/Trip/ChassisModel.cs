@@ -81,20 +81,20 @@ public static class ChassisRules
     /// <summary>One DEFENSE button: ±10 units between a zone's armour (or chassis) and the unassigned pool, a zone at least trunc(total/32). True when it moved anything.</summary>
     public static bool Adjust(TripCar c, int zone, bool chassis, bool more)
     {
-        int total = c.Armour.Sum() + c.Chassis.Sum() + c.Ninth, min = total / 32;
+        int total = c.Armour.Sum() + c.Chassis.Sum() + c.SpareArmour, min = total / 32;
         var z = chassis ? c.Chassis : c.Armour;
-        if (more) { if (c.Ninth < 10) return false; z[zone] += 10; c.Ninth -= 10; }
-        else { if (z[zone] - 10 < min) return false; z[zone] -= 10; c.Ninth += 10; }
+        if (more) { if (c.SpareArmour < 10) return false; z[zone] += 10; c.SpareArmour -= 10; }
+        else { if (z[zone] - 10 < min) return false; z[zone] -= 10; c.SpareArmour += 10; }
         return true;
     }
 
     /// <summary>BALANCE: the whole total shared by the eight values, the remainder on the front armour, the pool emptied.</summary>
     public static void Balance(TripCar c)
     {
-        int total = c.Armour.Sum() + c.Chassis.Sum() + c.Ninth;
+        int total = c.Armour.Sum() + c.Chassis.Sum() + c.SpareArmour;
         for (int z = 0; z < 4; z++) { c.Armour[z] = total / 8; c.Chassis[z] = total / 8; }
         c.Armour[0] += total % 8;
-        c.Ninth = 0;
+        c.SpareArmour = 0;
     }
 
     /// <summary>

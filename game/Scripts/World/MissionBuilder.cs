@@ -224,7 +224,7 @@ public sealed class MissionBuilder(AssetVfs vfs)
             if (!ReferenceEquals(f, last))
             {
                 last = f;
-                if (f.Texture.Length > 0 && f.Unk_0x20 != 0 && resolver.ResolveFace(f.Texture, model.ObjectCode, model.TmtNames, vtfMaps: model.VtfMaps) is { } member)
+                if (f.Texture.Length > 0 && f.TextureFlags != 0 && resolver.ResolveFace(f.Texture, model.ObjectCode, model.TmtNames, vtfMaps: model.VtfMaps) is { } member)
                 {
                     ti = Tex(member, () => textures.GetRepairedRgba(member) ?? textures.GetRgba(member));
                     if (textures.GetRepairedRgba(member) is not null && !original.ContainsKey(ti)) original[ti] = textures.GetRgba(member);

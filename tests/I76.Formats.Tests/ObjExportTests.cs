@@ -18,7 +18,7 @@ public class ObjExportTests
         var v = new[] { new Vector3(0, 0, 0), new Vector3(1, 0, 0), new Vector3(1, 0, 1), new Vector3(0, 0, 1) };
         var face = new GeoFace
         {
-            VertexCount = 4, Texture = texture, Unk_0x20 = flags, R = 10, G = 20, B = 30, Plane = new Vector4(0, -1, 0, 0),
+            VertexCount = 4, Texture = texture, TextureFlags = flags, R = 10, G = 20, B = 30, Plane = new Vector4(0, -1, 0, 0),
             Vertices = [new(0, 0, 0, 0), new(1, 0, 1, 0), new(2, 0, 1, 0.25f), new(3, 0, 0, 0.25f)],
         };
         return new GeoMesh { Name = "QUAD", Vertices = v, Normals = [new Vector3(0, -1, 0)], Faces = [face] };

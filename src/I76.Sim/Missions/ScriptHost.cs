@@ -130,7 +130,7 @@ public sealed partial class ScriptHost : IFsmHost
         if (human) Moved(e);
         var t = target as Entity;
         if (order is AiOrder.Goto or AiOrder.Evade or AiOrder.Race) { e.Path = path; e.OrderSpeed = speed; e.Ai.CommandSpeed = speed; }
-        if (order == AiOrder.Follow) { e.FollowRef = reference as Entity; e.FollowFlag = followFlag; e.FollowF1 = f1; e.FollowF2 = f2; }
+        if (order == AiOrder.Follow) { e.FollowRef = reference as Entity; e.FireWhileFollowing = followFlag; e.FollowF1 = f1; e.FollowF2 = f2; }
         e.Order = order;
         e.OrderTarget = t;
         // the order's target replaces the radar's (the AI's radar-target update reads it): a structure held from an earlier order goes
@@ -167,12 +167,12 @@ public sealed partial class ScriptHost : IFsmHost
         if (target.Vehicle is { } tv)
         {
             foreach (var w in a.Weapons)
-                if (w.Hp > 0 && w.Ammo > 0 && only?.Invoke(w) != false && HoldWeapon?.Invoke(e, w) != true && c.AiShouldFire(v, tv, w, e.Ai.FireSkill, e.Ai.FireAccuracy)) w.Trigger = true;
+                if (w.Hp > 0 && w.Ammo > 0 && only?.Invoke(w) != false && HoldWeapon?.Invoke(e, w) != true && c.AiShouldFire(v, tv, w, e.Ai.FireRate, e.Ai.FireAccuracy)) w.Trigger = true;
         }
         else if (target.Static is { Vehicle: null } s)
         {
             foreach (var w in a.Weapons)
-                if (w.Hp > 0 && w.Ammo > 0 && only?.Invoke(w) != false && c.AiShouldFire(v, s, target.Position, target.Rot.Forward, w, e.Ai.FireSkill, e.Ai.FireAccuracy)) w.Trigger = true;
+                if (w.Hp > 0 && w.Ammo > 0 && only?.Invoke(w) != false && c.AiShouldFire(v, s, target.Position, target.Rot.Forward, w, e.Ai.FireRate, e.Ai.FireAccuracy)) w.Trigger = true;
         }
     }
 
@@ -378,7 +378,7 @@ public sealed partial class ScriptHost : IFsmHost
             if (IsHumanEntity(e)) { _playerDrivenTick = FsmTick; Moved(e); }
             return;
         }
-        v.Throttle = v.Steer = 0; v.Handbrake = 0; v.Gear = 1; v.DriveState = 3;
+        v.Throttle = v.Steer = 0; v.Handbrake = 0; v.Gear = 1; v.GearLever = 3;
         e.ControlDone = true;
         e.ScriptDriven = false;
     }

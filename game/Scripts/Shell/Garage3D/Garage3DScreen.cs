@@ -516,7 +516,7 @@ public sealed class Garage3DScreen : ShellScreen, IChassisForm
         // the tag: whose car this is (the form's MAKE / MODEL and VARIANT lines)
         Text(F45, TagR.Position.X + 8, TagR.Position.Y + 3, Fit(F45, _m.MakeModel, 214));
         Text(F45, TagR.Position.X + 8, TagR.Position.Y + 18, Fit(F45, _m.Inv.Car.Variant + (_editing ? "_" : ""), 214));
-        Text(F47, TagR.Position.X + 8, TagR.Position.Y + 34, Fit(F47, $"{Weight}     Armor left {Tenths(_m.Inv.Car.Ninth)}", 214));
+        Text(F47, TagR.Position.X + 8, TagR.Position.Y + 34, Fit(F47, $"{Weight}     Armor left {Tenths(_m.Inv.Car.SpareArmour)}", 214));
         // the note: what the row under the cursor is
         var info = _hover >= 0 && _hover < page.Cache.Count ? page.Cache[_hover].Info : _editing && page.Cache.Count > 0 ? page.Cache[0].Info : null;
         DrawInfo(info ?? DefaultInfo());
@@ -671,7 +671,7 @@ public sealed class Garage3DScreen : ShellScreen, IChassisForm
                 Frame.Fill(x0, oy + zone * DefenseLayout.RowH + 15, x1 - x0, 1, _red);
             }
         }
-        Text(F47, ox + DefenseLayout.LbsValueX, oy + DefenseLayout.LbsValueY, DefenseLayout.Value(c.Ninth));
+        Text(F47, ox + DefenseLayout.LbsValueX, oy + DefenseLayout.LbsValueY, DefenseLayout.Value(c.SpareArmour));
         var b = OnBlock(DefenseLayout.Balance);
         if (_hover == DefenseLayout.BalanceRow) Frame.Fill(b.Position.X + 3, b.End.Y - 3, b.Size.X - 6, 1, _red);
     }
@@ -707,7 +707,7 @@ public sealed class Garage3DScreen : ShellScreen, IChassisForm
         float tx = TagR.Position.X + 9, ty = TagR.Position.Y;
         ui.Text(GText.Name, GarageUi.Fit(GText.Name, _m.MakeModel, 212), tx, ty + 17);
         ui.Text(GText.Name, GarageUi.Fit(GText.Name, _m.Inv.Car.Variant + (_editing ? "_" : ""), 212), tx, ty + 33);
-        ui.Text(GText.Label, GarageUi.Fit(GText.Label, $"{Weight}     Armor left {Tenths(_m.Inv.Car.Ninth)}", 212), tx, ty + 47.5f);
+        ui.Text(GText.Label, GarageUi.Fit(GText.Label, $"{Weight}     Armor left {Tenths(_m.Inv.Car.SpareArmour)}", 212), tx, ty + 47.5f);
         // the note: what the row under the cursor is
         var info = _hover >= 0 && _hover < page.Cache.Count ? page.Cache[_hover].Info : _editing && page.Cache.Count > 0 ? page.Cache[0].Info : null;
         ui.Paper(InfoR);
@@ -851,7 +851,7 @@ public sealed class Garage3DScreen : ShellScreen, IChassisForm
         float ux0 = Math.Max(ox + DefenseLayout.UnderlineX0, ox + DefenseLayout.LbsLabelX + GarageUi.Measure(Caps, Lbs) + 3);
         float ux1 = Math.Max(ox + DefenseLayout.UnderlineX1, ux0 + 40);
         ui.HLine(ux0, ux1, oy + DefenseLayout.UnderlineY, GarageInk.Ink);
-        ui.Text(GText.Label, DefenseLayout.Value(c.Ninth), ux0 + (DefenseLayout.LbsValueX - DefenseLayout.UnderlineX0), ly - 2, GarageInk.Ink);
+        ui.Text(GText.Label, DefenseLayout.Value(c.SpareArmour), ux0 + (DefenseLayout.LbsValueX - DefenseLayout.UnderlineX0), ly - 2, GarageInk.Ink);
         ui.Button(On(DefenseLayout.Balance), "BALANCE", _hover == DefenseLayout.BalanceRow, GText.ButtonSmall);
     }
 
@@ -984,7 +984,7 @@ public sealed class Garage3DScreen : ShellScreen, IChassisForm
                 new("Weapons", $"{guns} / {_m.Mounts().Count}", Info: ["WEAPONS", "ONE HARDPOINT AT A TIME"], Nav: true),
                 new("Specials", $"{_m.SpecialSlots().Count(x => _m.Fitted(x.Slot) is not null)} / 3", Info: ["SPECIALS"], Nav: true),
                 .. HandRows(),
-                new("Armor", Tenths(c.Ninth) + " left", Info: ["ARMOR", "THE FOUR SIDES' ARMOR AND CHASSIS"], Nav: true),
+                new("Armor", Tenths(c.SpareArmour) + " left", Info: ["ARMOR", "THE FOUR SIDES' ARMOR AND CHASSIS"], Nav: true),
                 new("Engine", Slot(2), Info: ["ENGINE"], Nav: true),
                 new("Suspension", Slot(3), Info: ["SUSPENSION"], Nav: true),
                 new("Brakes", Slot(4), Info: ["BRAKES"], Nav: true),
@@ -1489,10 +1489,10 @@ public sealed class Garage3DScreen : ShellScreen, IChassisForm
             for (int z = 0; z < 4; z++)
             {
                 int car = ChassisRules.Zone[z];
-                rows.Add(new($"{ZoneNames[z]} armor", Tenths(c.Armour[car]), Info: [$"{ZoneNames[z].ToUpperInvariant()} ARMOR", "LEFT / RIGHT: 1.0 AT A TIME", $"POINTS LEFT  {Tenths(c.Ninth)}"], Kind: RowKind.Adjust, Tag: z * 2));
-                rows.Add(new($"{ZoneNames[z]} chassis", Tenths(c.Chassis[car]), Info: [$"{ZoneNames[z].ToUpperInvariant()} CHASSIS", "LEFT / RIGHT: 1.0 AT A TIME", $"POINTS LEFT  {Tenths(c.Ninth)}"], Kind: RowKind.Adjust, Tag: z * 2 + 1));
+                rows.Add(new($"{ZoneNames[z]} armor", Tenths(c.Armour[car]), Info: [$"{ZoneNames[z].ToUpperInvariant()} ARMOR", "LEFT / RIGHT: 1.0 AT A TIME", $"POINTS LEFT  {Tenths(c.SpareArmour)}"], Kind: RowKind.Adjust, Tag: z * 2));
+                rows.Add(new($"{ZoneNames[z]} chassis", Tenths(c.Chassis[car]), Info: [$"{ZoneNames[z].ToUpperInvariant()} CHASSIS", "LEFT / RIGHT: 1.0 AT A TIME", $"POINTS LEFT  {Tenths(c.SpareArmour)}"], Kind: RowKind.Adjust, Tag: z * 2 + 1));
             }
-            rows.Add(new("Lbs. available", Tenths(c.Ninth), Kind: RowKind.Note));
+            rows.Add(new("Lbs. available", Tenths(c.SpareArmour), Kind: RowKind.Note));
             rows.Add(new("BALANCE", "", Info: ["BALANCE", "SHARE ALL THE ARMOR EVENLY"], Kind: RowKind.Button, Tag: 99));
             return rows;
         },

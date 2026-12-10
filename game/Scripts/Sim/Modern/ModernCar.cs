@@ -302,8 +302,8 @@ public partial class ModernCar : RigidBody3D
         // controls, as the original reads them: throttle < 0 brakes; Gear −1 drives backward; drive state 0 brakes, 2 cuts drive
         float throttle = V.Throttle;
         if (dead) throttle = 0;
-        if (V.DriveState == 0) throttle = -1;
-        if (throttle > 0 && (V.DriveState == 2 || (V.Flags & VehicleFlags.EngineOn) == 0)) throttle = 0;
+        if (V.GearLever == 0) throttle = -1;
+        if (throttle > 0 && (V.GearLever == 2 || (V.Flags & VehicleFlags.EngineOn) == 0)) throttle = 0;
         // the lock the speed allows: what turns the car at about its grip, plus the front tyres' slip (a steering assist,
         // so that the keyboard's full lock at speed asks for the limit rather than far past it)
         float lockMax = MathF.Min(T.SteerLow, _wheelbase * T.SteerAccel / MathF.Max(vx * vx, 1f) + T.SteerHigh);
@@ -384,7 +384,7 @@ public partial class ModernCar : RigidBody3D
         // the engine and its automatic box (the original's model), on this body's speed
         var engFlags = V.Flags & ~(VehicleFlags.Sliding | VehicleFlags.Airborne);
         if (contacts == 0) engFlags |= VehicleFlags.Airborne;
-        V.Engine.Update(V.Throttle, vx, engFlags, V.Gear < 0, V.DriveState, dt);
+        V.Engine.Update(V.Throttle, vx, engFlags, V.Gear < 0, V.GearLever, dt);
         float drive = 0;
         if (throttle > 0 && !tipped)
         {

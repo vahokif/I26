@@ -17,7 +17,8 @@ public sealed class TripCar
     public int Engine, Suspension, Brakes;
     public string[] Wdf = ["null", "null", "null"];
     public int[] Armour = new int[4], Chassis = new int[4];
-    public int Ninth;
+    /// <summary>The spare armour: what is not yet given to a zone (tenths; the garage's "Lbs. available").</summary>
+    public int SpareArmour;
     public int[] Specials = new int[3];
     public List<(int Hardpoint, string Gdf)> Weapons = [];
     /// <summary>
@@ -51,7 +52,7 @@ public sealed class TripCar
             Wdf = [Bin.CStr(d, p + 0x36, 13), Bin.CStr(d, p + 0x43, 13), Bin.CStr(d, p + 0x50, 13)],
             Armour = [.. Enumerable.Range(0, 4).Select(z => Bin.I32(d, p + 0x5d + 4 * z))],
             Chassis = [.. Enumerable.Range(0, 4).Select(z => Bin.I32(d, p + 0x6d + 4 * z))],
-            Ninth = c.PayloadSize >= 0x81 ? Bin.I32(d, p + 0x7d) : 0,
+            SpareArmour = c.PayloadSize >= 0x81 ? Bin.I32(d, p + 0x7d) : 0,
         };
         var spec = f.All("SPEC").Select(s => Bin.I32(d, s.PayloadOffset)).Take(3).ToList();
         for (int i = 0; i < spec.Count; i++) car.Specials[i] = spec[i];
@@ -142,7 +143,7 @@ public sealed class TripCar
             BitConverter.TryWriteBytes(v.AsSpan(0x5d + 4 * z), Armour[z]);
             BitConverter.TryWriteBytes(v.AsSpan(0x6d + 4 * z), Chassis[z]);
         }
-        BitConverter.TryWriteBytes(v.AsSpan(0x7d), Ninth);
+        BitConverter.TryWriteBytes(v.AsSpan(0x7d), SpareArmour);
         Chunk("VCFC", v);
         for (int i = 0; i < 3; i++) Chunk("SPEC", BitConverter.GetBytes(Specials[i]));
         for (int i = Weapons.Count - 1; i >= 0; i--)

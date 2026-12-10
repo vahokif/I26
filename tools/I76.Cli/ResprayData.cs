@@ -33,10 +33,10 @@ public sealed class ModelSchemes
         var o = new ModelSchemes { Stem = stem, Vcf = vcf, Vdf = f.Value.Vdf, Model = model };
         foreach (var part in model.Parts)
             foreach (var face in part.Mesh.Faces)
-                if (face.Texture.Length > 0 && face.Unk_0x20 != 0)
+                if (face.Texture.Length > 0 && face.TextureFlags != 0)
                 {
                     if (!o.Slots.TryGetValue(face.Texture, out var s)) o.Slots[face.Texture] = s = (0, [], []);
-                    s.Parts.Add(part.NodeName); s.Modes.Add($"{face.Unk_0x20:x2}");
+                    s.Parts.Add(part.NodeName); s.Modes.Add($"{face.TextureFlags:x2}");
                     o.Slots[face.Texture] = (s.Faces + 1, s.Parts, s.Modes);
                 }
         var res = new TextureResolver(vfs);

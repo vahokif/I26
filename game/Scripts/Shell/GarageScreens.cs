@@ -597,7 +597,7 @@ public sealed class GarageScreen : GarageBase, IChassisForm
             Text(F47, 124, 357 + k * P, (c.Armour[Zone[k]] * 0.1).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
             Text(F47, 224, 357 + k * P, (c.Chassis[Zone[k]] * 0.1).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
         }
-        Text(F47, 132, 424, (c.Ninth * 0.1).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+        Text(F47, 132, 424, (c.SpareArmour * 0.1).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     /// <summary>"%d LBS" at (538, 420).</summary>

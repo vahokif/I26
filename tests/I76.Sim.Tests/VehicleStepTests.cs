@@ -262,7 +262,7 @@ public class VehicleStepTests(Xunit.Abstractions.ITestOutputHelper output)
         }
         Assert.True(flew, "left the ramp");
         Assert.True(landedAt > 0, "came down");
-        Assert.Equal((VehicleFlags)0, v.Flags & (VehicleFlags.JustLanded | VehicleFlags.Airborne));
+        Assert.Equal((VehicleFlags)0, v.Flags & (VehicleFlags.Settling | VehicleFlags.Airborne));
         Assert.True(v.Rot.Up.Y > 0.99f, $"settled upright: up {v.Rot.Up}");
         Assert.InRange(v.Pos.Y, -0.15, 0.6);    // the origin rests at about ground − travel
         // Speed through the landing is not asserted: off a sheer drop the crest's nose-down rate (kept in
@@ -339,7 +339,7 @@ public class VehicleStepTests(Xunit.Abstractions.ITestOutputHelper output)
         var v = Car();
         float a = 15 * MathF.PI / 180;
         v.Rot = new Rows(Vector3.UnitX, new Vector3(0, MathF.Cos(a), -MathF.Sin(a)), new Vector3(0, MathF.Sin(a), MathF.Cos(a)));
-        v.Speed = 20; v.Vel = v.Rot.Forward * 20; v.Throttle = 1; v.DriveState = 3;
+        v.Speed = 20; v.Vel = v.Rot.Forward * 20; v.Throttle = 1; v.GearLever = 3;
         step.CheapFrame(v, 0.036f, isPlayer: false);
         Assert.InRange(v.Rot.Forward.Y, -1e-5f, 1e-5f);
         Assert.InRange(v.Rot.Up.Y, 0.9999f, 1.0001f);
@@ -360,7 +360,7 @@ public class VehicleStepTests(Xunit.Abstractions.ITestOutputHelper output)
         var v = Car();
         v.P.BrakeStrength = 1.5f;
         v.Rot = Rows.Euler(0, 1 * 0.017445918f, 0);
-        v.Speed = 1; v.Vel = v.Rot.Forward; v.Throttle = -1; v.DriveState = 3; v.Flags |= VehicleFlags.EngineOn;
+        v.Speed = 1; v.Vel = v.Rot.Forward; v.Throttle = -1; v.GearLever = 3; v.Flags |= VehicleFlags.EngineOn;
         var start = v.Pos;
         var speeds = new List<float>();
         for (int i = 0; i < 28; i++) { step.CheapFrame(v, 1f / 28, isPlayer: false); speeds.Add(v.Speed); }

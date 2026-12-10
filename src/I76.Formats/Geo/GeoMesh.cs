@@ -14,10 +14,12 @@ public sealed class GeoFace
     /// <summary>(nx, ny, nz, d).</summary>
     public Vector4 Plane { get; init; }
     public uint Unk_0x1B { get; init; }
-    /// <summary>Copied to the runtime face; meaning not established.</summary>
-    public byte Unk_0x1F { get; init; }
-    public byte Unk_0x20 { get; init; }
-    public byte Unk_0x21 { get; init; }
+    /// <summary>The face's row in the raster-mode table (<see cref="FaceLight"/>; 0 taken as 4).</summary>
+    public byte RasterRow { get; init; }
+    /// <summary>The texture flags: 0 untextured; bit 1, and bit 2 (keyed: a cut-out), pick the raster mode with the row.</summary>
+    public byte TextureFlags { get; init; }
+    /// <summary>Non-zero draws the face translucent.</summary>
+    public byte Translucency { get; init; }
     /// <summary>Empty means untextured.</summary>
     public string Texture { get; init; } = "";
     public byte[] Unk_0x32 { get; init; } = [];
@@ -100,7 +102,7 @@ public sealed class GeoMesh
                 R = d[p + 8], G = d[p + 9], B = d[p + 0x0A],
                 Plane = new Vector4(Bin.F32(d, p + 0x0B), Bin.F32(d, p + 0x0F), Bin.F32(d, p + 0x13), Bin.F32(d, p + 0x17)),
                 Unk_0x1B = Bin.U32(d, p + 0x1B),
-                Unk_0x1F = d[p + 0x1F], Unk_0x20 = d[p + 0x20], Unk_0x21 = d[p + 0x21],
+                RasterRow = d[p + 0x1F], TextureFlags = d[p + 0x20], Translucency = d[p + 0x21],
                 Texture = SlotWithExtension(Bin.CStr(d, p + 0x22, 16)),
                 Unk_0x32 = d.AsSpan(p + 0x32, 5).ToArray(),
                 Vertices = fv,
@@ -126,7 +128,7 @@ public sealed class GeoMesh
 /// </summary>
 public static class FaceLight
 {
-    public static bool Unlit(GeoFace f) => Unlit(f.Unk_0x1F, f.Unk_0x20, f.Unk_0x21);
+    public static bool Unlit(GeoFace f) => Unlit(f.RasterRow, f.TextureFlags, f.Translucency);
 
     public static bool Unlit(byte row, byte flags, byte translucent)
     {
@@ -145,7 +147,7 @@ public static class FaceLight
     /// street lamp's lens, a pump island). Over the stock scenery: the road signs, the Paradise gas station's canopy, pumps,
     /// pad, walls and lamps, the street lamp, a house's windows and porch lamp, Foxy's walls and neon, a wreck's flames.
     /// </summary>
-    public static bool SelfLit(GeoFace f) => SelfLit(f.Unk_0x1F, f.Unk_0x20, f.Unk_0x21);
+    public static bool SelfLit(GeoFace f) => SelfLit(f.RasterRow, f.TextureFlags, f.Translucency);
 
     public static bool SelfLit(byte row, byte flags, byte translucent) => (row == 0 ? 4 : row) is 3 or 4 && (flags & 2) == 0 && translucent == 0;
 }

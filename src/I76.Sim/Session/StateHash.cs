@@ -37,7 +37,7 @@ public struct StateHash
         Add(v.Pos.X); Add(v.Pos.Y); Add(v.Pos.Z);
         Add(v.Rot.Right); Add(v.Rot.Up); Add(v.Rot.Forward);
         Add(v.Vel); Add(v.AngVel); Add(v.Accel); Add(v.Speed);
-        Add(v.Steer); Add(v.Throttle); Add(v.Gear); Add(v.Handbrake); Add(v.Unk_0xf4); Add(v.DriveState);
+        Add(v.Steer); Add(v.Throttle); Add(v.Gear); Add(v.Handbrake); Add(v.ExhaustBrake); Add(v.GearLever);
         Add((int)v.Flags); Add(v.Surface); Add(v.GroundNormal); Add(v.NormalLoad); Add(v.HeightAboveGround); Add(v.GroundHeight);
         Add(v.Timer); Add(v.Wreck);
         var c = v.Rec;
@@ -59,7 +59,7 @@ public struct StateHash
             foreach (var part in h.Slots)
             {
                 Add(part?.Hp ?? -1); Add(part?.Detached ?? false);
-                if (part is Damage.SpecialPart sp) { Add(sp.Charges); Add(sp.Unk_0x10); }   // the keyed specials use them up
+                if (part is Damage.SpecialPart sp) { Add(sp.Charges); Add(sp.SwitchedOn); }   // the keyed specials use them up
             }
         }
         else Add(-2);

@@ -110,7 +110,7 @@ public class VariantTests
     {
         if (HostTests.InstallDir is null) return;
         var (host, vfs) = Host();
-        var why = host.CheckJoin("vppirna4.vcf", Custom(vfs, c => { c.Armour = [int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue]; c.Chassis = [int.MaxValue, 1, 1, 1]; c.Ninth = int.MaxValue; }));
+        var why = host.CheckJoin("vppirna4.vcf", Custom(vfs, c => { c.Armour = [int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue]; c.Chassis = [int.MaxValue, 1, 1, 1]; c.SpareArmour = int.MaxValue; }));
         Assert.NotNull(why);
         Assert.Contains("armour", why);
     }
@@ -121,7 +121,7 @@ public class VariantTests
     {
         if (HostTests.InstallDir is not { } install) return;
         var (_, vfs) = Host();
-        var bad = Custom(vfs, c => { c.Armour = [int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue]; c.Ninth = int.MaxValue; });
+        var bad = Custom(vfs, c => { c.Armour = [int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue]; c.SpareArmour = int.MaxValue; });
         using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m01", Port = 0 });
         server.Start();
         using var first = new MeleeClient();

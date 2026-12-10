@@ -634,7 +634,7 @@ public sealed partial class Ptable
     private bool SkidChance(Entity e, Entity? t)
     {
         if (e.IsHeli || !IsVehicle(t)) return false;
-        if (Rand() % SkidOdds(e.Ai.Skill) != 0) return false;
+        if (Rand() % SkidOdds(e.Ai.SteerSkill) != 0) return false;
         var v = e.Vehicle!;
         if (v.Speed < 12f) return false;
         float lat = v.Wheels.Sum(w => w.Grip) * 7.84f, sp = v.Speed, k = v.P.SteerGain;

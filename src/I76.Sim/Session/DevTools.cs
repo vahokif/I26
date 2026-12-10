@@ -84,7 +84,7 @@ public static class DevTools
             if (part is null) continue;
             part.Detached = false;
             if (part is WheelPart wp && wp.Wheel.Blown) { wp.Wheel.Blown = false; wp.Wheel.Radius = wp.Wheel.Offset.Y; }
-            if (part is SpecialPart sp) { sp.Charges = SpecialPart.FullCharges(sp.Type); sp.Unk_0x10 = 0; }
+            if (part is SpecialPart sp) { sp.Charges = SpecialPart.FullCharges(sp.Type); sp.SwitchedOn = 0; }
             if (part.Hp >= part.Max) continue;
             part.Hp = part.Max;
             // an empty packet: no channel set, so Apply only recomputes what the part's health sets (as at full health)
@@ -117,7 +117,7 @@ public static class DevTools
             foreach (var w in a.Handguns) if (w is not null) w.Ammo = (int)w.Def.Ammo;
         }
         if (v.Health is { } h)
-            foreach (var sp in h.Slots.OfType<SpecialPart>()) { sp.Charges = SpecialPart.FullCharges(sp.Type); sp.Unk_0x10 = 0; }
+            foreach (var sp in h.Slots.OfType<SpecialPart>()) { sp.Charges = SpecialPart.FullCharges(sp.Type); sp.SwitchedOn = 0; }
         return true;
     }
 

@@ -473,7 +473,7 @@ public partial class Cockpit : Node
 
     private void Gear()
     {
-        int g = Car.DriveState;
+        int g = Car.GearLever;
         if (g == _gear || g < 0 || g >= GearAnchors.Length) return;
         if (_gear >= 0) Sound("vshif1a.wav");
         _gear = g;
@@ -638,7 +638,7 @@ public partial class Cockpit : Node
         for (int i = 0; i < 3; i++)
         {
             var s = specs[i]; var row = _specRows[i];
-            bool on = s is not null && (s.Charges >= 1 && s.Unk_0x10 != 0 || s.Type == I76.Sim.Trip.PartsDatabase.FuzzBuster && s.Hp > 0 && _fuzzLit);
+            bool on = s is not null && (s.Charges >= 1 && s.SwitchedOn != 0 || s.Type == I76.Sim.Trip.PartsDatabase.FuzzBuster && s.Hp > 0 && _fuzzLit);
             int diode = s is null ? -1 : Band(s.Max <= 0 ? 0 : (int)((float)s.Hp / s.Max * 100));
             if (on != row.On || diode != row.Diode) { row.On = on; row.Diode = diode; dirty = true; }
             if (Roll(row.Digits, s?.Charges ?? 0, force)) dirty = true;

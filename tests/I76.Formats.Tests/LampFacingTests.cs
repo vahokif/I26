@@ -21,7 +21,7 @@ public class LampFacingTests
                      && n[4..8].ToUpperInvariant() is "TLGT" or "BLGT" or "HLGT"))
             foreach (var f in GeoMesh.Parse(vfs.Read(name)) is var g ? g.Faces : [])
             {
-                Assert.True(f.Unk_0x21 != 0 || (f.Unk_0x20 & 4) != 0, $"{name}: a lamp face that is neither cut-out nor translucent");
+                Assert.True(f.Translucency != 0 || (f.TextureFlags & 4) != 0, $"{name}: a lamp face that is neither cut-out nor translucent");
                 // the Newell normal of the face's vertex order
                 var n = Vector3.Zero;
                 for (int i = 0; i < f.Vertices.Length; i++)

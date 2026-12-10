@@ -181,7 +181,7 @@ public class CoopEscortsTests(ITestOutputHelper output)
             {
                 Assert.Equal(AiOrder.Follow, x.Order);
                 Assert.Equal(cal, x.OrderTarget);
-                Assert.Equal(0, x.FollowFlag);   // holding fire in the cut-scene
+                Assert.Equal(0, x.FireWhileFollowing);   // holding fire in the cut-scene
                 worst = MathF.Max(worst, Vector3.Distance(cal.Position + cal.Rot.ToWorld(CoopEscorts.Stations[k++]), x.Position));
             }
         }

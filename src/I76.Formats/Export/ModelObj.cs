@@ -25,10 +25,10 @@ public static class ModelObj
     /// <summary>How a face draws: its +0x21 byte set is translucent, its +0x20 bit 2 a cut-out (index 255 keyed), else opaque.</summary>
     public enum FaceMode { Opaque, Cutout, Translucent }
 
-    public static FaceMode ModeOf(GeoFace f) => f.Unk_0x21 != 0 ? FaceMode.Translucent : (f.Unk_0x20 & 4) != 0 ? FaceMode.Cutout : FaceMode.Opaque;
+    public static FaceMode ModeOf(GeoFace f) => f.Translucency != 0 ? FaceMode.Translucent : (f.TextureFlags & 4) != 0 ? FaceMode.Cutout : FaceMode.Opaque;
 
     /// <summary>Whether the face draws a texture (else its flat colour).</summary>
-    public static bool Textured(GeoFace f) => f.Texture.Length > 0 && f.Unk_0x20 != 0;
+    public static bool Textured(GeoFace f) => f.Texture.Length > 0 && f.TextureFlags != 0;
 
     /// <summary>
     /// Adds the parts <paramref name="groupOf"/> names a group for (null leaves a part out), each part its own group; the faces

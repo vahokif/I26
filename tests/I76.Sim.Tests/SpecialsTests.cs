@@ -55,7 +55,7 @@ public class SpecialsTests
         Assert.Equal(5, sp.Charges);
         Assert.Equal("cjamm.wav", Specials.Activate(car, 0, 10f));
         Assert.Equal(4, sp.Charges);
-        Assert.Equal(1, sp.Unk_0x10);
+        Assert.Equal(1, sp.SwitchedOn);
         Assert.Equal(10f, sp.OnSince);
         Assert.NotEqual(0, (int)(car.Flags & VehicleFlags.Jamming));
         Assert.True(Specials.Jamming(car, 17.9f));
@@ -66,7 +66,7 @@ public class SpecialsTests
         Assert.True(Specials.Jamming(car, 18f));
         Assert.False(Specials.Jamming(car, 18.01f));
         Assert.Equal(0, (int)(car.Flags & VehicleFlags.Jamming));
-        Assert.Equal(0, sp.Unk_0x10);
+        Assert.Equal(0, sp.SwitchedOn);
         // no cooldown: the next press goes straight on
         Specials.Activate(car, 0, 19f);
         Assert.True(Specials.Jamming(car, 20f));
@@ -143,9 +143,9 @@ public class SpecialsTests
         var car = Car(0, 0, 4);
         Destroy(Sp(car, 0));
         Specials.Activate(car, 0, 0f);
-        Assert.Equal(1, car.Unk_0xf4);
+        Assert.Equal(1, car.ExhaustBrake);
         Specials.Activate(car, 0, 0f);
-        Assert.Equal(1, car.Unk_0xf4);
+        Assert.Equal(1, car.ExhaustBrake);
     }
 
     [Fact]

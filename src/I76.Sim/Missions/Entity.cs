@@ -74,7 +74,8 @@ public sealed partial class Entity(string name, byte[] id, uint type, uint objec
     public float OrderSpeed;
     public float FollowF1;
     public float FollowF2;
-    public int FollowFlag;
+    /// <summary>follow's flag: fire at the reference (<see cref="FollowRef"/>) while following.</summary>
+    public int FireWhileFollowing;
     public bool Arrived;
     public bool AtFollow;
     public AiBlock Ai { get; } = new();

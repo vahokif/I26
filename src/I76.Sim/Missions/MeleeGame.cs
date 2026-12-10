@@ -737,7 +737,7 @@ public sealed partial class MeleeGame
         p.Wreck = false;
         if (full)
         {
-            (p.Steer, p.Throttle, p.Gear, p.Handbrake, p.DriveState) = (fresh.Steer, fresh.Throttle, fresh.Gear, fresh.Handbrake, fresh.DriveState);
+            (p.Steer, p.Throttle, p.Gear, p.Handbrake, p.GearLever) = (fresh.Steer, fresh.Throttle, fresh.Gear, fresh.Handbrake, fresh.GearLever);
             (p.Speed, p.Accel, p.Rec) = (0, default, default);
             p.Arms.Reset();
         }

@@ -267,11 +267,11 @@ switch (argv[0])
         var use = new Dictionary<string, (int Faces, HashSet<string> Modes, HashSet<string> Parts)>(StringComparer.OrdinalIgnoreCase);
         foreach (var part in model.Parts)
             foreach (var f in part.Mesh.Faces)
-                if (f.Texture.Length > 0 && f.Unk_0x20 != 0 && res.ResolveFace(f.Texture, model.ObjectCode, model.TmtNames, vtfMaps: model.VtfMaps) is { } m)
+                if (f.Texture.Length > 0 && f.TextureFlags != 0 && res.ResolveFace(f.Texture, model.ObjectCode, model.TmtNames, vtfMaps: model.VtfMaps) is { } m)
                 {
                     if (!use.TryGetValue(m, out var u)) use[m] = u = (0, [], []);
                     use[m] = (u.Faces + 1, u.Modes, u.Parts);
-                    u.Modes.Add($"{f.Unk_0x20:x2}/{f.Unk_0x21:x2}");
+                    u.Modes.Add($"{f.TextureFlags:x2}/{f.Translucency:x2}");
                     u.Parts.Add(part.NodeName);
                 }
         // --maps: the modern look's material maps too (CarMaterial): STEM_orm.ppm (roughness, metallic, clear coat) and STEM_n.ppm
@@ -358,7 +358,7 @@ switch (argv[0])
             {
                 g.Name, Vertices = g.Vertices.Length, Faces = g.Faces.Length, g.Consumed,
                 // each face's texture with its +0x1f,+0x20,+0x21 bytes, and whether the engine draws it unlit
-                Textures = g.Faces.Select(f => $"{f.Texture} {f.Unk_0x1F},{f.Unk_0x20},{f.Unk_0x21}{(FaceLight.Unlit(f) ? " unlit" : "")}").Distinct().ToList(),
+                Textures = g.Faces.Select(f => $"{f.Texture} {f.RasterRow},{f.TextureFlags},{f.Translucency}{(FaceLight.Unlit(f) ? " unlit" : "")}").Distinct().ToList(),
             } : null!,
             var e when Bwd2File.Extensions.Contains(e) => new Bwd2File(d) is var b ? new
             {

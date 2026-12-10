@@ -926,7 +926,7 @@ public partial class ScenerySpawner : Node3D
 
     /// <summary>Whether a model has keyed (cut-out) textured faces, which a draw with the key off shows otherwise.</summary>
     public static bool HasCutouts(AssembledModel m) =>
-        m.Parts.Any(pt => pt.Mesh.Faces.Any(f => f.Texture.Length > 0 && MaterialLibrary.ModeOf(f.Unk_0x20, f.Unk_0x21) == MaterialLibrary.FaceMode.Cutout));
+        m.Parts.Any(pt => pt.Mesh.Faces.Any(f => f.Texture.Length > 0 && MaterialLibrary.ModeOf(f.TextureFlags, f.Translucency) == MaterialLibrary.FaceMode.Cutout));
 
     /// <summary>Road pieces: intersections, junctions, runway ends (ODEF types 0x50-0x5f, <see cref="RoadPieceObjects"/>).</summary>
     public static bool IsRoadPiece(uint type) => RoadPieceObjects.IsRoadPiece(type);

@@ -10,8 +10,8 @@ namespace I76.Formats.Assembly;
 /// </summary>
 public static class WreckSmoke
 {
-    public static bool IsSmokeFace(GeoFace f) => f.Unk_0x20 != 0 && f.Texture.StartsWith("XSB1", StringComparison.OrdinalIgnoreCase);
-    public static bool IsFlameFace(GeoFace f) => f.Unk_0x20 != 0 && f.Texture.StartsWith("XFR1", StringComparison.OrdinalIgnoreCase);
+    public static bool IsSmokeFace(GeoFace f) => f.TextureFlags != 0 && f.Texture.StartsWith("XSB1", StringComparison.OrdinalIgnoreCase);
+    public static bool IsFlameFace(GeoFace f) => f.TextureFlags != 0 && f.Texture.StartsWith("XFR1", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A face the modern look draws out: the original's sprite smoke and flame.</summary>
     public static bool IsSpriteFace(GeoFace f) => IsSmokeFace(f) || IsFlameFace(f);

@@ -67,9 +67,9 @@ public class CarAcceptanceTests(ITestOutputHelper output)
             {
                 var car = TripCar.FromVcf(vfs.Read(stem + "1.vcf"));
                 car.Variant = "Maxed";
-                int total = car.Armour.Sum() + car.Chassis.Sum() + car.Ninth;
+                int total = car.Armour.Sum() + car.Chassis.Sum() + car.SpareArmour;
                 // everything into the front armour, as the garage's + button can
-                Array.Clear(car.Armour); Array.Clear(car.Chassis); car.Ninth = 0;
+                Array.Clear(car.Armour); Array.Clear(car.Chassis); car.SpareArmour = 0;
                 car.Armour[0] = total;
                 Assert.True(host.CheckJoin(stem + "9.vcf", car.ToVcf()) is not { } why || !why.Contains("armour"), $"{stem} maxed: {host.CheckJoin(stem + "9.vcf", car.ToVcf())}");
                 car.Armour[0]++;

@@ -97,7 +97,7 @@ public static class CarSamCommand
                 if (vs.Length < 3 || vs.Any(v => (uint)v.Index >= part.Mesh.Vertices.Length)) continue;
                 var pts = vs.Select(v => part.ToModel.Apply(part.Mesh.Vertices[v.Index])).ToArray();
                 int ti = -1;
-                if (f.Texture.Length > 0 && f.Unk_0x20 != 0 && ms.Resolved[vtf].TryGetValue(f.Texture, out var m))
+                if (f.Texture.Length > 0 && f.TextureFlags != 0 && ms.Resolved[vtf].TryGetValue(f.Texture, out var m))
                 {
                     if (!texIx.TryGetValue(m, out ti))
                     {
@@ -107,7 +107,7 @@ public static class CarSamCommand
                     }
                 }
                 for (int k = 1; k + 1 < pts.Length; k++)
-                    tris.Add(new CarTri(pts[0], pts[k], pts[k + 1], new(vs[0].U, vs[0].V), new(vs[k].U, vs[k].V), new(vs[k + 1].U, vs[k + 1].V), ti, (f.Unk_0x20 & 4) != 0, new Vector3(f.R, f.G, f.B)));
+                    tris.Add(new CarTri(pts[0], pts[k], pts[k + 1], new(vs[0].U, vs[0].V), new(vs[k].U, vs[k].V), new(vs[k + 1].U, vs[k + 1].V), ti, (f.TextureFlags & 4) != 0, new Vector3(f.R, f.G, f.B)));
             }
         }
         var (centre, radius) = Bounds(tris);

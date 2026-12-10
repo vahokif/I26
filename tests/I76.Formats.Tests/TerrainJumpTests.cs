@@ -99,9 +99,55 @@ public class TerrainJumpTests(ITestOutputHelper log)
     }
 
     /// <summary>
+    /// A kicker at a slant: a ramp rising 16° along the grid's diagonal, three samples across, its crest along the other diagonal and 8 m
+    /// over the ground beyond. Its lip lies on slanted ground (the drop's face runs at 45°), which straightening rounded, as Drag Jump's
+    /// diagonal kickers; a short rim with a level crest is a kicker's (TerrainSurface.Lips), held.
+    /// </summary>
+    [Fact]
+    public void ADiagonalKickerKeepsItsTakeOff()
+    {
+        var m = Make((x, z) =>
+        {
+            int u = x - 50 + z - 64, v = x - 50 - (z - 64);
+            return u >= -8 && u <= 0 && Math.Abs(v) <= 3 ? Level + 8 + u : Level;
+        });
+        Assert.True(m.Surface.Slanted(50, 64), "the crest's ground slanted");
+        var at = m.Surface.LipSamples().Where(l => Math.Abs(l.X - 50) <= 1 && Math.Abs(l.Z - 64) <= 1).ToList();
+        Assert.Contains(at, l => l.Kicker && l.Held);
+        var lips = TerrainJumps.Compare(m.Original, m.Drawn, m.Reach)
+            .Where(v => v.Step == (1, 1) && v.Ramp && Math.Abs(m.Original.WorldX(v.K % m.Original.W) - 250) < 8 && Math.Abs(m.Original.WorldZ(v.K / m.Original.W) - 320) < 8).ToList();
+        foreach (var v in lips.Take(3))
+            log.WriteLine($"diagonal kicker: lip at {m.Original.WorldX(v.K % m.Original.W):0.0},{m.Original.WorldZ(v.K / m.Original.W):0.0}: take-off {v.Original?.Angle:0.00}° -> {v.Drawn?.Angle:0.00}°, " +
+                $"height {v.Original?.Height:0.000} -> {v.Drawn?.Height:0.000} m");
+        Assert.NotEmpty(lips);
+        Assert.All(lips, v => Assert.True(v.Within(Angle, Height),
+            $"at {m.Original.WorldX(v.K % m.Original.W):0.0},{m.Original.WorldZ(v.K / m.Original.W):0.0} take-off {v.Original?.Angle:0.00}° -> {v.Drawn?.Angle:0.00}°, height {v.Original?.Height:0.000} -> {v.Drawn?.Height:0.000}"));
+    }
+
+    /// <summary>
+    /// A slanted cliff's rim is no kicker: a 20 m cliff across the tile stepping a sample across every two along (27° off the grid), the
+    /// plateau rising 7° to it. Its rim's teeth are lips on slanted ground, but its band runs on and its teeth chain, so none is held and
+    /// straightening puts the rim on its line (held, they were M13's sawtooth cliffs by the road).
+    /// </summary>
+    [Fact]
+    public void ASlantedCliffRimIsNoKicker()
+    {
+        var m = Make((x, z) =>
+        {
+            double d = 64 + 0.5 * (x - 64) - z;
+            return d > 0 ? Level + 20 - 0.6 * d : Level;
+        });
+        var slanted = m.Surface.LipSamples().Where(l => l.Slanted && l.X > 20 && l.X < 108).ToList();
+        log.WriteLine($"{slanted.Count} lip samples on the slanted rim; bands {string.Join(" ", slanted.Select(l => l.Band).Distinct().Order())}");
+        Assert.True(slanted.Count >= 10, $"{slanted.Count} lip samples on the rim");
+        Assert.All(slanted, l => Assert.False(l.Kicker || l.Held, $"the rim's lip at {l.X},{l.Z} held (band {l.Band}, rim {l.Rim})"));
+    }
+
+    /// <summary>
     /// The community pack's ramp maps (Big Ramp's kickers, Drag Jump's and P15 Stunt's ramps over gaps and drops): every sharp ramp's lip
-    /// with a plane run-up, on ground whose steep bands run along the grid (TerrainSurface.Slanted), takes off on the drawn ground as on the original's, within the bound (the smooth surfaces had taken Big Ramp's
-    /// 30° kickers down to level and the cars rolled over them).
+    /// with a plane run-up, on ground whose steep bands run along the grid or by a lip held on slanted ground (TerrainSurface.Along: Drag
+    /// Jump's diagonal kickers), takes off on the drawn ground as on the original's, within the bound (the smooth surfaces had taken Big
+    /// Ramp's 30° kickers down to level and the cars rolled over them).
     /// </summary>
     [CustomMapsFact]
     public void TheRampMapsKeepTheirJumps()
@@ -118,10 +164,17 @@ public class TerrainJumpTests(ITestOutputHelper log)
             var reach = GroundReach.Reach(original, TerrainSurface.Seeds(w).ToList(), TerrainSurface.Links(w)).Mask;
             var held = TerrainJumps.Compare(original, drawn, reach)
                 .Where(v => v.Ramp && v.Plane && v.Original is { } o && o.Kink >= TerrainSurface.LipKink
-                    && !surf.Slanted(original.X0 + (double)(v.K % original.W) / GroundReach.PerSample, original.Z0 + (double)(v.K / original.W) / GroundReach.PerSample)).ToList();
+                    && surf.Along(original.X0 + (double)(v.K % original.W) / GroundReach.PerSample, original.Z0 + (double)(v.K / original.W) / GroundReach.PerSample)).ToList();
             var off = held.Where(v => !v.Within(Angle, Height)).ToList();
             log.WriteLine($"{name}: {held.Count} sharp ramp lip vertices, {off.Count} off");
             Assert.True(held.Count >= 20, $"{name}: {held.Count} lip vertices");
+            if (name == "dragjump.rac")
+            {
+                // its diagonal kickers (the two beside the first spawn's view, and three by the trenches), measured: kickers' lips held
+                var kickers = surf.LipSamples().Where(l => l.Kicker && l.Held).ToList();
+                foreach (var (kx, kz) in new[] { (1515, 50215), (1570, 50495), (1685, 49565), (1675, 50855) })
+                    Assert.True(kickers.Any(l => Math.Abs(l.X * TerrainSurface.Spacing - kx) <= 10 && Math.Abs(l.Z * TerrainSurface.Spacing - kz) <= 10), $"Drag Jump's kicker at {kx},{kz}");
+            }
             Assert.True(off.Count == 0, $"{name}: " + string.Join("; ", off.Take(3).Select(v =>
                 $"{original.WorldX(v.K % original.W):0.0},{original.WorldZ(v.K / original.W):0.0} take-off {v.Original?.Angle:0.0}° -> {v.Drawn?.Angle:0.0}°, height {v.Original?.Height:0.00} -> {v.Drawn?.Height:0.00}")));
         }

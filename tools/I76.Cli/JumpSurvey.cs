@@ -6,12 +6,14 @@ using I76.Formats.Vfs;
 namespace I76.Cli;
 
 /// <summary>
-/// i76 terrainjumps [MISSION...] [--miss16] [--except DIR] [--top N] [--csv FILE]: Smooth Terrain's jumps against the original's
+/// i76 terrainjumps [MISSION...] [--miss16] [--except DIR] [--top N] [--csv FILE] [--off-csv FILE] [--kickers FILE [--kick-dump DIR] [--kick-only]]: Smooth Terrain's jumps against the original's
 /// (<see cref="TerrainJumps"/>). Per mission, the lips on the ground a car reaches on the original's grid (a convex kink of
 /// <see cref="TerrainJumps.KinkMin"/>° or more with a drop beyond), how many are ramps' (the ground rising to them), and the drawn
 /// ground's largest changes to a lip's take-off angle (degrees) and height (metres), with where; then the totals over every mission. A
 /// mission whose surface is another's (the same terrain, seeds, roads and objects) is read once. --top N lists each mission's N lips
-/// changed most; --csv FILE writes every lip.
+/// changed most; --csv FILE writes every lip; --off-csv FILE every sharp ramp's lip vertex whose jump is off, held or not.
+/// --kickers FILE writes every lip sample Smooth Terrain reads (TerrainSurface.LipSamples: on slanted ground, a straight run's, a
+/// kicker's or a slanted rim's tooth), --kick-dump DIR the samples of each map with a slanted lip, --kick-only only those.
 /// </summary>
 public static class JumpSurvey
 {
@@ -27,7 +29,8 @@ public static class JumpSurvey
             argv.RemoveRange(i, 2);
             return v;
         }
-        string? except = Opt("--except"), csv = Opt("--csv"), profile = Opt("--profile");
+        string? except = Opt("--except"), csv = Opt("--csv"), profile = Opt("--profile"), kickers = Opt("--kickers"), kickDump = Opt("--kick-dump"), offCsv = Opt("--off-csv");
+        bool kickOnly = argv.Remove("--kick-only");
         int top = int.Parse(Opt("--top") ?? "0", CultureInfo.InvariantCulture);
         var skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (except is not null)
@@ -39,6 +42,13 @@ public static class JumpSurvey
             : new[] { install.MissionDir, missOnly ? null : install.AddonDir }.Where(d => d is not null).Select(d => d!).Distinct()
                 .SelectMany(d => Directory.EnumerateFiles(d).Where(GameInstall.IsMissionFile).Order()).Where(f => !skip.Contains(Path.GetFileName(f))).ToList();
         using var csvOut = csv is null ? null : new StreamWriter(csv);
+        using var kickOut = kickers is null ? null : new StreamWriter(kickers);
+        kickOut?.WriteLine("mission,terrain,x,z,ways,drop,slanted,straight,level,band,rim,kicker,held");
+        if (kickDump is not null) Directory.CreateDirectory(kickDump);
+        // --off-csv FILE: every sharp ramp's lip vertex with a plane run-up whose jump the drawn ground changes by more than the repair's
+        // tolerance, held or not (along: TerrainSurface.Along; slanted: TerrainSurface.Slanted)
+        using var offOut = offCsv is null ? null : new StreamWriter(offCsv);
+        offOut?.WriteLine("mission,x,z,dx,dz,along,slanted,angle_orig,angle_drawn,height_change,land_orig,land_drawn,drop,kink");
         csvOut?.WriteLine("mission,x,z,dx,dz,vertices,ramp,angle_orig,angle_drawn,height_change,worst_height_change,land_orig,land_drawn,worst_land_change,drop,kink");
         var seen = new Dictionary<string, string>();
         long kept = 0, keptOff = 0, keptLost = 0;
@@ -64,6 +74,27 @@ public static class JumpSurvey
             }
             string ter = (w.Mission.TerrainName() ?? name).Trim('\0', ' ');
             var surf = mt.Surface();
+            if (surf is TerrainSurface kts && kickOut is not null)
+            {
+                // --kickers FILE: every lip sample on driven ground with what the kicker test reads (TerrainSurface.LipSamples); --kick-dump DIR
+                // writes the samples (float32, row-major, W x H, from sample X0, Z0) of each surface with a slanted lip, NAME.samp.f32 and NAME.txt
+                var ls = kts.LipSamples();
+                foreach (var l in ls)
+                    kickOut.WriteLine(I($"{name},{ter},{l.X * TerrainSurface.Spacing:0},{l.Z * TerrainSurface.Spacing:0},{l.Ways},{l.Drop:0.00},{(l.Slanted ? 1 : 0)},{l.Straight},{l.Level},{l.Band},{l.Rim},{(l.Kicker ? 1 : 0)},{(l.Held ? 1 : 0)}"));
+                kickOut.Flush();
+                if (kickDump is not null && ls.Any(l => l.Slanted))
+                {
+                    var r = GroundReach.Bounds(w.Terrain);
+                    int sw = r.W, sh = r.H;
+                    var buf = new float[sw * sh];
+                    for (int j = 0; j < sh; j++) for (int i = 0; i < sw; i++) buf[j * sw + i] = (float)kts.Sample(r.X0 + i, r.Z0 + j);
+                    var stem = Path.Combine(kickDump, Path.GetFileNameWithoutExtension(name));
+                    File.WriteAllBytes(stem + ".samp.f32", System.Runtime.InteropServices.MemoryMarshal.AsBytes(buf.AsSpan()).ToArray());
+                    File.WriteAllText(stem + ".txt", I($"{sw} {sh} {r.X0} {r.Z0}"));
+                }
+                Console.WriteLine(I($"{name,-14} {ter,-14} lip samples {ls.Count}, slanted {ls.Count(l => l.Slanted)}, straight {ls.Count(l => l.Slanted && l.Straight != 0)}, kickers {ls.Count(l => l.Kicker)}"));
+                if (kickOnly) continue;
+            }
             var ground = new DrawnGround(surf, w.Terrain) { MaxPages = 2048 };
             var original = GroundReach.Original(w.Terrain, rect);
             var dr = GroundReach.Drawn(ground, rect);
@@ -86,10 +117,17 @@ public static class JumpSurvey
             }
             var vs = TerrainJumps.Compare(original, drawn, reach.Mask);
             var lips = TerrainJumps.Survey(original, vs);
+            foreach (var v in vs)
+                if (offOut is not null && v.Ramp && v.Plane && v.Original is { } o && o.Kink >= TerrainSurface.LipKink && v.Drawn is { } d
+                    && !v.Within(TerrainSurface.JumpAngle, TerrainSurface.JumpHeight) && surf is TerrainSurface ots)
+                {
+                    double fx = original.X0 + (double)(v.K % original.W) / GroundReach.PerSample, fz = original.Z0 + (double)(v.K / original.W) / GroundReach.PerSample;
+                    offOut.WriteLine(I($"{name},{original.WorldX(v.K % original.W):0.00},{original.WorldZ(v.K / original.W):0.00},{v.Step.Dx},{v.Step.Dz},{(ots.Along(fx, fz) ? 1 : 0)},{(ots.Slanted(fx, fz) ? 1 : 0)},{o.Angle:0.00},{d.Angle:0.00},{d.Height - o.Height:0.000},{o.Land:0.0},{d.Land:0.0},{o.Drop:0.00},{o.Kink:0.0}"));
+                }
             // the vertices Smooth Terrain keeps (TerrainSurface.Lips and its jump repair): a sharp ramp's lip whose run-up is a plane face
             foreach (var v in vs)
                 if (v.Ramp && v.Plane && v.Original is { } o && o.Kink >= TerrainSurface.LipKink && v.Drawn is { } d
-                    && !(surf is TerrainSurface ts && ts.Slanted(original.X0 + (double)(v.K % original.W) / GroundReach.PerSample, original.Z0 + (double)(v.K / original.W) / GroundReach.PerSample)))
+                    && (surf is not TerrainSurface ts || ts.Along(original.X0 + (double)(v.K % original.W) / GroundReach.PerSample, original.Z0 + (double)(v.K / original.W) / GroundReach.PerSample)))
                 {
                     kept++;
                     var k = v.K;
@@ -128,7 +166,7 @@ public static class JumpSurvey
         }
         Console.WriteLine(I($"{maps} surfaces in {clock.Elapsed.TotalSeconds:0} s"));
         Tally("all", _ => true);
-        Console.WriteLine(I($"sharp ramps' lip vertices (turning {TerrainSurface.LipKink}° or more, a plane run-up, on ground whose bands run along the grid: held): {kept}; off by more than {TerrainSurface.JumpAngle}° or {TerrainSurface.JumpHeight} m {keptOff}, flying on one ground only {keptLost}; worst take-off {keptA:+0.00;-0.00}° ({keptAt}), height {keptH:+0.000;-0.000} m ({keptHAt})"));
+        Console.WriteLine(I($"sharp ramps' lip vertices (turning {TerrainSurface.LipKink}° or more, a plane run-up, on ground whose bands run along the grid or by a kicker's lip: held): {kept}; off by more than {TerrainSurface.JumpAngle}° or {TerrainSurface.JumpHeight} m {keptOff}, flying on one ground only {keptLost}; worst take-off {keptA:+0.00;-0.00}° ({keptAt}), height {keptH:+0.000;-0.000} m ({keptHAt})"));
         Tally("ramps", l => l.Ramp);
         Tally($"sharp ramps (turning {TerrainSurface.LipKink}° or more, a plane run-up)", l => l.Ramp && l.Plane && l.Original.Kink >= TerrainSurface.LipKink);
         Tally("other ramps (gentler, or a slanted wall's tooth)", l => l.Ramp && !(l.Plane && l.Original.Kink >= TerrainSurface.LipKink));

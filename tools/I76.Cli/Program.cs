@@ -30,7 +30,7 @@ using I76.Formats.Vfs;
 //   i76 [--install DIR] seams DEF... [--all] [--reach R]  where a model's parts meet: welded, T-junctions, hairline gaps
 //   i76 [--install DIR] roadground [MISSION...] [--line x0,z0,x1,z1,step]   Smooth Terrain's drawn ground under the road ribbons against the original's: worst, 99%
 //   i76 [--install DIR] terrainfolds [MISSION...] [--maps]   Smooth Terrain's finest triangles turned over in plan by the relief: how many, and where
-//   i76 [--install DIR] terrainjumps [MISSION...] [--miss16] [--except DIR] [--top N] [--csv FILE]   Smooth Terrain's jumps against the original's: the lips on reached ground, the drawn ground's change to their take-off angle and height
+//   i76 [--install DIR] terrainjumps [MISSION...] [--miss16] [--except DIR] [--top N] [--csv FILE] [--off-csv FILE] [--kickers FILE [--kick-dump DIR] [--kick-only]]   Smooth Terrain's jumps against the original's: the lips on reached ground, the drawn ground's change to their take-off angle and height
 //   i76 [--install DIR] terrainreach [MISSION...] [--miss16] [--except DIR] [--ppm DIR]   Smooth Terrain's drawn ground against the original's: ground a car reaches on one and not the other
 //   i76 [--install DIR] props OUT [--maps]        every scenery texture over all missions, who uses it, and its prop material map
 

@@ -150,6 +150,8 @@ public sealed class TerrainSurface : IMapSurface
     private readonly float[] _keep;
     // per sample: how much the ground is held on the simulation's as a ramp's lip (Lips, and JumpRepair where a jump still changed)
     private readonly float[] _lip;
+    // derived (Lips): per sample, a lip on slanted ground Lips holds (a kicker's, or a straight run's): the jump repair holds the jumps about it too (Along)
+    private readonly bool[] _kick;
     private readonly float[] _holds; // capsules held on the simulation's ground: A.x, A.z, B.x, B.z, radius, gentle-only (1) per capsule (samples)
     // derived from _ht (not cached: made again from it): per cell, gentle (no steeper than WallGradient anywhere) and its steepest
     // gradient (rise per run); per sample, how far gentle ground may stand off the simulation's (GradeRoom, Gap)
@@ -190,7 +192,7 @@ public sealed class TerrainSurface : IMapSurface
     public string? Key { get; set; }
 
     /// <summary>Changes with anything that changes the surface's arrays: cached surfaces (<see cref="CacheKey"/>) are keyed by it.</summary>
-    public const int Version = 14;
+    public const int Version = 15;
 
     /// <summary>Samples of the outside ground the surface holds round the map's bounds (<see cref="OutsideGround"/>): the cubic and the filters reach this far.</summary>
     public const int OutsidePad = 8;
@@ -240,6 +242,8 @@ public sealed class TerrainSurface : IMapSurface
         (_sx0, _sz0, _w, _h, _openCount) = (head[0], head[1], head[2], head[3], head[4]);
         (_ht, _open, _pin, _rest, _holds, _keep, _lip) = (ht, open, pin, rest, holds, keep, lip);
         int n = _w * _h;
+        // the kickers are the build's (the jump repair read them); an edit reads them again about it (Refresh)
+        _kick = new bool[n];
         (_gentle, _grade, _room, _pd, _near, _wild) = (new bool[n], new float[n], new float[n], new float[n], new float[n], new float[n]);
         (_lie, _kink) = (new float[n * LieStride], new float[n]);
         (_bw, _bh) = ((_w + HoldBucket - 1) / HoldBucket, (_h + HoldBucket - 1) / HoldBucket);
@@ -485,6 +489,7 @@ public sealed class TerrainSurface : IMapSurface
         _bucket = new int[_bw * _bh][];
         _keep = new float[n];
         _lip = new float[n];
+        _kick = new bool[n];
         double tFill = clock.Elapsed.TotalMilliseconds;
         Derived();
         // the lips read the lie (Slanted)
@@ -610,7 +615,8 @@ public sealed class TerrainSurface : IMapSurface
             redrawn += Redraw(boxes);
         }
         // the jumps: where a ramp's lip still takes off differently from the original's (TerrainJumps: a lip Lips did not read at the
-        // samples, a lip of a 1.25 m quad's), the ground about it is held as a lip's, wider each pass
+        // samples, a lip of a 1.25 m quad's), on ground along the grid or by a lip Lips holds on slanted ground (Along), the ground about
+        // it is held as a lip's, wider each pass
         double j0 = clock.Elapsed.TotalMilliseconds;
         int jumps = 0, jumpPasses = 0;
         double jr = JumpReach;
@@ -618,7 +624,7 @@ public sealed class TerrainSurface : IMapSurface
         {
             var bad = TerrainJumps.Compare(original, new GroundReach.Grid(original.X0, original.Z0, gw, gh, y), originalReach.Mask)
                 .Where(v => v.Ramp && v.Original is { } o && o.Kink >= LipKink && v.Plane && !v.Within(JumpAngle, JumpHeight)
-                    && !Slanted(rect.X0 + (double)(v.K % gw) / GroundReach.PerSample, rect.Z0 + (double)(v.K / gw) / GroundReach.PerSample)).ToList();
+                    && Along(rect.X0 + (double)(v.K % gw) / GroundReach.PerSample, rect.Z0 + (double)(v.K / gw) / GroundReach.PerSample)).ToList();
             jumpPasses++;
             if (bad.Count == 0) break;
             var boxes = new List<(int X0, int Z0, int X1, int Z1)>();
@@ -975,8 +981,9 @@ public sealed class TerrainSurface : IMapSurface
     /// <summary>
     /// Whether the ground's steep bands at (fx, fz) run at a slant to the grid (<see cref="Way"/>: one way, coherence over
     /// <see cref="SlantCoherence"/>, more than <see cref="SlantAngle"/>° off both axes): the samples step a cliff or a bank there, which
-    /// the straightening puts on its line, so a lip there is no ramp to hold (holding it kept the samples' sawtooth: M13's cliffs by
-    /// the road at the first spawn, their rims rising with the ground behind them). A ramp built of terrain runs along the grid.
+    /// the straightening puts on its line, so a lip there is held only as a kicker's or along a straight run (<see cref="Lips"/>;
+    /// holding every one kept the samples' sawtooth: M13's cliffs by the road at the first spawn, their rims rising with the ground
+    /// behind them).
     /// </summary>
     public bool Slanted(double fx, double fz)
     {
@@ -986,6 +993,21 @@ public sealed class TerrainSurface : IMapSurface
         return Math.Min(a, b) * SlantCos > SlantSin * Math.Max(a, b);
     }
 
+    /// <summary>
+    /// Whether a lip of the 1.25 m grid at (fx, fz) (sample coordinates) has its jump held (the jump repair, `i76 terrainjumps`): on ground
+    /// whose steep bands run along the grid (not <see cref="Slanted"/>), or within a sample of a lip <see cref="Lips"/> holds on slanted
+    /// ground (a kicker's, or a straight run's).
+    /// </summary>
+    public bool Along(double fx, double fz)
+    {
+        if (!Slanted(fx, fz)) return true;
+        int x0 = (int)Math.Floor(fx) - _sx0, z0 = (int)Math.Floor(fz) - _sz0;
+        for (int z = Math.Max(0, z0 - 1); z <= Math.Min(_h - 1, z0 + 2); z++)
+            for (int x = Math.Max(0, x0 - 1); x <= Math.Min(_w - 1, x0 + 2); x++)
+                if (_kick[z * _w + x]) return true;
+        return false;
+    }
+
     /// <summary>See <see cref="Slanted"/>.</summary>
     public const double SlantAngle = 12, SlantCoherence = 0.5;
     private static readonly double SlantSin = DetMath.Sin(SlantAngle * Math.PI / 180), SlantCos = DetMath.Cos(SlantAngle * Math.PI / 180);
@@ -993,58 +1015,72 @@ public sealed class TerrainSurface : IMapSurface
     private static readonly (int Dx, int Dz)[] LipWays = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)];
 
     /// <summary>
+    /// A kicker (<see cref="Lips"/>): a lip on slanted ground whose crest is level across its way, the sample beside it on one side or the
+    /// other within this share of its drop (a ramp's top or a pit's corner; a slanted bank's tooth has the ground beside it rising or
+    /// falling as far as the step: M13's banks by the road at the first spawn) ...
+    /// </summary>
+    public const double KickerLevel = 0.25;
+    /// <summary>
+    /// ... on a short slanted band: the slanted ground (<see cref="Slanted"/>) runs on no more than this many samples along its way through
+    /// the lip, both ways together (Drag Jump's kickers 3–12, a slanted cliff's rim further: M10's 12–24) ...
+    /// </summary>
+    public const int KickerBand = 12;
+    /// <summary>
+    /// ... and a short rim: the stepped lips on slanted ground linked with it (within <see cref="KickerLink"/> samples, along ways within 45°
+    /// of each other) span no more than <see cref="KickerExtent"/> samples either way (a slanted bank's teeth a sample or two apart run on
+    /// further: M10's 40 m walls).
+    /// </summary>
+    public const int KickerLink = 2, KickerExtent = 4;
+    /// <summary>How far (samples) the kicker test reads a rim's lips about a lip.</summary>
+    public const int KickerSpan = KickerLink + KickerExtent;
+    /// <summary>
+    /// A lip on slanted ground that is one of a straight run of this many or more lips along its way, across it along a grid axis (read
+    /// up to <see cref="StraightReach"/> each way), with no lip of that way stepping off either end, is a rim along the grid whatever the
+    /// lie about it reads (a slanted face rising to it: Drag Jump's ridge by the spawn), and held as one; a slanted rim's teeth step.
+    /// </summary>
+    public const int StraightRun = 3, StraightReach = 8;
+
+    /// <summary>
     /// The ramps' lips on the ground a car drives (<see cref="_lip"/>, written over the samples x0..x1, z0..z1, array coordinates,
     /// inclusive): a sample whose ground turns down by <see cref="LipKink"/> or more along one of the grid's eight ways, rising to it by
     /// <see cref="LipRise"/> or more and falling <see cref="LipDrop"/> or more to the next sample (more than <see cref="TerrainJumps.RampDrop"/>
     /// only after a run-up, the ground rising over the sample before too), the cell before it drivable (a car
-    /// reaches it, comes down onto it, or it is pinned). The lip and the samples either side of it along that way are held on the
-    /// simulation's ground (1: the cells either side of the lip all over, easing out over the next), as the roads are: the smooth surfaces
-    /// round a ramp's top over a sample or two, and a car took off lower and flatter or rolled over it (`i76 terrainjumps`).
+    /// reaches it, comes down onto it, or it is pinned). On slanted ground (<see cref="Slanted"/>) only a straight run's
+    /// (<see cref="StraightRun"/>) or a kicker's (<see cref="KickerLevel"/>, <see cref="KickerBand"/>, <see cref="KickerExtent"/>): the
+    /// rest are a slanted rim's teeth, which straightening puts on the rim's line. The lip and the samples either side of it along that
+    /// way are held on the simulation's ground (1: the cells either side of the lip all over, easing out over the next), as the roads are:
+    /// the smooth surfaces round a ramp's top over a sample or two, and a car took off lower and flatter or rolled over it (`i76 terrainjumps`).
     /// </summary>
     private void Lips(int x0, int z0, int x1, int z1)
     {
         int w = _w, hh = _h;
         x0 = Math.Max(0, x0); z0 = Math.Max(0, z0); x1 = Math.Min(w - 1, x1); z1 = Math.Min(hh - 1, z1);
         if (x1 < x0 || z1 < z0) return;
-        int ax0 = Math.Max(0, x0 - 1), az0 = Math.Max(0, z0 - 1), ax1 = Math.Min(w - 1, x1 + 1), az1 = Math.Min(hh - 1, z1 + 1);
+        // the lips are read a sample about the samples held (a lip holds its neighbours along its way), the kicker test reads a rim's
+        // stepped lips within KickerSpan of those, and whether a lip steps its run's within StraightReach
+        int pad = 3 + KickerSpan + StraightReach;
+        int ax0 = Math.Max(0, x0 - pad), az0 = Math.Max(0, z0 - pad), ax1 = Math.Min(w - 1, x1 + pad), az1 = Math.Min(hh - 1, z1 + pad);
         int aw = ax1 - ax0 + 1;
-        var ways = new byte[aw * (az1 - az0 + 1)];
-        bool Drive(int cx, int cz) => cx >= 0 && cz >= 0 && cx < w - 1 && cz < hh - 1 && (_open[cz * w + cx] || _rest[cz * w + cx] || _pin[cz * w + cx]);
-        Parallel.For(az0, az1 + 1, z =>
+        var (ways, level, slant, straight, step) = LipMasks(ax0, az0, ax1, az1);
+        // on slanted ground a lip is held along a straight run, or on a kicker
+        int hx0 = Math.Max(ax0, x0 - 1), hz0 = Math.Max(az0, z0 - 1), hx1 = Math.Min(ax1, x1 + 1), hz1 = Math.Min(az1, z1 + 1);
+        var held = new byte[ways.Length];
+        Parallel.For(hz0, hz1 + 1, z =>
         {
-            for (int x = ax0; x <= ax1; x++)
+            for (int x = hx0; x <= hx1; x++)
             {
-                byte m = 0;
-                for (int d = 0; d < LipWays.Length; d++)
-                {
-                    var (dx, dz) = LipWays[d];
-                    int xb = x - dx, zb = z - dz, xa = x + dx, za = z + dz;
-                    if (xb < 0 || zb < 0 || xa < 0 || za < 0 || xb >= w || zb >= hh || xa >= w || za >= hh) continue;
-                    double len = dx != 0 && dz != 0 ? Spacing * 1.4142135623730951 : Spacing;
-                    double h0 = _ht[z * w + x], before = (h0 - _ht[zb * w + xb]) / len, after = (_ht[za * w + xa] - h0) / len;
-                    double drop = h0 - _ht[za * w + xa];
-                    // a ramp a car drives up (no steeper than a wall: a wall's top seen from its foot is none)
-                    if (before < LipRiseSlope || before > WallGradient || drop < LipDrop) continue;
-                    if (drop > TerrainJumps.RampDrop)
-                    {
-                        int xc = xb - dx, zc = zb - dz;
-                        if (xc < 0 || zc < 0 || xc >= w || zc >= hh || (_ht[zb * w + xb] - _ht[zc * w + xc]) / len < LipRiseSlope) continue;
-                    }
-                    if ((DetMath.Atan(before) - DetMath.Atan(after)) * (180 / Math.PI) < LipKink) continue;
-                    // the cell (or one of the two cells) between the lip and the sample before it
-                    bool drive = dx != 0 && dz != 0 ? Drive(Math.Min(x, xb), Math.Min(z, zb))
-                        : dx != 0 ? Drive(Math.Min(x, xb), z - 1) || Drive(Math.Min(x, xb), z)
-                        : Drive(x - 1, Math.Min(z, zb)) || Drive(x, Math.Min(z, zb));
-                    if (drive && !Slanted(_sx0 + x, _sz0 + z)) m |= (byte)(1 << d);
-                }
-                ways[(z - az0) * aw + x - ax0] = m;
+                int k = (z - az0) * aw + x - ax0;
+                if (ways[k] == 0) continue;
+                held[k] = !slant[k] ? ways[k] : (byte)(straight[k] | (Kicker(level, step, ax0, az0, ax1, az1, x, z) ? level[k] & step[k] : 0));
+                if (x >= x0 && x <= x1 && z >= z0 && z <= z1) _kick[z * w + x] = slant[k] && held[k] != 0;
             }
         });
         Parallel.For(z0, z1 + 1, z =>
         {
             for (int x = x0; x <= x1; x++)
             {
-                bool lip = ways[(z - az0) * aw + x - ax0] != 0;
+                if (ways[(z - az0) * aw + x - ax0] == 0) _kick[z * w + x] = false;
+                bool lip = held[(z - az0) * aw + x - ax0] != 0;
                 for (int d = 0; d < LipWays.Length && !lip; d++)
                 {
                     var (dx, dz) = LipWays[d];
@@ -1052,12 +1088,234 @@ public sealed class TerrainSurface : IMapSurface
                     for (int s = -1; s <= 1; s += 2)
                     {
                         int xx = x + s * dx, zz = z + s * dz;
-                        if (xx >= ax0 && zz >= az0 && xx <= ax1 && zz <= az1 && (ways[(zz - az0) * aw + xx - ax0] & (1 << d)) != 0) { lip = true; break; }
+                        if (xx >= ax0 && zz >= az0 && xx <= ax1 && zz <= az1 && (held[(zz - az0) * aw + xx - ax0] & (1 << d)) != 0) { lip = true; break; }
                     }
                 }
                 _lip[z * w + x] = lip ? 1 : 0;
             }
         });
+    }
+
+    /// <summary>
+    /// Over the samples ax0..ax1, az0..az1 (array coordinates, inclusive; arrays indexed from ax0, az0): each sample's lip ways
+    /// (<see cref="LipWaysAt"/>) and those whose crest is level (<see cref="KickerLevel"/>), whether on slanted ground, the ways of a
+    /// straight run (<see cref="StraightRun"/>), and on slanted ground the rest (a kicker's, or a slanted rim's teeth).
+    /// </summary>
+    private (byte[] Ways, byte[] Level, bool[] Slant, byte[] Straight, byte[] Step) LipMasks(int ax0, int az0, int ax1, int az1)
+    {
+        int aw = ax1 - ax0 + 1, n = aw * (az1 - az0 + 1);
+        var ways = new byte[n];
+        var level = new byte[n];
+        var slant = new bool[n];
+        Parallel.For(az0, az1 + 1, z =>
+        {
+            for (int x = ax0; x <= ax1; x++)
+            {
+                int k = (z - az0) * aw + x - ax0;
+                ways[k] = LipWaysAt(x, z, null, out level[k]);
+                if (ways[k] != 0) slant[k] = Slanted(_sx0 + x, _sz0 + z);
+            }
+        });
+        var straight = new byte[n];
+        var step = new byte[n];
+        Parallel.For(az0, az1 + 1, z =>
+        {
+            for (int x = ax0; x <= ax1; x++)
+            {
+                int k = (z - az0) * aw + x - ax0;
+                if (ways[k] == 0) continue;
+                straight[k] = Straight(ways, ax0, az0, ax1, az1, x, z);
+                if (slant[k]) step[k] = (byte)(ways[k] & ~straight[k]);
+            }
+        });
+        return (ways, level, slant, straight, step);
+    }
+
+    /// <summary>
+    /// The ways (bit d: <see cref="LipWays"/>[d]) along which sample (x, z) (array coordinates) is a ramp's lip on ground a car drives
+    /// (<see cref="Lips"/>, the lie aside); <paramref name="level"/> those along which its crest is level across the way
+    /// (<see cref="KickerLevel"/>); <paramref name="drop"/>, where given, takes each way's fall to the next sample.
+    /// </summary>
+    private byte LipWaysAt(int x, int z, float[]? drop, out byte level)
+    {
+        level = 0;
+        int w = _w, hh = _h;
+        bool Drive(int cx, int cz) => cx >= 0 && cz >= 0 && cx < w - 1 && cz < hh - 1 && (_open[cz * w + cx] || _rest[cz * w + cx] || _pin[cz * w + cx]);
+        byte m = 0;
+        for (int d = 0; d < LipWays.Length; d++)
+        {
+            var (dx, dz) = LipWays[d];
+            int xb = x - dx, zb = z - dz, xa = x + dx, za = z + dz;
+            if (xb < 0 || zb < 0 || xa < 0 || za < 0 || xb >= w || zb >= hh || xa >= w || za >= hh) continue;
+            double len = dx != 0 && dz != 0 ? Spacing * 1.4142135623730951 : Spacing;
+            double h0 = _ht[z * w + x], before = (h0 - _ht[zb * w + xb]) / len, after = (_ht[za * w + xa] - h0) / len;
+            double fall = h0 - _ht[za * w + xa];
+            // a ramp a car drives up (no steeper than a wall: a wall's top seen from its foot is none)
+            if (before < LipRiseSlope || before > WallGradient || fall < LipDrop) continue;
+            if (fall > TerrainJumps.RampDrop)
+            {
+                int xc = xb - dx, zc = zb - dz;
+                if (xc < 0 || zc < 0 || xc >= w || zc >= hh || (_ht[zb * w + xb] - _ht[zc * w + xc]) / len < LipRiseSlope) continue;
+            }
+            if ((DetMath.Atan(before) - DetMath.Atan(after)) * (180 / Math.PI) < LipKink) continue;
+            // the cell (or one of the two cells) between the lip and the sample before it
+            bool drive = dx != 0 && dz != 0 ? Drive(Math.Min(x, xb), Math.Min(z, zb))
+                : dx != 0 ? Drive(Math.Min(x, xb), z - 1) || Drive(Math.Min(x, xb), z)
+                : Drive(x - 1, Math.Min(z, zb)) || Drive(x, Math.Min(z, zb));
+            if (!drive) continue;
+            m |= (byte)(1 << d);
+            if (drop is not null) drop[d] = (float)fall;
+            // the crest across the way: the sample beside the lip on one side or the other within KickerLevel of the fall
+            int xl = x - dz, zl = z + dx, xr = x + dz, zr = z - dx;
+            double cross = double.MaxValue;
+            if (xl >= 0 && zl >= 0 && xl < w && zl < hh) cross = Math.Abs(_ht[zl * w + xl] - h0);
+            if (xr >= 0 && zr >= 0 && xr < w && zr < hh) cross = Math.Min(cross, Math.Abs(_ht[zr * w + xr] - h0));
+            if (cross <= KickerLevel * fall) level |= (byte)(1 << d);
+        }
+        return m;
+    }
+
+    // per way, the ways within 45° of it (bits into LipWays)
+    private static readonly byte[] NearWays = Enumerable.Range(0, 8).Select(d => (byte)Enumerable.Range(0, 8)
+        .Where(e =>
+        {
+            var (a, b) = (LipWays[d], LipWays[e]);
+            int dot = a.Dx * b.Dx + a.Dz * b.Dz;
+            return dot > 0 && 2 * dot * dot >= (a.Dx * a.Dx + a.Dz * a.Dz) * (b.Dx * b.Dx + b.Dz * b.Dz);
+        })
+        .Sum(e => 1 << e)).ToArray();
+
+    private static byte Near(byte m)
+    {
+        byte r = 0;
+        for (int d = 0; d < 8; d++) if ((m & (1 << d)) != 0) r |= NearWays[d];
+        return r;
+    }
+
+    /// <summary>
+    /// Whether slanted lip (x, z) (array coordinates; the masks over ax0..ax1, az0..az1, <see cref="LipMasks"/>) is a kicker's: its
+    /// crest level along a stepped way (<see cref="KickerLevel"/>), its slanted band short (<see cref="KickerBand"/>) and its rim short
+    /// (<see cref="RimExtent"/>).
+    /// </summary>
+    private bool Kicker(byte[] level, byte[] step, int ax0, int az0, int ax1, int az1, int x, int z)
+    {
+        int k = (z - az0) * (ax1 - ax0 + 1) + x - ax0;
+        if ((level[k] & step[k]) == 0) return false;
+        if (BandRun(_sx0 + x, _sz0 + z, -1, KickerBand + 1) + BandRun(_sx0 + x, _sz0 + z, 1, KickerBand + 1) > KickerBand) return false;
+        return RimExtent(step, ax0, az0, ax1, az1, x, z) <= KickerExtent;
+    }
+
+    /// <summary>
+    /// How far (samples, the larger of x and z) the stepped lips on slanted ground linked with lip (x, z) (within <see cref="KickerLink"/>,
+    /// along ways within 45° of each other) span, read up to <see cref="KickerExtent"/> + 1.
+    /// </summary>
+    private static int RimExtent(byte[] step, int ax0, int az0, int ax1, int az1, int x, int z)
+    {
+        int aw = ax1 - ax0 + 1;
+        var found = new List<int> { (z - az0) * aw + x - ax0 };
+        int mx0 = x, mx1 = x, mz0 = z, mz1 = z;
+        for (int next = 0; next < found.Count; next++)
+        {
+            int k = found[next], kx = k % aw + ax0, kz = k / aw + az0;
+            byte near = Near(step[k]);
+            for (int zz = Math.Max(az0, kz - KickerLink); zz <= Math.Min(az1, kz + KickerLink); zz++)
+                for (int xx = Math.Max(ax0, kx - KickerLink); xx <= Math.Min(ax1, kx + KickerLink); xx++)
+                {
+                    int q = (zz - az0) * aw + xx - ax0;
+                    if ((step[q] & near) == 0 || found.Contains(q)) continue;
+                    found.Add(q);
+                    mx0 = Math.Min(mx0, xx); mx1 = Math.Max(mx1, xx); mz0 = Math.Min(mz0, zz); mz1 = Math.Max(mz1, zz);
+                    if (mx1 - mx0 > KickerExtent || mz1 - mz0 > KickerExtent) return KickerExtent + 1;
+                }
+        }
+        return Math.Max(mx1 - mx0, mz1 - mz0);
+    }
+
+    /// <summary>
+    /// How many steps of a sample the slanted ground (<see cref="Slanted"/>) runs on from (fx, fz) along its way (<see cref="Way"/>, the
+    /// way <paramref name="sign"/> of it, followed as it turns), up to <paramref name="most"/>.
+    /// </summary>
+    private int BandRun(double fx, double fz, int sign, int most)
+    {
+        var (tx, tz, _, _) = Way(fx, fz);
+        tx *= sign; tz *= sign;
+        int n = 0;
+        while (n < most)
+        {
+            fx += tx; fz += tz;
+            if (!Slanted(fx, fz)) break;
+            n++;
+            var (ux, uz, _, _) = Way(fx, fz);
+            if (ux * tx + uz * tz < 0) { ux = -ux; uz = -uz; }
+            (tx, tz) = (ux, uz);
+        }
+        return n;
+    }
+
+    /// <summary>
+    /// The ways along a grid axis along which lip (x, z) (array coordinates; <paramref name="ways"/> over ax0..ax1, az0..az1) is one of a
+    /// straight run of <see cref="StraightRun"/> or more lips along that way, the run across the way along a grid axis (read up to
+    /// <see cref="StraightReach"/> each way) with no lip of that way a sample beside either end of it (a step).
+    /// </summary>
+    private static byte Straight(byte[] ways, int ax0, int az0, int ax1, int az1, int x, int z)
+    {
+        int aw = ax1 - ax0 + 1;
+        bool Has(int xx, int zz, int d) => xx >= ax0 && zz >= az0 && xx <= ax1 && zz <= az1 && (ways[(zz - az0) * aw + xx - ax0] & (1 << d)) != 0;
+        byte r = 0;
+        for (int d = 0; d < 4; d++)
+        {
+            if (!Has(x, z, d)) continue;
+            var (dx, dz) = LipWays[d];
+            // the crest runs across the way
+            int cx = dz != 0 ? 1 : 0, cz = dx != 0 ? 1 : 0;
+            int run = 1;
+            bool straight = true;
+            for (int sg = -1; sg <= 1; sg += 2)
+            {
+                int t = 1;
+                while (t <= StraightReach && Has(x + sg * t * cx, z + sg * t * cz, d)) { run++; t++; }
+                if (t > StraightReach) continue;
+                int ex = x + sg * t * cx, ez = z + sg * t * cz;
+                if (Has(ex + cz, ez + cx, d) || Has(ex - cz, ez - cx, d)) straight = false;
+            }
+            if (straight && run >= StraightRun) r |= (byte)(1 << d);
+        }
+        return r;
+    }
+
+    /// <summary>
+    /// One lip sample of <see cref="LipSamples"/>: its sample coordinates, ways (bits into the eight), the largest fall to the next sample,
+    /// whether on slanted ground, and there the ways of a straight run, those whose crest is level, how far the slanted band runs through
+    /// it (up to <see cref="KickerBand"/> + 1 each way) and its rim spans (<see cref="RimExtent"/>, −1: no stepped lip), whether a kicker's, and whether held.
+    /// </summary>
+    public readonly record struct LipSample(int X, int Z, byte Ways, float Drop, bool Slanted, byte Straight, byte Level, int Band, int Rim, bool Kicker, bool Held);
+
+    /// <summary>Every lip sample on the ground a car drives, with what <see cref="Lips"/> reads of it (a diagnostic: `i76 terrainjumps --kickers`).</summary>
+    public List<LipSample> LipSamples()
+    {
+        int w = _w, hh = _h;
+        var (ways, level, slant, straight, step) = LipMasks(0, 0, w - 1, hh - 1);
+        var res = new List<LipSample>();
+        var buf = new float[8];
+        for (int z = 0; z < hh; z++)
+            for (int x = 0; x < w; x++)
+            {
+                int k = z * w + x;
+                if (ways[k] == 0) continue;
+                Array.Clear(buf);
+                LipWaysAt(x, z, buf, out _);
+                int band = 0, rim = -1;
+                bool kick = false;
+                if (slant[k])
+                {
+                    band = BandRun(_sx0 + x, _sz0 + z, -1, KickerBand + 1) + BandRun(_sx0 + x, _sz0 + z, 1, KickerBand + 1);
+                    if (step[k] != 0) rim = RimExtent(step, 0, 0, w - 1, hh - 1, x, z);
+                    kick = Kicker(level, step, 0, 0, w - 1, hh - 1, x, z);
+                }
+                bool held = !slant[k] || straight[k] != 0 || kick;
+                res.Add(new LipSample(_sx0 + x, _sz0 + z, ways[k], buf.Max(), slant[k], straight[k], level[k], band, rim, kick, held));
+            }
+        return res;
     }
 
     /// <summary><see cref="_pd"/>: each sample's distance (samples, two chamfer passes) from a pinned cell's corner, up to <see cref="HoldEase"/> + 1.</summary>
@@ -1179,8 +1437,9 @@ public sealed class TerrainSurface : IMapSurface
         Lie(l0, m0, l1, m1);
         var (k0, n0, k1, n1) = Box((int)Math.Ceiling(3 * KinkScale) + 2);
         Kinks(k0, n0, k1, n1);
-        // the lips read a sample about a height, and hold a sample about them (the jump repair's held ground there goes: it was the build's)
-        var (p0, q0, p1, q1) = Box(3);
+        // the lips read a sample about a height, and hold a sample about them, a kicker's its rim's within KickerSpan (the jump repair's held
+        // ground there goes: it was the build's)
+        var (p0, q0, p1, q1) = Box(Math.Max(4 + KickerSpan + StraightReach, (int)Math.Ceiling(3 * FlowScale + 3 * BandScale) + 5 + KickerBand));
         Lips(p0, q0, p1, q1);
         return (sx0 - EditReach, sz0 - EditReach, sx1 + EditReach, sz1 + EditReach);
     }

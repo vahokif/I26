@@ -259,14 +259,10 @@ by itself in 43 s; Space 3 s after a death was refused, 6.5 s after it brought a
   the byte still reads as off, and the join accept and a savestate always carry the rule (other protocols and formats are refused). The server builds its mission with it (`MissionSetup.Build`'s
   `smoothTerrain`, `SimWorld.SmoothTerrain`); `JoinAccept.SmoothTerrain` (the last byte) turns it on in the clients' mirrors, whose
   prediction then stands their own car on the same triangles, and decides the terrain each client's game draws (not its own Play Options), and the listing carries it after the restricted specials
-  (`SessionInfo.SmoothTerrain`); the session popup says "Smooth terrain". Every machine builds the same ground to the bit (its
-  maths are DetMath's, docs/architecture.md), the server from the mission's files with no cache, a client from the surface it draws
-  (the first time the rule is on, the surface's build, under a second to three on stock maps, is part of the load). The host
-  migration's savestate carries the rule (`SimWorld`'s WRLD section, format 19). Whether they do is checked at each join (protocol 34): the host
-  sends the fingerprint of its ground (`JoinAccept.GroundHash`, `GroundHash.Of`: SHA-256 over the smoothed surface's arrays and 16
-  drawn points a chunk), the client works out its own once its arena is built (`ClientWorld.GroundMismatch`, off the main thread)
-  and, if they differ, says so in the log and the console ("This machine's Smooth Terrain ground differs from the host's ...")
-  rather than drift: its own car's prediction would keep being corrected on the smoothed ground.
+  (`SessionInfo.SmoothTerrain`); the session popup says "Smooth terrain". The cars drive on the host's own ground grid, which every
+  client is sent before its seat (below, "The ground", protocol 34), so a machine whose float arithmetic made other ground does not
+  drift from the host. The host migration's savestate carries the rule (`SimWorld`'s WRLD section, format 19) and the grid's hash
+  (format 26).
 - **Console lines**, `NetLines`:
   "*** %s has joined the game" / "*** %s has left the game" (Nitro "*** Player %s ...", "*** A %s team member has joined
   the game!"), "*** %s has been killed" (no killer), "*** %1:s was killed by %2:s", chat "From %s: ", the entry "Say: ".
@@ -613,7 +609,7 @@ the original; single player stays the base melee. They are here server-side
   car (`SimSession.EndBrake`), and a client's prediction from the end event's server tick (`MeleeClient.EndTick`), so
   the predicted car does not snap back. The original holds its car the same way while a network regen's fresh car is
   pending; here a regen's car comes at once.
-- **Wire.** Protocol version 34 ends the join accept with the fingerprint of the host's smoothed ground (above: a length byte, 0 or 32, then SHA-256). Protocol version 33 flags a `KilledEvent` as a wreck made before the client joined (its byte after the car: bit 1 the driver killed, bit 2 before), which a co-op late joiner is sent for the AI cars already destroyed ("Co-op over the network"). Protocol version 32 adds the Fuzz-Buster's warning to the own car (`OwnCar`: its level in bits 4-5 of the flags byte, then, with a level, a byte of bearing in 256ths of a turn; docs/hidden-content.md §6.8), and the restored cut specials' types 12..14 (a car's SPEC, the restricted specials of the game's answer, whose count may now be up to 14). Protocol version 31 adds the cars burning with the Unhappiness Delivery System's napalm (docs/hidden-content.md §6.5): the snapshot tail's script byte has bit 8, a count, then each car's id and its time left in sixteenths of a second (`BurnState`); and keeps builds apart whose host migration hands over a savestate of format 22, which has none of the restored cut weapons' state (format 25: the hand-helds by their file, the burns, the craters). Protocol version 30 carries a co-op seat's poetry key (`CarCommands.Poem`, which a melee's server still drops) and names a
+- **Wire.** Protocol version 34 ends the join accept with the fingerprint of the host's smoothed ground (a length byte, 0 or 32, then its ground grid's hash; for a map too big for a grid, SHA-256 over its surface's arrays and 16 drawn points a chunk), and offers the grid before the seat (`MsgType.GroundOffer`, `GroundRequest`, `GroundChunk`, `GroundReady`: below, "The ground"); it keeps builds apart whose host migration hands over a savestate of format 25, which has no grid's hash (format 26). Protocol version 33 flags a `KilledEvent` as a wreck made before the client joined (its byte after the car: bit 1 the driver killed, bit 2 before), which a co-op late joiner is sent for the AI cars already destroyed ("Co-op over the network"). Protocol version 32 adds the Fuzz-Buster's warning to the own car (`OwnCar`: its level in bits 4-5 of the flags byte, then, with a level, a byte of bearing in 256ths of a turn; docs/hidden-content.md §6.8), and the restored cut specials' types 12..14 (a car's SPEC, the restricted specials of the game's answer, whose count may now be up to 14). Protocol version 31 adds the cars burning with the Unhappiness Delivery System's napalm (docs/hidden-content.md §6.5): the snapshot tail's script byte has bit 8, a count, then each car's id and its time left in sixteenths of a second (`BurnState`); and keeps builds apart whose host migration hands over a savestate of format 22, which has none of the restored cut weapons' state (format 25: the hand-helds by their file, the burns, the craters). Protocol version 30 carries a co-op seat's poetry key (`CarCommands.Poem`, which a melee's server still drops) and names a
   poetry line's seat as its radio line's speaker (`RadioEvent.Seat`, −3 − seat, in the event and the join accept's line on the air), and keeps
   builds apart whose host migration hands over a savestate of format 21, which has no poem mark on the CB's lines (format 22). Protocol version 29 changes nothing in a message: it keeps builds apart whose melee arenas have no vehicles of
   their own (up to 28) from those that build a map's placed cars, helicopters and guns (above, "The arena's own vehicles"),
@@ -1780,6 +1776,66 @@ hash 2dec5b2a671f2354; shared with players who lack it"), each download and its 
 - A client leaving or lost mid-download frees its seat; the server logs how far it got.
 - The listen server's own player has the map (Installed) and is seated after one round trip.
 - The dedicated server shares from its own install (addon\, its folders, miss16\).
+
+### The ground (protocol 34)
+
+With Smooth Terrain the cars drive on the smoothed ground (docs/deviations.md), which every machine used to work out for itself
+from the map: the same bits only as long as every platform's compiler and processor do the float maths alike (an Arm64 build once
+lost vectors' z across calls). A host's grid now decides it for everyone.
+
+**The grid** (`GroundGrid`, `src/I76.Formats/Assembly`): the finest drawn level of every chunk the map has (a vertex every 1.25 m;
+Smooth Terrain's surface moves no point in plan), each vertex's height rounded to the millimetre and each quad's fold (which diagonal
+the drawing splits it along). Every height and normal the simulation asks of the smoothed ground comes from it, in single player
+too (`TerrainGround.Grid`): the quad's triangle by its fold, its corners' integer heights, the height by IEEE arithmetic and the face
+normal from the integer differences (`GroundGrid.TryQuery`; PortableMathGuardTests holds it to portable maths). It is the float
+drawn ground within 0.5 mm (the rounding), its normals within 0.0011 (GroundGridTests). The drawing keeps drawing the float surface:
+half a millimetre is not seen. A map too big to hold at once (`TerrainTiles.Huge`) has no grid: its cars drive on the float drawn
+ground as before, and the join accept's fingerprint (`GroundHash.Of`) is all that checks it.
+
+**Its bytes**: a header ("I26G", the format, the chunks' rectangle and which of them the map has), then each covered chunk's
+vertices' offsets from the original's bilinear surface (the tiles' samples, in whole mm by integer arithmetic), each predicted from
+its left, upper and upper-left neighbours in the chunk by the median edge detector (MED, JPEG-LS's), the residuals as zigzag
+varints, each chunk on its own (a byte count each up front), so a grid unpacks over the cores; then the folds, a bit a quad. Its
+identity is SHA-256 over those bytes (`GroundGrid.Hash`; pinned for A01 and T01 in GroundGridTests, the same on every machine).
+Sent and kept packed with zlib at its smallest (deflate 9) in 1 MB pieces over the cores. Not Brotli, though it packs 15-20%
+smaller: in the game's process .NET's Brotli can call into the other copy of the Brotli library the engine has loaded for its fonts,
+and a joiner's unpacking crashed there (SIGSEGV in libbrotlidec's WriteRingBuffer under BrotliDecoderDecompress, on the Nix build
+whose engine links the system's library); zlib's interface is the same in every copy, and the bake cache uses it in the game
+already. Measured (a release build, 24 threads, a busy machine): A01 1.25 MB, T01 3.04 MB, M13 2.11 MB, T02 6.61 MB, M05 0.43 MB;
+the Nitro and community pack sample 0.45 MB (Drag Jump) to 2.7 MB (Pike); building the grid from the surface 0.6-4.6 s (after the
+surface's own build, 2-17 s), packing it 0.3-0.8 s, opening it (unpack, hash, decode) 0.04-0.7 s (T02 0.3-0.4 s on a quieter
+machine); a query about 0.1-0.2 µs (the float drawn ground's about 1 µs).
+
+**Who makes it.** Single player and a host build it from their own surface once a map (`GroundStore.Local`, over the cores, under
+the loading card) and keep it in the bake cache (kind "groundgrid" by hash, "groundgrid-key" by the surface's bake key, the shaping switches,
+the format and this build of the code), so the next visit reads it back. A dedicated server, which has no bake cache, builds it at
+each start (no surface is drawn there; the grid is all its simulation reads). `I76.Formats.Assembly.GroundStore` keeps the grids in
+memory too: a listen host's server and its own client share one, and the latest two outlive their round.
+
+**The join.** After the custom map's files (or at once on a stock map) the server offers the grid by its hash before the seat:
+
+| Message | Way | Delivery | What |
+|---|---|---|---|
+| ground offer | server → client | reliable ordered | the grid's hash |
+| ground request | client → server | reliable ordered | the hash and the offset to send from |
+| ground chunk | server → client | reliable ordered, **channel 1** | an offset, the packed grid's size and up to 16 KiB |
+| ground ready | client → server | reliable ordered | the hash: the client has the grid; the server seats it and sends the join accept |
+
+A client that has the grid (in memory or its cache) says ready at once; one that lacks it asks for it, takes the pieces in order
+(each checked against the ones before: its place, the same size, nothing past it), checks the whole off the main thread (it unpacks,
+and its payload hashes to the offer's hash), keeps it in its cache and says ready. The loading screen shows "Downloading the host's
+ground: 45% (1100 of 2470 KiB). Esc cancels." (or "Waiting for the host's ground" while a host that has just built it packs it);
+none of it counts against the join's time. The pieces share the map download's rates and queue limit (`--map-rate`, 256 KiB/s a
+client: M05's grid in under 2 s, T01's in 12 s, T02's in 26 s, once; after that the client has it). A grid that fails its check ends the join ("the host's ground failed its check"). A round on the same grid (the same arena
+again) offers nothing to the players carried into it; another arena offers its own. `JoinAccept.GroundHash` is the grid's hash, and
+the client's mirror stands its prediction on that grid (`TerrainGround.GridHash`, from the accept); `ClientWorld.GroundMismatch`
+still compares it with the grid the mirror got and says so in the log and the console if they differ (a map too big for a grid: the
+float ground's fingerprint against the host's).
+
+**Host migration.** The host's options name its grid (`ServerOptions.GroundHash`), and they are in every savestate the successor is
+sent; the successor already holds that grid from its own join, so the game it takes over plays on the very grid the old host played
+on (`TheSuccessorsReplayIsTheHostsGameExactly(smooth: true)`). Its server then offers that grid to anyone who joins. A savestate
+carries the grid's hash (format 26); a restore onto another grid goes on and says so (`RestoreResult.GroundMismatch`).
 
 ### Testing over a bad link
 

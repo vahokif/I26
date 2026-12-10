@@ -15,7 +15,8 @@ namespace I76.Cli;
 /// miss16 or addon also has (a pack's own maps over a merged install); --ppm DIR draws each map's samples with the gained ground red and
 /// the lost blue; --steep DIR each map's steep quads (original only red, drawn only green, both white); --jogwhere the regions (320 m) the
 /// zigzag comes from; --at x,z,r, --frontier N and --cell x,z look about a place; --bench N times the surface's build and N chunks' points
-/// on one thread; --dump DIR writes both grids' heights (raw float32).
+/// on one thread; --dump DIR writes both grids' heights (raw float32); --grid reads the drawn ground as the cars drive on it, the integer
+/// grid (GroundGrid, heights to the millimetre).
 /// </summary>
 public static class ReachSurvey
 {
@@ -37,6 +38,7 @@ public static class ReachSurvey
             foreach (var d in new[] { "miss16", "addon" }.Select(m => Path.Combine(except, m)).Where(Directory.Exists))
                 foreach (var f in Directory.EnumerateFiles(d)) skip.Add(Path.GetFileName(f));
         bool missOnly = argv.Remove("--miss16");
+        bool onGrid = argv.Remove("--grid");   // the drawn ground as the cars drive on it: the integer grid (GroundGrid, 1 mm)
         var names = argv.Skip(1).Where(a => !a.StartsWith("--")).ToList();
         var files = names.Count > 0 ? names.Select(n => install.FindMission(n) ?? throw new FileNotFoundException(n)).ToList()
             : new[] { install.MissionDir, missOnly ? null : install.AddonDir }.Where(d => d is not null).Select(d => d!).Distinct()
@@ -77,7 +79,7 @@ public static class ReachSurvey
             var surf = ModernTerrain.Of(w, smooth: true).Surface();
             var ground = new DrawnGround(surf, w.Terrain) { MaxPages = 2048 };
             var original = GroundReach.Original(w.Terrain, rect);
-            var drawn = GroundReach.Drawn(ground, rect);
+            var drawn = onGrid ? GroundReach.Drawn(GroundGrid.Build(ground, w.Terrain), rect) : GroundReach.Drawn(ground, rect);
             var seeds = TerrainSurface.Seeds(w).ToList();
             var res = GroundReach.Compare(original, drawn, seeds, TerrainSurface.Links(w));
             double a = GroundReach.Step * GroundReach.Step;

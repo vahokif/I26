@@ -143,6 +143,14 @@ public enum MsgType : byte
     VoiceIgnore = 27,
     /// <summary>Client → server, reliable (protocol 27): in the co-op lobby, the player's new name (<see cref="LobbyName"/>).</summary>
     LobbyName = 28,
+    /// <summary>Server → client, reliable, before the seat (protocol 34): the Smooth Terrain ground grid the game drives on, by hash (<see cref="GroundOffer"/>).</summary>
+    GroundOffer = 29,
+    /// <summary>Client → server, reliable: send the offered grid from this offset (<see cref="GroundRequest"/>).</summary>
+    GroundRequest = 30,
+    /// <summary>Server → client, reliable ordered on the map channel: a piece of the packed grid (<see cref="GroundChunk"/>).</summary>
+    GroundChunk = 31,
+    /// <summary>Client → server, reliable: the client has the offered grid (the hash); the server seats it.</summary>
+    GroundReady = 32,
     // host migration (protocol 13, HostMigration.cs); numbered apart so that other new messages do not meet them
     /// <summary>Client → host, reliable: this client can take over as host, and its own addresses (<see cref="HostCandidate"/>).</summary>
     HostCandidate = 40,

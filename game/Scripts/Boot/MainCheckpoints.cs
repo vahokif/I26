@@ -169,6 +169,7 @@ public partial class Main
             Callable.From(() => GetTree().ReloadCurrentScene()).CallDeferred();
             return false;
         }
+        if (r.GroundMismatch is { } gm) GD.PrintErr($"checkpoint: {gm}: the game goes on, but not as it would have");
         foreach (var v in r.Dropped)
             if (_carNodes.Remove(v, out var n)) { _sim!.Cars.Remove(n); n.QueueFree(); }
         foreach (var v in r.Created)

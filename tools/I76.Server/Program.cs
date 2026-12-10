@@ -235,6 +235,7 @@ o = o with { MapTotalBytesPerSecond = Math.Max(o.MapBytesPerSecond, MapTransferL
 void Log(string m) => Console.WriteLine($"{DateTime.Now:HH:mm:ss} {m}");
 Log($"{o.Name}: building {o.Arena} from {o.Install}, seed {o.Seed}");
 var sw = System.Diagnostics.Stopwatch.StartNew();
+I76.Formats.Assembly.GroundStore.Log = Log;   // the Smooth Terrain ground grid built for each arena
 using var server = new NetMeleeServer(o);
 server.Log += Log;
 var control = new I76.ServerTool.ControlChannel(server,
@@ -250,6 +251,7 @@ if (coop is not null)
 else Log($"{o.Arena} ready in {sw.ElapsedMilliseconds} ms: {server.Host.Setup.World.Vehicles.Count - server.Host.Bots.Count} AI cars{(server.Host.Bots.Count > 0 ? $", {server.Host.Bots.Count} bots" : "")}, {server.Host.Game.Spawns.Count} spawn points; " +
     $"listening on UDP {server.Port}, up to {o.MaxPlayers} players{(o.TeamPlay ? ", teams" : "")}{(o.MaxScore > 0 ? $", to {o.MaxScore} points" : "")}{(o.TimeLimit > 0 ? $", {o.TimeLimit} s" : "")}{(o.Password.Length > 0 ? ", password-protected" : "")}{(o.Restrictions.IsEmpty ? "" : $", restricted {o.Restrictions}")}{(o.AllowHidden ? ", hidden weapons and cars allowed" : "")}");
 if (server.MapNote is { } mapNote) Log(mapNote);
+if (server.GroundNote is { } groundNote) Log(groundNote);
 Log(o.SpectatorFeed
     ? $"spectator feed on UDP {server.Port}: anyone who can reach the port can read the game, the roster (addresses cut to their prefix) and the CB; up to {o.SpectatorReaders} readers ({o.SpectatorBytesPerSecond / 1024} KiB/s each)"
     : "spectator feed off (--spectator-feed turns it on)");

@@ -223,6 +223,12 @@ public sealed record ServerOptions
     /// <see cref="SessionInfo.SmoothTerrain"/> and carried in <see cref="JoinAccept.SmoothTerrain"/> for the clients' prediction.
     /// </summary>
     public bool SmoothTerrain { get; init; }
+    /// <summary>
+    /// The Smooth Terrain ground grid the game drives on, by hash (docs/multiplayer.md "The ground"): set by the host itself once it has
+    /// its grid, so a host migration's options carry it and the successor plays on the very grid the old host sent it (which it holds);
+    /// null: the host builds its own (or reads it back from its cache).
+    /// </summary>
+    public byte[]? GroundHash { get; init; }
     /// <summary>Snapshots as deltas against the one each client acknowledged (protocol 13); off sends each in full (A/B, debugging).</summary>
     public bool DeltaSnapshots { get; init; } = true;
     /// <summary>Far cars sent less often (<see cref="Interest"/>; needs <see cref="DeltaSnapshots"/>); off sends every car every tick.</summary>
@@ -352,8 +358,13 @@ public sealed partial class MeleeHost : IModeHost
     public MapFileSet? MapSet { get; }
     /// <summary>What a client joining is offered before its seat (null for a stock arena: no offer, the accept at once).</summary>
     public MapOffer? MapOffer { get; }
-    /// <summary>The fingerprint of the smoothed ground the cars drive on (<see cref="JoinAccept.GroundHash"/>); null with Smooth Terrain off.</summary>
+    /// <summary>
+    /// The fingerprint of the smoothed ground the cars drive on (<see cref="JoinAccept.GroundHash"/>): the grid's hash (<see cref="Ground"/>),
+    /// or for a map too big for a grid the float ground's (<see cref="I76.Formats.Assembly.GroundHash"/>); null with Smooth Terrain off.
+    /// </summary>
     public byte[]? GroundHash { get; }
+    /// <summary>The ground grid the cars drive on, which joins are offered before their seats (protocol 34); null with Smooth Terrain off or a map too big for one.</summary>
+    public GroundGrid? Ground { get; }
     /// <summary>The shared map's files' bytes, in the offer's order (read once: what is sent is what was hashed).</summary>
     public IReadOnlyList<byte[]> MapData { get; } = [];
     public IReadOnlyList<Seat> Seats => _seats;
@@ -390,7 +401,7 @@ public sealed partial class MeleeHost : IModeHost
         Arena = arena.EndsWith(".msn", StringComparison.OrdinalIgnoreCase) ? arena[..^4] : arena;
         // a base arena is a .msn; Nitro's are .cbt, .rac and .cf2/.cf3/.cf4 (named with the extension)
         var msn = install.FindMission(Arena) ?? throw new FileNotFoundException($"no arena miss16/{Arena} in {o.Install}");
-        var world = new MissionWorld(Vfs, asm, msn);
+        var world = new MissionWorld(Vfs, asm, msn) { GroundHash = o.SmoothTerrain ? o.GroundHash : null };
         Map = MapFingerprint.Of(install, Arena);
         MapSet = MapFileSet.Resolve(install, Arena, Vfs);
         if (MapSet is { } set)
@@ -411,7 +422,19 @@ public sealed partial class MeleeHost : IModeHost
         Setup.Combat.TurretSlew1997 = o.Turrets1997;
         Setup.World.SmoothTerrain = o.SmoothTerrain;   // (the modes build with it already: a custom mode's setup too)
         // the fingerprint of the ground the cars drive on, which the joins carry for the clients to check theirs against
-        if (o.SmoothTerrain && I76.Sim.SimWorld.TerrainOf(Setup.World.Ground)?.Drawn is { } drawn) GroundHash = I76.Formats.Assembly.GroundHash.Of(drawn.Surface, world.Terrain);
+        if (o.SmoothTerrain && I76.Sim.SimWorld.TerrainOf(Setup.World.Ground) is { } terrain)
+        {
+            if (terrain.Grid is { } grid)
+            {
+                Ground = grid;
+                GroundHash = grid.Hash;
+                if (o.GroundHash is { } wanted && !wanted.AsSpan().SequenceEqual(grid.Hash))
+                    Log?.Invoke($"the ground {I76.Formats.Assembly.GroundHash.Short(wanted)} is not here: this machine's own {grid.ShortHash} instead");
+                Options = o = o with { GroundHash = grid.Hash };
+                _ = grid.Packed();   // ready for the first join that lacks it
+            }
+            else if (terrain.Drawn is { } drawn) GroundHash = I76.Formats.Assembly.GroundHash.Of(drawn.Surface, world.Terrain);
+        }
         Mode.Start(this);
         Session = new SimSession(Setup, SessionOptions.Network, o.Rate)
         {

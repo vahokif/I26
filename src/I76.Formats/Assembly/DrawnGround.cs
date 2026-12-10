@@ -367,6 +367,13 @@ public sealed class DrawnGround
         return p;
     }
 
+    /// <summary>
+    /// Chunk (cx, cz)'s finest page for a whole-map pass (the ground grid's build, <see cref="GroundGrid.Build"/>): the one made, else the
+    /// one kept on disk, else worked out now on this thread; neither kept among the pages nor written to the store, so a pass over every
+    /// chunk does not push out the pages the drawing holds or fill the disk.
+    /// </summary>
+    public Page Finest(int cx, int cz) => Peek(cx, cz, 0) ?? Store?.Load(cx, cz) ?? Compute(cx, cz, 0);
+
     private Page Compute(int cx, int cz, int level)
     {
         int x0 = cx * Chunk, z0 = cz * Chunk;

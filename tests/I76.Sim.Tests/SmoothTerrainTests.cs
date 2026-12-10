@@ -51,7 +51,7 @@ public class SmoothTerrainTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// On, the terrain's height and normal are the drawn ground's (at random points about M13's spawn pit, whose canyon walls the
+    /// On, the terrain's height and normal are the drawn ground's grid's (at random points about M13's spawn pit, whose canyon walls the
     /// modern look moves furthest), the car starts standing on it, and it is not the heightfield there.
     /// </summary>
     [Fact]
@@ -61,7 +61,9 @@ public class SmoothTerrainTests(ITestOutputHelper output)
         var (setup, w) = Build("m13", smooth: true);
         var t = Terrain(setup);
         Assert.True(setup.World.SmoothTerrain);
-        var drawn = t.Drawn!;
+        // the drawn ground as integers (GroundGrid: docs/multiplayer.md "The ground"), not the float pages
+        var drawn = t.Grid!;
+        Assert.Null(t.Drawn);
         var bare = new TerrainGround(w.Terrain, new Surface[8], w.Outside);
         var rng = new Random(4);
         var p = setup.World.Player!.Pos;

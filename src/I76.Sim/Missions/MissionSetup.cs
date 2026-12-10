@@ -338,6 +338,22 @@ public sealed partial class MissionSetup
     /// stands in formation beside and behind it, every one a human (<see cref="SimWorld.Humans"/>), and the script's
     /// player is the group (<see cref="ScriptHost.Coop"/>). Null for single player; ignored for a melee.
     /// </param>
+    /// <summary>
+    /// Smooth Terrain's integer ground for a world: the one of <paramref name="hash"/> (a network client's: the host's) if this machine has
+    /// it, else its own
+    /// (<see cref="GroundStore.Local"/>: keyed by the surface's bake key, so a map's grid is built once and read back after; the surface itself
+    /// is only made if the grid has to be built); null for a map too big to hold at once, whose cars drive on the float drawn ground.
+    /// </summary>
+    public static GroundGrid? GroundGridFor(MissionWorld w, byte[]? hash = null)
+    {
+        if (w.Terrain.Huge || GroundStore.Off) return null;
+        if (hash is not null && GroundStore.Open(hash, w.Terrain) is { } host) return host;
+        // the game's surface (the drawing's, with its bake key), else the inputs' key and the surface made from them only if needed
+        if (w.ModernSurfaceSource?.Invoke() is { } drawn) return GroundStore.Local((drawn as IMapSurface)?.Key, w.Terrain, () => drawn);
+        var inputs = ModernTerrain.Of(w, smooth: true);
+        return GroundStore.Local(inputs.CacheKey(), w.Terrain, inputs.Surface);
+    }
+
     public static MissionSetup Build(AssetVfs vfs, MissionWorld w, ModelAssembler asm, string? requested = null,
         System.Numerics.Vector3 origin = default, bool script = true, CrtRand? rand = null, IReadOnlyList<string>? melee = null,
         MeleeRules? meleeRules = null, int seed = 1, CoopSetup? coop = null, bool smoothTerrain = false)
@@ -353,6 +369,8 @@ public sealed partial class MissionSetup
         {
             // Smooth Terrain: the modern look's surface (the drawing's own when the game gives it, MissionWorld.ModernSurfaceSource), made when first turned on
             DrawnSource = () => w.ModernSurfaceSource?.Invoke() is { } drawn ? DrawnGround.For(drawn, w.Terrain) : new DrawnGround(TerrainSurface.ForWorld(w), w.Terrain),
+            // ... as integers (GroundGrid): the host's when this is a network client, else this machine's own, built once a map and kept
+            GridSource = hash => GroundGridFor(w, hash ?? w.GroundHash),
         };
         var statics = new StaticWorld();
         var staticOf = new Dictionary<Placement, StaticObject>();

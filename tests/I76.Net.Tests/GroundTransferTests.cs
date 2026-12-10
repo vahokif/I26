@@ -1,0 +1,107 @@
+using I76.Formats.Assembly;
+using I76.Net;
+using I76.Server;
+using I76.Sim.Session;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace I76.Net.Tests;
+
+/// <summary>
+/// The host's Smooth Terrain ground grid at the join (protocol 34, docs/multiplayer.md "The ground"): a client without it downloads it
+/// before its seat, one with it is seated after one round trip; the mirror then drives on the host's grid, and the client's prediction
+/// of its own car on that ground is the server's car bit for bit.
+/// </summary>
+public class GroundTransferTests(ITestOutputHelper output)
+{
+    /// <summary>
+    /// A server with Smooth Terrain offers its grid: a client that lacks it downloads it (checked against the hash) and is seated; a second
+    /// client, which now has it, is seated without a download. Both mirrors drive on the host's grid (no mismatch to tell).
+    /// </summary>
+    [Fact]
+    public void AClientWithoutTheGridDownloadsItAndOneWithItDoesNot()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m03", Port = 0, SmoothTerrain = true });
+        server.Log += m => output.WriteLine($"[server] {m}");
+        var grid = server.Host.Ground;
+        Assert.NotNull(grid);
+        server.Start();
+        using var a = new MeleeClient { HasGround = _ => false };
+        a.Log += m => output.WriteLine($"[a] {m}");
+        a.Connect("127.0.0.1", server.Port, "Alice", "vppirna1.vcf");
+        Pump(() => a.State == ClientState.Joined, 3000, a);
+        Assert.Equal(ClientState.Joined, a.State);
+        Assert.Equal(1, a.GroundDownloads);
+        Assert.Equal(1, server.GroundDownloads);
+        Assert.Equal(grid!.Hash, a.Accept!.GroundHash);
+        Assert.True(GroundStore.Has(grid.Hash));
+        using var b = new MeleeClient();
+        b.Connect("127.0.0.1", server.Port, "Bob", "vppirna1.vcf");
+        Pump(() => b.State == ClientState.Joined, 500, b, a);
+        Assert.Equal(ClientState.Joined, b.State);
+        Assert.Equal(0, b.GroundDownloads);
+        Assert.Equal(1, server.GroundDownloads);
+        var mirror = new ClientWorld(HostTests.Mirror("m03"), a.Accept);
+        Assert.Equal(grid.Hash, I76.Sim.SimWorld.TerrainOf(mirror.Setup.World.Ground)!.Grid!.Hash);
+        Assert.Null(mirror.GroundMismatch());
+    }
+
+    /// <summary>
+    /// The grid as a client gets it (packed, sent in pieces, checked, kept, opened for the mirror's ground: a grid object of its own, not
+    /// the host's) drives the client's prediction to the server's car bit for bit over a minute's scripted drive on M01's smoothed ground.
+    /// A piece out of place, or bytes that do not hash to the offer, are refused.
+    /// </summary>
+    [Fact]
+    public void TheDownloadedGridPredictsTheServersCarExactly()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        var host = new MeleeHost(new ServerOptions { Install = install, Arena = "m01", Seed = 7, SmoothTerrain = true });
+        var grid = host.Ground!;
+        var packed = grid.Packed().GetAwaiter().GetResult();
+        // the download: the pieces in order, checked against the offer's hash
+        var d = new GroundDownload(grid.Hash);
+        for (int o = 0; o < packed.Length; o += MapTransferLimits.ChunkSize)
+            d.Add(new GroundChunk((uint)o, (uint)packed.Length, packed.AsMemory(o, Math.Min(MapTransferLimits.ChunkSize, packed.Length - o))));
+        Assert.Null(d.Check!.GetAwaiter().GetResult());
+        var gap = new GroundDownload(grid.Hash);
+        gap.Add(new GroundChunk(0, (uint)packed.Length, packed.AsMemory(0, 100)));
+        Assert.Throws<WireException>(() => gap.Add(new GroundChunk(200, (uint)packed.Length, packed.AsMemory(200, 100))));
+        var wrong = (byte[])grid.Hash.Clone();
+        wrong[0] ^= 1;
+        var other = new GroundDownload(wrong);
+        other.Add(new GroundChunk(0, (uint)packed.Length, packed));
+        Assert.NotNull(other.Check!.GetAwaiter().GetResult());
+        // the mirror's ground from those bytes: opened here, not the host's object
+        var opened = GroundGrid.Open(packed, I76.Sim.SimWorld.TerrainOf(host.Setup.World.Ground)!.Tiles, grid.Hash)!;
+        var seat = host.Join("a", "vppirna1.vcf", 0);
+        var setup = HostTests.Mirror("m01");
+        var terrain = I76.Sim.SimWorld.TerrainOf(setup.World.Ground)!;
+        terrain.GridSource = _ => opened;
+        var mirror = new ClientWorld(setup, host.AcceptFor(seat));
+        Assert.Same(opened, terrain.Grid);
+        Assert.NotSame(grid, terrain.Grid);
+        var client = new MeleeClient();
+        var predictor = new OwnCarPredictor(mirror, client);
+        int n = SimRate.Default.TicksFor(60);
+        for (uint tk = 1; tk <= n; tk++)
+        {
+            var input = PredictionTests.Script(tk);
+            seat.Inputs.Add(new InputMessage(tk, [input]));
+            host.Step();
+            host.TakeEvents();
+            predictor.Step(tk, input);
+            client.Inject(PredictionTests.Through(host, seat));
+            predictor.Reconcile();
+        }
+        var car = seat.Player.Car;
+        output.WriteLine($"{predictor.Compared} compared, {predictor.Inexact} not exact, max {predictor.MaxError:0.000} m; car at {car.Pos.X:0.0},{car.Pos.Z:0.0} speed {car.Speed:0.0}");
+        Assert.True(predictor.Compared > n - 5);
+        Assert.Equal(0, predictor.Inexact);
+    }
+
+    private static void Pump(Func<bool> until, int steps, params MeleeClient[] clients)
+    {
+        for (int t = 0; t < steps && !until(); t++) { foreach (var c in clients) c.Poll(); Thread.Sleep(10); }
+    }
+}

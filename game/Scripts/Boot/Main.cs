@@ -310,6 +310,8 @@ public partial class Main : Node3D
         // once a run, under the root: sees the engine's exit through (an exit hang of Godot's on Wayland)
         ExitWatchdog.Install(GetTree());
         HitchWatch.Install(GetTree());
+        // Smooth Terrain's ground grids (a listen host's, a download) kept beside the surfaces they are built from, from the first join on
+        I76.Game.World.MissionBuilder.UseGroundStore();
         MusicProbe.Install(GetTree());
         Controls.InstallDir = _opt.Install;
         GameKeys.InstallDir = _opt.Install;

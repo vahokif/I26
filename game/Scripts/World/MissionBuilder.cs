@@ -294,6 +294,13 @@ public sealed class MissionBuilder(AssetVfs vfs)
         return img;
     }
 
+    /// <summary>Smooth Terrain's ground grids are kept beside the surfaces they are built from (GroundStore), and said in the log.</summary>
+    public static void UseGroundStore()
+    {
+        I76.Formats.Assembly.GroundStore.Cache ??= () => HeightCache;
+        I76.Formats.Assembly.GroundStore.Log ??= m => GD.Print($"terrain: {m}");
+    }
+
     /// <summary>The bake cache in user data (user://cache/terrain); null with I76_BAKE_CACHE=0.</summary>
     public static BakeCache? Cache { get; } = System.Environment.GetEnvironmentVariable("I76_BAKE_CACHE") == "0" ? null
         : new BakeCache(ProjectSettings.GlobalizePath("user://cache/terrain"));
@@ -502,6 +509,7 @@ public sealed class MissionBuilder(AssetVfs vfs)
     public Node3D Build(string msnPath)
     {
         Stage("build start");
+        UseGroundStore();
         var asm = Assembler = new ModelAssembler(vfs);
         var world = World = new MissionWorld(vfs, asm, msnPath);
         // which terrain the modern look draws: decided before the surface is first made (the horizon, the terrain's early start)

@@ -247,11 +247,17 @@ public class HostMigrationTests(ITestOutputHelper output)
     /// holds, and the inputs of the ticks after it, replayed in a game built afresh, hash the same as the host's game
     /// stopped a second (20 ticks) past that savestate.
     /// </summary>
-    [Fact]
-    public void TheSuccessorsReplayIsTheHostsGameExactly()
+    /// <remarks>
+    /// With Smooth Terrain (protocol 34): the migration's options name the host's ground grid, and the successor's game plays on that
+    /// very grid, which it holds from its join (none built), so the replay is exact on the smoothed ground too.
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheSuccessorsReplayIsTheHostsGameExactly(bool smooth)
     {
         if (HostTests.InstallDir is not { } install) return;
-        using var g = Start(install, 2);
+        using var g = Start(install, 2, tweak: o => o with { SmoothTerrain = smooth });
         WaitForSuccessor(g, 0);
         // the savestate to replay from, and every tick's inputs after it as they come: a newer savestate drops the older
         // ticks from the link, and when one lands depends on the clock, so the host is stopped by the ticks since this one
@@ -267,7 +273,11 @@ public class HostMigrationTests(ITestOutputHelper output)
         Assert.True(g.Wait(() => log.ContainsKey(tick), 10000), $"the inputs reached tick {(log.Count == 0 ? stateTick : log.Keys.Max())}, the host stopped at {tick}");
         Assert.Equal(tick, g.Server.Invoke(h => h.Tick));
         var (o, _, _) = NetMeleeServer.ReadMigrationOptions(state, install);
+        var hostGround = g.Server.Invoke(h => h.Ground);
+        Assert.Equal(hostGround?.Hash, o.GroundHash);
         var fresh = new MeleeHost(o);
+        // the host's grid, by its hash (held here)
+        Assert.Equal(hostGround?.Hash, fresh.Ground?.Hash);
         fresh.RestoreMigrated(state);
         var (replayed, held) = fresh.ReplayMigrated([.. log.Values], 0);
         output.WriteLine($"state at tick {stateTick}, replayed {replayed} ticks to {fresh.Tick} (host at {tick})");

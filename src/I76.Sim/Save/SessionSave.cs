@@ -9,7 +9,14 @@ namespace I76.Sim.Session;
 /// <summary>What a restore changed about the session's cars, for the game layer to follow (docs/savestate.md).</summary>
 /// <param name="Created">Cars the snapshot holds that the rebuilt mission had not made (a melee's later waves, its players): made from their files.</param>
 /// <param name="Dropped">Cars of the rebuilt mission that the snapshot's world no longer has (removed wrecks, cars the snapshot never had).</param>
-public sealed record RestoreResult(IReadOnlyList<Vehicle> Created, IReadOnlyList<Vehicle> Dropped);
+public sealed record RestoreResult(IReadOnlyList<Vehicle> Created, IReadOnlyList<Vehicle> Dropped)
+{
+    /// <summary>
+    /// Why the restored game drives on other ground than the snapshot's (its Smooth Terrain ground grid's hash is not this session's), or
+    /// null: restored on that grid, or no grid to compare. The game goes on, but not as it would have.
+    /// </summary>
+    public string? GroundMismatch { get; init; }
+}
 
 public sealed partial class SimSession
 {
@@ -76,7 +83,7 @@ public sealed partial class SimSession
     public byte[] Snapshot(byte[]? host = null)
     {
         if (World.Rand.IsOracle) throw new NotSupportedException("a session on a rand oracle cannot be snapshotted");
-        return SnapshotHeader.Compose(Build ?? Unbuilt, Rate, World.Far, World.SmoothTerrain, Ticks, host, SnapshotBody());
+        return SnapshotHeader.Compose(Build ?? Unbuilt, Rate, World.Far, World.SmoothTerrain, GroundGridHash(), Ticks, host, SnapshotBody());
     }
 
     /// <summary>
@@ -167,8 +174,15 @@ public sealed partial class SimSession
         if (h.Rate.Label != Rate.Label || h.Rate.TickSeconds != Rate.TickSeconds)
             throw new SnapshotMismatchException($"the snapshot runs at {h.Rate.Label} Hz, the session at {Rate.Label} Hz");
         if (h.Far != World.Far) throw new SnapshotMismatchException($"the snapshot measures near and far by {h.Far}, the session by {World.Far}");
-        return RestoreBody(h.Body(snapshot));
+        var r = RestoreBody(h.Body(snapshot));
+        // the ground grid the snapshot's cars drove on: a restore on another goes on, but says so
+        if (h.GroundHash is { } want && GroundGridHash() is { } have && !want.AsSpan().SequenceEqual(have))
+            r = r with { GroundMismatch = $"the snapshot's Smooth Terrain ground ({I76.Formats.Assembly.GroundHash.Short(want)}) is not this machine's ({I76.Formats.Assembly.GroundHash.Short(have)})" };
+        return r;
     }
+
+    /// <summary>The hash of the Smooth Terrain ground grid the cars drive on now (null with the rule off, or no grid).</summary>
+    public byte[]? GroundGridHash() => World.SmoothTerrain ? SimWorld.TerrainOf(World.Ground)?.Grid?.Hash : null;
 
     internal RestoreResult RestoreBody(byte[] body)
     {

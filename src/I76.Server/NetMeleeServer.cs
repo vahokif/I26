@@ -157,6 +157,9 @@ public sealed partial class NetMeleeServer : IDisposable
         ? $"custom map {m.Mission}: {m.Files.Count} files, {m.TotalSize / 1024} KiB, hash {m.HashHex[..16]}; {(m.Shared ? "shared with players who lack it" : $"not shared: {m.Reason}")}"
         : null;
 
+    /// <summary>What the server says about its Smooth Terrain ground grid at the start (null without one).</summary>
+    public string? GroundNote => Host.Ground is { } g ? $"ground grid {g.ShortHash}: {g.Chunks} chunks, sent to players who lack it" : null;
+
     private readonly Dictionary<int, JoinRequest> _requests = [];
 
     private void OnRequest(ConnectionRequest req)
@@ -266,6 +269,9 @@ public sealed partial class NetMeleeServer : IDisposable
         public bool Requested;
         public double Credit;
         public long Sent;
+        /// <summary>Past the map (or without one): offered the ground grid (protocol 34); where its download is up to, −1 before it asks.</summary>
+        public bool Ground;
+        public long GroundFrom = -1;
     }
 
     private readonly Dictionary<int, Waiting> _waiting = [];
@@ -324,6 +330,15 @@ public sealed partial class NetMeleeServer : IDisposable
     /// <summary>A join let in: the custom arena's offer first, or the seat at once.</summary>
     private void Admit(NetPeer peer, JoinRequest j)
     {
+        if (!Offer(peer, j)) Seat(peer, j);
+    }
+
+    /// <summary>
+    /// What a join hears of before its seat: the custom arena's offer (its files), else the ground grid's (protocol 34: the Smooth Terrain
+    /// ground the game drives on); false when there is neither, and the seat comes at once.
+    /// </summary>
+    private bool Offer(NetPeer peer, JoinRequest j, bool hasGround = false)
+    {
         if (Host.MapOffer is { } offer)
         {
             // a custom arena: the client hears of its files first, and is seated once it has them
@@ -331,9 +346,21 @@ public sealed partial class NetMeleeServer : IDisposable
             _msg.Clear();
             offer.Write(_msg);
             peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
-            return;
+            return true;
         }
-        Seat(peer, j);
+        if (Host.Ground is null || hasGround) return false;
+        OfferGround(new Waiting(peer, j, Now));
+        return true;
+    }
+
+    /// <summary>The ground grid offered (by its hash): the client says it has it, or asks for it.</summary>
+    private void OfferGround(Waiting w)
+    {
+        w.Ground = true;
+        _waiting[w.Peer.Id] = w;
+        _msg.Clear();
+        new GroundOffer(Host.Ground!.Hash).Write(_msg);
+        w.Peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>An invite-only join waiting for the host: when it asked.</summary>
@@ -514,6 +541,7 @@ public sealed partial class NetMeleeServer : IDisposable
     /// <summary>A client before its seat: asks for the map's files, says it has the map, or leaves.</summary>
     private void ReceiveWaiting(Waiting w, ReadOnlySpan<byte> data)
     {
+        if (w.Ground) { ReceiveGround(w, data); return; }
         var offer = Host.MapOffer!;
         var r = new NetReader(data);
         switch ((MsgType)r.U8())
@@ -540,6 +568,42 @@ public sealed partial class NetMeleeServer : IDisposable
                 if (Host.Over) { Refuse(w, "the melee is over"); return; }
                 _waiting.Remove(w.Peer.Id);
                 if (w.Requested) { MapDownloads++; Log?.Invoke($"{w.Request.Name} has the map ({w.Sent / 1024} KiB sent)"); }
+                // the ground grid next, if the game has one
+                if (Host.Ground is not null) OfferGround(new Waiting(w.Peer, w.Request, Now));
+                else Seat(w.Peer, w.Request);
+                break;
+            }
+            case MsgType.Leave:
+                Refuse(w, "left");
+                break;
+        }
+    }
+
+    /// <summary>A client before its seat, offered the ground grid: asks for it, says it has it, or leaves.</summary>
+    private void ReceiveGround(Waiting w, ReadOnlySpan<byte> data)
+    {
+        var ground = Host.Ground!;
+        var r = new NetReader(data);
+        switch ((MsgType)r.U8())
+        {
+            case MsgType.GroundRequest:
+            {
+                var q = GroundRequest.Read(ref r);
+                if (!q.Hash.AsSpan().SequenceEqual(ground.Hash)) { Refuse(w, "that is not this server's ground"); return; }
+                if (w.GroundFrom < 0) Log?.Invoke($"{w.Request.Name} is downloading the ground ({ground.ShortHash})");
+                w.GroundFrom = q.Offset;
+                w.Requested = true;
+                // packed on the pool once (seconds on a big map): the pieces go once it is
+                _ = ground.Packed();
+                break;
+            }
+            case MsgType.GroundReady:
+            {
+                var hash = r.Bytes(32);
+                if (!hash.SequenceEqual(ground.Hash)) { Refuse(w, "the ground does not match the host's"); return; }
+                if (Host.Over) { Refuse(w, "the melee is over"); return; }
+                _waiting.Remove(w.Peer.Id);
+                if (w.Requested) { GroundDownloads++; Log?.Invoke($"{w.Request.Name} has the ground ({w.Sent / 1024} KiB sent)"); }
                 Seat(w.Peer, w.Request);
                 break;
             }
@@ -548,6 +612,9 @@ public sealed partial class NetMeleeServer : IDisposable
                 break;
         }
     }
+
+    /// <summary>The clients that finished downloading the ground grid.</summary>
+    public int GroundDownloads;
 
     /// <summary>
     /// The map's pieces out, each downloading client in turn: at most its rate's worth (and all together the total
@@ -563,6 +630,7 @@ public sealed partial class NetMeleeServer : IDisposable
         foreach (var w in _waiting.Values.ToList())
         {
             if (!w.Requested && now - w.Since > MapTransferLimits.AnswerSeconds) { Log?.Invoke($"{w.Request.Name} did not answer the map offer"); Refuse(w, "no answer to the map offer"); continue; }
+            if (w.Ground) { PumpGround(w, dt); continue; }
             if (w.Queue.Count == 0) continue;
             w.Credit = Math.Min(w.Credit + Options.MapBytesPerSecond * dt, Options.MapBytesPerSecond * 0.25);
             while (w.Queue.Count > 0 && w.Credit > 0 && _mapCredit > 0 && w.Peer.GetPacketsCountInReliableQueue(MapTransferLimits.Channel, true) < MapTransferLimits.MaxQueuedPackets)
@@ -580,6 +648,26 @@ public sealed partial class NetMeleeServer : IDisposable
                 w.Sent += n;
                 MapBytes += n;
             }
+        }
+    }
+
+    /// <summary>The ground grid's pieces to one client, within the same rates and queue limit as a map's.</summary>
+    private void PumpGround(Waiting w, double dt)
+    {
+        if (w.GroundFrom < 0 || Host.Ground!.Packed() is not { IsCompletedSuccessfully: true } t) return;
+        var packed = t.Result;
+        w.Credit = Math.Min(w.Credit + Options.MapBytesPerSecond * dt, Options.MapBytesPerSecond * 0.25);
+        while (w.GroundFrom < packed.Length && w.Credit > 0 && _mapCredit > 0 && w.Peer.GetPacketsCountInReliableQueue(MapTransferLimits.Channel, true) < MapTransferLimits.MaxQueuedPackets)
+        {
+            int o = (int)w.GroundFrom, n = Math.Min(MapTransferLimits.ChunkSize, packed.Length - o);
+            _msg.Clear();
+            GroundChunk.Write(_msg, (uint)o, (uint)packed.Length, packed.AsSpan(o, n));
+            w.Peer.Send(_msg.Span, MapTransferLimits.Channel, DeliveryMethod.ReliableOrdered);
+            w.GroundFrom += n;
+            w.Credit -= n;
+            _mapCredit -= n;
+            w.Sent += n;
+            MapBytes += n;
         }
     }
 
@@ -750,6 +838,7 @@ public sealed partial class NetMeleeServer : IDisposable
         if (next.Mode is CoopMode && carried.Count == 0 && Options.Lobby) _lobbyOpen = true;
         // every seat is dealt before any accept is written (each accept names every seat's car), as the co-op lobby's start
         var seated = new List<(NetPeer Peer, Seat Seat)>();
+        bool sameGround = next.Ground is { } ng && old.Ground is { } og && ng.Hash.AsSpan().SequenceEqual(og.Hash);
         foreach (var s in carried)
         {
             var peer = (NetPeer)s.Connection!;
@@ -760,14 +849,8 @@ public sealed partial class NetMeleeServer : IDisposable
             _msg.U8((byte)MsgType.NextRound);
             _msg.Str(next.Arena);
             peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
-            if (next.MapOffer is { } offer)
-            {
-                _waiting[peer.Id] = new Waiting(peer, j, Now);
-                _msg.Clear();
-                offer.Write(_msg);
-                peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
-            }
-            else
+            // a custom map's files, or the ground grid unless it is the round before's (a client that has it is seated after one round trip)
+            if (!Offer(peer, j, sameGround))
             {
                 var seat = SeatIn(peer, j);
                 seat.CarriedAcceptAt = Now;

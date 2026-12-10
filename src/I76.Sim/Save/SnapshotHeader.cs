@@ -118,6 +118,13 @@ public sealed record SnapshotHeader(int Version, SessionBuild Build, SimRate Rat
     /// </summary>
     public bool SmoothTerrain { get; init; }
 
+    /// <summary>
+    /// The Smooth Terrain ground grid the snapshot's cars drove on, by hash (<see cref="I76.Formats.Assembly.GroundGrid"/>; format 26);
+    /// null with the rule off or no grid (a map too big for one). A restore onto another grid says so (<see cref="RestoreResult"/>): the
+    /// game goes on, but not as it would have.
+    /// </summary>
+    public byte[]? GroundHash { get; init; }
+
     /// <summary>"I76SNAP" and a zero.</summary>
     public static ReadOnlySpan<byte> Magic => "I76SNAP\0"u8;
 
@@ -125,7 +132,7 @@ public sealed record SnapshotHeader(int Version, SessionBuild Build, SimRate Rat
     /// The format's version. Any change to what a snapshot holds or how it is laid out bumps it; a snapshot of
     /// another version is refused (docs/savestate.md).
     /// </summary>
-    public const int CurrentVersion = 25;
+    public const int CurrentVersion = 26;
 
     public static SnapshotHeader Read(byte[] data)
     {
@@ -140,16 +147,17 @@ public sealed record SnapshotHeader(int Version, SessionBuild Build, SimRate Rat
         float tick = r.F32();
         var far = (FarPolicy)r.U8();
         bool smooth = r.Bool();
+        var ground = r.Bytes();
         int ticks = r.Int();
         var host = r.Bytes();
         int length = r.Int();
         // the body follows the header to the end: a snapshot cut short (or run on) is refused here, not inflated from the wrong place
         int offset = r.Position;
         if (length < 0 || data.Length - offset != length) throw new SnapshotFormatException("snapshot truncated");
-        return new SnapshotHeader(version, build, new SimRate(label, tick), far, ticks, host, offset, length) { SmoothTerrain = smooth };
+        return new SnapshotHeader(version, build, new SimRate(label, tick), far, ticks, host, offset, length) { SmoothTerrain = smooth, GroundHash = ground.Length == 0 ? null : ground };
     }
 
-    internal static byte[] Compose(SessionBuild build, SimRate rate, FarPolicy far, bool smooth, int ticks, byte[]? host, byte[] body)
+    internal static byte[] Compose(SessionBuild build, SimRate rate, FarPolicy far, bool smooth, byte[]? ground, int ticks, byte[]? host, byte[] body)
     {
         var w = new SaveWriter(new SaveRefs());
         foreach (byte b in Magic) w.U8(b);
@@ -159,6 +167,7 @@ public sealed record SnapshotHeader(int Version, SessionBuild Build, SimRate Rat
         w.F32(rate.TickSeconds);
         w.U8((byte)far);
         w.Bool(smooth);
+        w.Bytes(ground ?? []);
         w.Int(ticks);
         w.Bytes(host ?? []);
         var packed = Pack(body);

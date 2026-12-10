@@ -120,7 +120,9 @@ public sealed class ClientWorld
         Setup = setup;
         setup.Combat.RemoteSim = true;   // the server decides who jams: a car's flag is the truth here
         setup.Combat.TurretSlew1997 = accept.Turrets1997;   // the host's turret rule, for the prediction
-        setup.World.SmoothTerrain = accept.SmoothTerrain;   // the host's ground, for the prediction
+        // the host's ground, for the prediction: its grid (downloaded at the join, docs/multiplayer.md "The ground")
+        if (I76.Sim.SimWorld.TerrainOf(setup.World.Ground) is { } terrain) terrain.GridHash = accept.GroundHash;
+        setup.World.SmoothTerrain = accept.SmoothTerrain;
         _cars = cars ?? new MeleeMirrorCars(setup.Melee ?? throw new ArgumentException("the mirror must be set up as a network melee"));
         // the session numbers the structures (and a mission's own cars) as the server's does; it is never ticked
         Session = new SimSession(setup, SessionOptions.Network, accept.Rate) { IgnitionStaysOn = accept.IgnitionStaysOn };   // the host's rule, for the prediction
@@ -136,14 +138,15 @@ public sealed class ClientWorld
 
     /// <summary>
     /// Why the smoothed ground this mirror's prediction drives on is not the host's (the join accept's <see cref="JoinAccept.GroundHash"/>
-    /// against this machine's own, worked out here), as the player reads it; null when they agree or there is nothing to compare (Smooth
-    /// Terrain off, a host that sent none, a map too big to fingerprint). A mismatch keeps correcting the own car's prediction on the smoothed
-    /// ground, and a host migration to this machine would replay the host's game on another ground.
+    /// against the ground grid this machine drives on, normally the host's own, downloaded at the join; for a map too big for a grid, the
+    /// float ground worked out here), as the player reads it; null when they agree or there is nothing to compare (Smooth Terrain off, a
+    /// host that sent none). A mismatch keeps correcting the own car's prediction on the smoothed ground, and a host migration to this
+    /// machine would replay the host's game on another ground.
     /// </summary>
     public string? GroundMismatch()
     {
-        if (_accept.GroundHash is not { } host || !Setup.World.SmoothTerrain || I76.Sim.SimWorld.TerrainOf(Setup.World.Ground) is not { Drawn: { } drawn } terrain) return null;
-        var mine = I76.Formats.Assembly.GroundHash.Of(drawn.Surface, terrain.Tiles);
+        if (_accept.GroundHash is not { } host || !Setup.World.SmoothTerrain || I76.Sim.SimWorld.TerrainOf(Setup.World.Ground) is not { } terrain) return null;
+        var mine = terrain.Grid is { } grid ? grid.Hash : terrain.Drawn is { } drawn ? I76.Formats.Assembly.GroundHash.Of(drawn.Surface, terrain.Tiles) : null;
         if (mine is null || mine.AsSpan().SequenceEqual(host)) return null;
         return $"This machine's Smooth Terrain ground differs from the host's (host {I76.Formats.Assembly.GroundHash.Short(host)}, here {I76.Formats.Assembly.GroundHash.Short(mine)}): your car will keep being corrected.";
     }

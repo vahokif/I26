@@ -232,6 +232,7 @@ public partial class Main : IDevHost
             GD.PrintErr($"developer: the restore failed: {ex.Message}");
             return ex is I76.Sim.Save.SnapshotMismatchException ? $"refused: {ex.Message}" : $"FAILED: {ex.Message} (replay the mission)";
         }
+        if (r.GroundMismatch is { } gm) GD.PrintErr($"developer: {gm}");
         foreach (var v in r.Dropped)
             if (_carNodes.Remove(v, out var n)) { _sim.Cars.Remove(n); n.QueueFree(); }
         if (_builder?.World is not null && _sim.Session.World.Ground is I76.Sim.Collision.WorldGround ground)

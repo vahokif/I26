@@ -262,6 +262,7 @@ public sealed partial class MeleeClient : IDisposable
     {
         _net.PollEvents();
         PollMigration();
+        PollGround();
         if (_joiner is not { } j) return;
         j.Update();
         if (j.Reached is { } at)
@@ -392,6 +393,14 @@ public sealed partial class MeleeClient : IDisposable
                     Fail($"the map download failed: {e.Message}");
                 }
                 break;
+            case MsgType.GroundOffer when State == ClientState.Connecting && Accept is null:
+                WaitingForHost = false;
+                OfferedGround(GroundOffer.Read(ref r).Hash);
+                break;
+            case MsgType.GroundChunk when State == ClientState.Connecting && GroundDownload is { Check: null } gd:
+                try { gd.Add(GroundChunk.Read(ref r)); }
+                catch (WireException e) { Fail($"the ground download failed: {e.Message}"); }
+                break;
             case MsgType.NextRound when Accept is not null || State == ClientState.Connecting:
             {
                 // the old round is over for good: what is left of it (snapshots, events) must not meet the new one's
@@ -401,6 +410,7 @@ public sealed partial class MeleeClient : IDisposable
                 Download?.Dispose();
                 Download = null;
                 MapDir = null;
+                GroundDownload = null;
                 Scores = null;
                 EndTick = null;
                 Snapshots.Clear();
@@ -451,6 +461,50 @@ public sealed partial class MeleeClient : IDisposable
                 ReceiveMigration(type, ref r, data.Length);
                 break;
         }
+    }
+
+    /// <summary>
+    /// The Smooth Terrain ground grid being downloaded from the host (protocol 34, docs/multiplayer.md "The ground"), for the loading
+    /// screen's progress; null when none is (the host's was here already, or the game has none).
+    /// </summary>
+    public GroundDownload? GroundDownload { get; private set; }
+    /// <summary>Whether this machine has a grid (memory or the cache); the tests make a client without it.</summary>
+    internal Func<byte[], bool> HasGround = I76.Formats.Assembly.GroundStore.Has;
+    /// <summary>The ground grids this client downloaded (the tests).</summary>
+    public int GroundDownloads { get; private set; }
+
+    /// <summary>The host's grid: ready at once if this machine has it (memory or the cache), else asked for.</summary>
+    private void OfferedGround(byte[] hash)
+    {
+        if (_peer is null) return;
+        _w.Clear();
+        if (HasGround(hash))
+        {
+            GroundDownload = null;
+            GroundRequest.WriteReady(_w, hash);
+        }
+        else
+        {
+            Log?.Invoke($"downloading the host's ground ({I76.Formats.Assembly.GroundHash.Short(hash)})");
+            GroundDownload = new GroundDownload(hash);
+            new GroundRequest(hash, 0).Write(_w);
+        }
+        _peer.Send(_w.Span, DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>A download whose check is done: ready if it checked out, else the join ends.</summary>
+    private void PollGround()
+    {
+        if (GroundDownload is not { Check: { IsCompleted: true } check } d) return;
+        GroundDownload = null;
+        string? why = check.IsCompletedSuccessfully ? check.Result : check.Exception?.InnerException?.Message ?? "the check failed";
+        if (why is not null) { Fail($"the host's ground failed its check ({why})"); return; }
+        GroundDownloads++;
+        Log?.Invoke($"the host's ground is here ({d.Total / 1024} KiB)");
+        if (_peer is null || State != ClientState.Connecting) return;
+        _w.Clear();
+        GroundRequest.WriteReady(_w, d.Hash);
+        _peer.Send(_w.Span, DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>The offered map is here (the install's own, or <paramref name="dir"/>, a checked download): the server seats us.</summary>

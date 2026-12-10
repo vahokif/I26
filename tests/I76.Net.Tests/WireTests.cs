@@ -14,8 +14,8 @@ public class WireTests
     [Fact]
     public void TheProtocolIs34()
     {
-        Assert.Equal(34, Protocol.Version);   // 34: the host's smoothed ground's fingerprint in the join accept (33: a kill told as a wreck made before the client joined (32: the Fuzz-Buster's warning and the restored cut specials; 31: the cars burning with napalm; 30: co-op poems; 29: a melee arena's own vehicles; 28: the host's Smooth Terrain; 27: the co-op lobby's rename, and the sim's portable maths)
-        Assert.Equal(25, I76.Sim.Save.SnapshotHeader.CurrentVersion);   // 25: the craters in the ground (24: the napalm burns; 23: a car's handguns by their file)
+        Assert.Equal(34, Protocol.Version);   // 34: the host's smoothed ground's fingerprint in the join accept, and its ground grid offered before the seat (33: a kill told as a wreck made before the client joined (32: the Fuzz-Buster's warning and the restored cut specials; 31: the cars burning with napalm; 30: co-op poems; 29: a melee arena's own vehicles; 28: the host's Smooth Terrain; 27: the co-op lobby's rename, and the sim's portable maths)
+        Assert.Equal(26, I76.Sim.Save.SnapshotHeader.CurrentVersion);   // 26: the ground grid's hash in the header (25: the craters in the ground; 24: the napalm burns; 23: a car's handguns by their file)
     }
 
     /// <summary>The host's ignition lock (protocol 23): the join accept's last byte and one of the listing's host rules; an older listing without them reads as off.</summary>

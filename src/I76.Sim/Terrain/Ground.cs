@@ -56,18 +56,51 @@ public sealed class TerrainGround(TerrainTiles tiles, Surface[] surfaces, Outsid
     public Func<DrawnGround>? DrawnSource { get; set; }
     private DrawnGround? _drawnMade;
 
-    /// <summary>The drawn ground the cars stand on while <see cref="Smooth"/>; null: the original's heightfield.</summary>
+    /// <summary>
+    /// Where Smooth Terrain's integer ground comes from (<see cref="GroundGrid"/>: the host's for a network client, else this machine's own,
+    /// built from the same surface once a map and kept), asked for the first time the ground turns smooth; null, or null from it (a map too
+    /// big to hold at once): the cars drive on <see cref="DrawnSource"/>'s float triangles instead.
+    /// </summary>
+    public Func<byte[]?, GroundGrid?>? GridSource { get; set; }
+
+    /// <summary>
+    /// The grid wanted, by hash (a network client's: the host's, from its join accept), handed to <see cref="GridSource"/>; set before the
+    /// ground first turns smooth. Null: this machine's own.
+    /// </summary>
+    public byte[]? GridHash { get; set; }
+    private GroundGrid? _gridMade;
+    private bool _gridAsked;
+
+    /// <summary>The integer ground the cars stand on while <see cref="Smooth"/>; null: the original's heightfield, or <see cref="Drawn"/>.</summary>
+    public GroundGrid? Grid { get; private set; }
+
+    /// <summary>The drawn ground the cars stand on while <see cref="Smooth"/> and there is no <see cref="Grid"/> (a map too big for one); null otherwise.</summary>
     public DrawnGround? Drawn { get; private set; }
 
     /// <summary>
-    /// Smooth Terrain (docs/deviations.md): height and normal are the modern look's drawn triangles (<see cref="DrawnGround"/>)
-    /// wherever the drawing has a chunk; elsewhere, and while off (the default), the original's heightfield and normal rule below.
-    /// The surface ids and the impassable flags stay the samples' either way.
+    /// Smooth Terrain (docs/deviations.md): height and normal are the modern look's drawn triangles, from the integer grid of them
+    /// (<see cref="Grid"/>; <see cref="Drawn"/>'s floats only where there is none) wherever the drawing has a chunk; elsewhere, and while off
+    /// (the default), the original's heightfield and normal rule below. The surface ids and the impassable flags stay the samples' either way.
     /// </summary>
     public bool Smooth
     {
-        get => Drawn is not null;
-        set => Drawn = value ? _drawnMade ??= DrawnSource?.Invoke() : null;
+        get => Grid is not null || Drawn is not null;
+        set
+        {
+            if (!value) { Grid = null; Drawn = null; return; }
+            if (!_gridAsked) { _gridAsked = true; _gridMade = GridSource?.Invoke(GridHash); }
+            Grid = _gridMade;
+            Drawn = Grid is null ? _drawnMade ??= DrawnSource?.Invoke() : null;
+        }
+    }
+
+    /// <summary>The smoothed ground's height and normal at (x, z): the grid's, else the drawn ground's; false off them (or with Smooth Terrain off).</summary>
+    private bool SmoothAt(double x, double z, out float height, out Vector3 normal)
+    {
+        if (Grid is { } g) return g.TryQuery(x, z, out height, out normal);
+        if (Drawn is { } d) return d.TryQuery(x, z, out height, out normal);
+        height = 0; normal = Vector3.UnitY;
+        return false;
     }
 
     public static Surface[] ReadSurfaces(WorldSettings w)
@@ -114,7 +147,7 @@ public sealed class TerrainGround(TerrainTiles tiles, Surface[] surfaces, Outsid
     /// <summary>Bilinear, floor of the sample coordinate, times 0.1 (or the drawn ground's, <see cref="Smooth"/>), and the craters.</summary>
     public float Height(double x, double z)
     {
-        float h = Drawn is { } d && d.TryQuery(x, z, out float dh, out _) ? dh : OriginalHeight(x, z);
+        float h = SmoothAt(x, z, out float dh, out _) ? dh : OriginalHeight(x, z);
         return Craters.Count == 0 ? h : h + Craters.Height(x, z);
     }
 
@@ -161,7 +194,7 @@ public sealed class TerrainGround(TerrainTiles tiles, Surface[] surfaces, Outsid
 
     private Vector3 BaseNormal(double x, double z)
     {
-        if (Drawn is { } d && d.TryQuery(x, z, out _, out var dn)) return dn;
+        if (SmoothAt(x, z, out _, out var dn)) return dn;
         bool inRange = InRange(x, z);
         if (!inRange && Flat(x, z)) return Vector3.UnitY;
         double fx = Scale * x, fz = Scale * z;
@@ -184,7 +217,7 @@ public sealed class TerrainGround(TerrainTiles tiles, Surface[] surfaces, Outsid
 
     public (float Height, Vector3 Normal) Query(double x, double y, double z)
     {
-        if (Drawn is not { } d || !d.TryQuery(x, z, out float h, out var n)) return (Height(x, z), Normal(x, z));
+        if (!SmoothAt(x, z, out float h, out var n)) return (Height(x, z), Normal(x, z));
         if (Craters.Count > 0 && Craters.Offset(x, z, out float ch, out float gx, out float gz)) { h += ch; n = Craters.Tilt(n, gx, gz); }
         return (h, n);
     }

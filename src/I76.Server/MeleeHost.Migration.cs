@@ -74,6 +74,7 @@ public sealed partial class MeleeHost
         }
         if (Mode is CoopMode co && h.Build.Coop is { } seatCars) co.AdoptCars(seatCars.Cars);
         var res = Session.Restore(state);
+        if (res.GroundMismatch is { } gm) Log?.Invoke($"host migration: {gm}");
         if (Options.Observe) ObserveScenery();
         _seats.Clear();
         foreach (var (actor, d) in Mode.Restore(Session.Drivers, names ?? new Dictionary<int, string>()))

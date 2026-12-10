@@ -109,6 +109,7 @@ public partial class Main
             }
             (host, port) = ("127.0.0.1", _net.Server!.Port);
             if (_net.Server.MapNote is { } mapNote) GD.Print($"listen server: {mapNote}");
+            if (_net.Server.GroundNote is { } groundNote) GD.Print($"listen server: {groundNote}");
             // --anet / the host form's server: listed there, and the hole punch answered for the joiners it introduces
             var anet = new List<(string, int)>();
             foreach (var a in _opt.AnetServers)
@@ -178,6 +179,16 @@ public partial class Main
                 t0 = Time.GetTicksMsec();
             }
             else if (state != ClientState.Connecting) break;
+            // the host's Smooth Terrain ground (docs/multiplayer.md "The ground"): downloaded before the seat, not counted either
+            if (state == ClientState.Connecting && _net.Client.GroundDownload is { } gd)
+            {
+                if (loading is not null)
+                    loading.Status = gd.Total == 0 ? "Waiting for the host's ground. Esc cancels."
+                        : $"Downloading the host's ground: {gd.Received * 100 / gd.Total}% ({gd.Received / 1024} of {gd.Total / 1024} KiB). Esc cancels.";
+                if (Input.IsKeyPressed(Key.Escape)) _net.Client.Fail("the ground download was cancelled");
+                t0 = Time.GetTicksMsec();
+                stage = null;
+            }
             // an invite-only game: the host is asked (the server turns the join away after 30 s), which does not count either
             if (state == ClientState.Connecting && _net.Client.WaitingForHost && waited++ < 40 * 60) t0 = Time.GetTicksMsec();
             if (state == ClientState.Connecting && _net.Client.Stage != stage)

@@ -13,7 +13,7 @@ namespace I76.Cli;
 /// mission whose surface is another's (the same terrain, seeds, roads and objects) is read once. --top N lists each mission's N lips
 /// changed most; --csv FILE writes every lip; --off-csv FILE every sharp ramp's lip vertex whose jump is off, held or not.
 /// --kickers FILE writes every lip sample Smooth Terrain reads (TerrainSurface.LipSamples: on slanted ground, a straight run's, a
-/// kicker's or a slanted rim's tooth), --kick-dump DIR the samples of each map with a slanted lip, --kick-only only those.
+/// kicker's or a slanted rim's tooth), --kick-dump DIR the samples of each map with a slanted lip, --kick-only only those. --grid reads the drawn ground as the cars drive on it, the integer grid (GroundGrid).
 /// </summary>
 public static class JumpSurvey
 {
@@ -37,6 +37,7 @@ public static class JumpSurvey
             foreach (var d in new[] { "miss16", "addon" }.Select(m => Path.Combine(except, m)).Where(Directory.Exists))
                 foreach (var f in Directory.EnumerateFiles(d)) skip.Add(Path.GetFileName(f));
         bool missOnly = argv.Remove("--miss16");
+        bool onGrid = argv.Remove("--grid");   // the drawn ground as the cars drive on it: the integer grid (GroundGrid, 1 mm)
         var names = argv.Skip(1).Where(a => !a.StartsWith("--")).ToList();
         var files = names.Count > 0 ? names.Select(n => install.FindMission(n) ?? throw new FileNotFoundException(n)).ToList()
             : new[] { install.MissionDir, missOnly ? null : install.AddonDir }.Where(d => d is not null).Select(d => d!).Distinct()
@@ -97,7 +98,7 @@ public static class JumpSurvey
             }
             var ground = new DrawnGround(surf, w.Terrain) { MaxPages = 2048 };
             var original = GroundReach.Original(w.Terrain, rect);
-            var dr = GroundReach.Drawn(ground, rect);
+            var dr = onGrid ? GroundReach.Drawn(GroundGrid.Build(ground, w.Terrain), rect) : GroundReach.Drawn(ground, rect);
             var drawn = new GroundReach.Grid(dr.X0, dr.Z0, dr.W, dr.H, dr.Y.Select((v, k) => float.IsNaN(original.Y[k]) ? float.NaN : v).ToArray());
             var reach = GroundReach.Reach(original, TerrainSurface.Seeds(w).ToList(), TerrainSurface.Links(w));
             if (profile is not null)

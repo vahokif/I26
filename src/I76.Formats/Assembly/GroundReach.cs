@@ -67,6 +67,10 @@ public static class GroundReach
     public static Grid Drawn(DrawnGround g, (int X0, int Z0, int W, int H) r) => Make(r, (i, j) =>
         g.TryQuery((r.X0 + (double)i / PerSample) * TerrainSurface.Spacing, (r.Z0 + (double)j / PerSample) * TerrainSurface.Spacing, out float y, out _) ? y : float.NaN);
 
+    /// <summary>The same ground as integers (<see cref="GroundGrid.TryQuery"/>: the cars' own with Smooth Terrain), NaN where it has none.</summary>
+    public static Grid Drawn(GroundGrid g, (int X0, int Z0, int W, int H) r) => Make(r, (i, j) =>
+        g.TryQuery((r.X0 + (double)i / PerSample) * TerrainSurface.Spacing, (r.Z0 + (double)j / PerSample) * TerrainSurface.Spacing, out float y, out _) ? y : float.NaN);
+
     /// <summary>
     /// The squares a car stands on (indexed by their low corner's vertex): 2 × 2 quads (2.5 m, about a car's width) whose four 1.25 m
     /// quads are no steeper than <see cref="Climb"/> anywhere (the gradient at each corner from the two edges meeting there), and each

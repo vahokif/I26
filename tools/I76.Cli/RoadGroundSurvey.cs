@@ -11,7 +11,7 @@ namespace I76.Cli;
 /// vertex of the finest level of detail (1.25 m) inside a ribbon, per mission: how many, how many on cells steeper than a car climbs
 /// (<see cref="TerrainSurface.WallGradient"/>), the worst |drawn - original| and where, its 99th percentile, and how many stand off by
 /// more than 10 cm. Every mission of the install with none named (a map too big to hold at once is skipped: its surface is seedless).
-/// --line x0,z0,x1,z1,step (metres) instead prints the original's and the drawn heights along a line.
+/// --grid reads the drawn ground as the cars drive on it, the integer grid (GroundGrid). --line x0,z0,x1,z1,step (metres) instead prints the original's and the drawn heights along a line.
 /// </summary>
 public static class RoadGroundSurvey
 {
@@ -22,6 +22,7 @@ public static class RoadGroundSurvey
         int li = argv.IndexOf("--line");
         string? line = li > 0 ? argv[li + 1] : null;
         if (li > 0) argv.RemoveRange(li, 2);
+        bool onGrid = argv.Remove("--grid");   // the drawn ground as the cars drive on it: the integer grid (GroundGrid, 1 mm)
         var names = argv.Skip(1).Where(a => !a.StartsWith("--")).ToList();
         var files = names.Count > 0 ? names.Select(n => install.FindMission(n) ?? throw new FileNotFoundException(n)).ToList()
             : new[] { install.MissionDir, install.AddonDir }.Where(d => d is not null).Select(d => d!).Distinct()
@@ -36,6 +37,8 @@ public static class RoadGroundSurvey
             var roads = TerrainSurface.Roads(w);
             if (roads.Count == 0) continue;
             if (ModernTerrain.Of(w, smooth: true).Make() is not TerrainSurface surf) continue;
+            var grid = onGrid ? GroundGrid.Build(new DrawnGround(surf, w.Terrain), w.Terrain) : null;
+            double Drawn(double fx, double fz) => grid is not null && grid.TryQuery(fx * TerrainSurface.Spacing, fz * TerrainSurface.Spacing, out float gy, out _) ? gy : surf.Point(fx, fz, out _).Y;
             if (line is not null)
             {
                 // --line x0,z0,x1,z1,step (metres): the original's and the drawn heights along it
@@ -69,7 +72,7 @@ public static class RoadGroundSurvey
                         int sx = (int)Math.Floor(i / 4.0), sz = (int)Math.Floor(j / 4.0);
                         if (w.Terrain.Sample(sx, sz) is null || w.Terrain.Sample(sx + 1, sz + 1) is null) continue;
                         double fx = i / 4.0, fz = j / 4.0;
-                        double d = Math.Abs(surf.Point(fx, fz, out _).Y - w.BilinearHeight(fx * 5, fz * 5));
+                        double d = Math.Abs(Drawn(fx, fz) - w.BilinearHeight(fx * 5, fz * 5));
                         devs.Add(d);
                         if (!Gentle(w, sx, sz)) steep++;
                         if (d > worst) { worst = d; at = $"{fx * 5:0},{fz * 5:0}"; }

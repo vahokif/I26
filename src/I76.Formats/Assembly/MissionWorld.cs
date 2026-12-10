@@ -137,6 +137,13 @@ public sealed class MissionWorld
     public Func<ITerrainSurface?>? ModernSurfaceSource { get; set; }
 
     /// <summary>
+    /// The ground grid the cars drive on with Smooth Terrain, by its hash (<see cref="GroundGrid"/>), when it is not this machine's own: a
+    /// network client's is the host's (downloaded at the join, <see cref="GroundStore"/>), a successor's after a host migration too. Null:
+    /// this machine's own, built from its surface (single player, a host).
+    /// </summary>
+    public byte[]? GroundHash { get; set; }
+
+    /// <summary>
     /// Which terrain the modern look draws (<see cref="ModernTerrain"/>): Smooth Terrain's smoothed surface, which the cars then drive on,
     /// or (false, the default) the classic one over the grid they drive on. Set by the game before the surface is first made: the rule
     /// the mission is played by (Play Options', the host's, a restored snapshot's).

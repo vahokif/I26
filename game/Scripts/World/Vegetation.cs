@@ -852,6 +852,21 @@ public partial class VegetationNode : Node3D, ICraterAware
         Update(eye, attachAll: false);
     }
 
+    // I76_VEG_STATS: the chunks placed while driving since the last stats line, and how long each took on its worker
+    private long _placedN, _placedTicks, _placedMax;
+    private void PlacedTook(long ticks)
+    {
+        System.Threading.Interlocked.Increment(ref _placedN);
+        System.Threading.Interlocked.Add(ref _placedTicks, ticks);
+        long m;
+        while (ticks > (m = System.Threading.Interlocked.Read(ref _placedMax)) && System.Threading.Interlocked.CompareExchange(ref _placedMax, ticks, m) != m) { }
+    }
+    private string PlacedStats()
+    {
+        long n = System.Threading.Interlocked.Exchange(ref _placedN, 0), t = System.Threading.Interlocked.Exchange(ref _placedTicks, 0), m = System.Threading.Interlocked.Exchange(ref _placedMax, 0);
+        return n == 0 ? "none placed" : $"{n} placed, {t / (double)n / System.TimeSpan.TicksPerMillisecond:0.0} ms each, {m / (double)System.TimeSpan.TicksPerMillisecond:0.0} at most";
+    }
+
     private void Update(System.Numerics.Vector3 eye, bool attachAll)
     {
         // new chunks a little beyond the reach, so they are placed before they fade in; the nearest first (a camera cut leaves many to do).
@@ -871,8 +886,13 @@ public partial class VegetationNode : Node3D, ICraterAware
             System.Threading.Interlocked.Increment(ref _jobs);
             c.Job = Task.Run(() =>
             {
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 try { return Place(c); }
-                finally { System.Threading.Interlocked.Decrement(ref _jobs); _done.Enqueue(c); }
+                finally
+                {
+                    System.Threading.Interlocked.Decrement(ref _jobs); _done.Enqueue(c);
+                    if (StatsOn) PlacedTook(System.Diagnostics.Stopwatch.GetElapsedTime(t0).Ticks);
+                }
             });
         }
         int attached = 0;
@@ -929,7 +949,7 @@ public partial class VegetationNode : Node3D, ICraterAware
                                 }
                     GD.Print($"vegetation probe: {layer} {inRect}");
                 }
-            GD.Print($"vegetation stats: eye {eye.X:0} {eye.Y:0} {eye.Z:0}: {Instances} plants attached in {_chunks.Count} chunks, {nodes} nodes; by tier {tiers[0]} / {tiers[1]} / {tiers[2]}; {_chunks.Values.Count(c => !c.Drawn)} chunks not drawn" + (_tumble is { } tw ? $"; {tw.Stats}" : ""));
+            GD.Print($"vegetation stats: eye {eye.X:0} {eye.Y:0} {eye.Z:0}: {Instances} plants attached in {_chunks.Count} chunks, {nodes} nodes; by tier {tiers[0]} / {tiers[1]} / {tiers[2]}; {_chunks.Values.Count(c => !c.Drawn)} chunks not drawn, {_chunks.Values.Count(c => !c.Attached && ChunkDistance(c.Cx, c.Cz, c.Layer, eye) <= Reach(c.Layer))} in reach being placed; {PlacedStats()}" + (_tumble is { } tw ? $"; {tw.Stats}" : ""));
         }
     }
 }

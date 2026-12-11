@@ -952,6 +952,7 @@ public partial class TerrainNode : Node3D
         if (!Levelled) { if (Editing) PumpEdits(); PumpCraters(); if (ModernAttached) Warm(); if (Audit) AuditGround(); return; }
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         UpdateLevels(force: false);
+        PagesAhead(delta);
         if (Editing) PumpEdits();
         PumpCraters();
         I76.Game.Boot.FrameProfiler.TerrainUpdateMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
@@ -966,6 +967,27 @@ public partial class TerrainNode : Node3D
                 $"frame: {Engine.GetFramesPerSecond()} fps, {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / 1000:0}k primitives, " +
                 $"{Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} draws, process {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0} ms");
         }
+    }
+
+    private static readonly bool PagesAheadOn = System.Environment.GetEnvironmentVariable("I76_PAGES_AHEAD") != "0";
+    private System.Numerics.Vector3? _aheadEye;
+
+    /// <summary>
+    /// The smoothed surface's finest pages (DrawnGround) where the camera is heading, made in the background before the plants and the
+    /// meshes ask for them (they read the same pages). The simulation used to make them for its cars while they drove on the float pages;
+    /// on the ground grid it reads none, and a plant chunk or a finest mesh made its own pages (a cold shrub chunk ~0.1 s of its worker, ~2 ms
+    /// on made pages).
+    /// I76_PAGES_AHEAD=0 leaves it out (A/B).
+    /// </summary>
+    private void PagesAhead(double delta)
+    {
+        if (!PagesAheadOn || Surface is not TerrainSurface s || DrawnGround.Of(s) is not { } pages || delta <= 0) return;
+        var e = Eye;
+        double vx = 0, vz = 0;
+        if (_aheadEye is { } was) { vx = (e.X - was.X) / delta; vz = (e.Z - was.Z) / delta; }
+        if (vx * vx + vz * vz > 150.0 * 150.0) vx = vz = 0;   // a camera cut, not a speed
+        _aheadEye = e;
+        pages.AheadOf(e.X, e.Z, vx, vz);
     }
 
     private static readonly bool Audit = System.Environment.GetEnvironmentVariable("I76_TERRAIN_AUDIT") == "1";

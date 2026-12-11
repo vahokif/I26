@@ -105,15 +105,16 @@ public partial class GroundClutterView : Node3D
     private I76.Sim.Terrain.TerrainGround? _ground;
 
     /// <summary>
-    /// The bilinear ground, the outside ground's past the map's tiles (TerrainGround.Height, as the cars stand on it); with Smooth Terrain on
-    /// the smoothed ground the 1997 look then draws (Drawn1997.Smooth).
+    /// The bilinear ground, the outside ground's past the map's tiles (TerrainGround.Height, as the cars stand on it), with the craters the
+    /// terrain draws (the Craterizer's); with Smooth Terrain on the smoothed ground the 1997 look then draws (Drawn1997.Smooth, craters and all).
     /// </summary>
     private double Height(double x, double z)
     {
         if (Drawn1997.Smooth(_world!, x, z) is { } h) return h;
-        if (_world!.Outside is null) return _world.BilinearHeight(x, z);
+        float craters = TerrainNode.Of(_world!)?.Craters?.Height(x, z) ?? 0;
+        if (_world!.Outside is null) return _world.BilinearHeight(x, z) + craters;
         _ground ??= new I76.Sim.Terrain.TerrainGround(_world.Terrain, new I76.Sim.Terrain.Surface[8], _world.Outside);
-        return _ground.Height(x, z);
+        return _ground.Height(x, z) + craters;
     }
 
     private int Surface(double x, double z)

@@ -50,16 +50,17 @@ public partial class TerrainNode
 
     private Task<Streamed> StartJob(int x0, int z0)
     {
-        var world = _world!; var surf = Surface!; var prepare = PrepareChunk;
+        // (a chunk streamed in after a crater was made has it in both looks, as RefreshCraters makes the chunks already in)
+        var world = _world!; var surf = Surface!; var prepare = PrepareChunk; var craters = Craters;
         return Task.Run(async () =>
         {
             await surf.Ready(x0, z0);
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             prepare?.Invoke(x0, z0);
             long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-            var arrays = FaithfulArrays(world, x0, z0);
+            var arrays = FaithfulArrays(world, x0, z0, craters);
             long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
-            var coarse = TerrainLodMesh.Build(surf, x0, z0, TerrainLodMesh.Levels - 1);
+            var coarse = TerrainLodMesh.Build(surf, x0, z0, TerrainLodMesh.Levels - 1, craters);
             var (lo, hi) = surf.HeightRange(x0, z0, Chunk);
             long t3 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (Dbg)

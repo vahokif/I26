@@ -25,15 +25,18 @@ public partial class CombatEffectsTests
     /// <summary>
     /// A Craterizer bomb dropped in a network melee (the Craterizer, docs/deviations.md): the server blows it and stamps the crater; the
     /// client hears of it by the blast's impact alone (no message of its own) and stamps the same crater in its copy of the arena, so
-    /// its own car's prediction drives on the same ground: the two grounds agree to the bit round it.
+    /// its own car's prediction drives on the same ground: the two grounds agree to the bit round it. With Smooth Terrain both stand on
+    /// the host's ground grid, the crater on it: the ground in the bowl is the grid's less the crater's depth.
     /// </summary>
-    [Fact]
-    public void AClientStampsTheServersCrater()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AClientStampsTheServersCrater(bool smooth)
     {
         if (HostTests.InstallDir is not { } install) return;
         var vfs = new AssetVfs(new GameInstall(install));
         var def = GizmoDef.Read(CutWeapons.CraterizerFile, vfs.Read(CutWeapons.CraterizerFile))!;
-        var host = new MeleeHost(new ServerOptions { Install = install, Arena = "m01", Seed = 3 });
+        var host = new MeleeHost(new ServerOptions { Install = install, Arena = "m01", Seed = 3, SmoothTerrain = smooth });
         var seat = host.Join("a", "vppirna1.vcf", 0);
         var c = Connect(host, seat, HostTests.Mirror("m01"));
         var rig = new Rig(host, late: 4);
@@ -56,6 +59,13 @@ public partial class CombatEffectsTests
                 double x = crater.X + dx, z = crater.Z + dz;
                 Assert.Equal(host.Setup.World.Ground.Query(x, 200, z), c.Mirror.Setup.World.Ground.Query(x, 200, z));
             }
+        var grid = I76.Sim.SimWorld.TerrainOf(c.Mirror.Setup.World.Ground)!.Grid;
+        Assert.Equal(smooth, grid is not null);
+        if (grid is not null)
+        {
+            Assert.True(grid.TryQuery(crater.X, crater.Z, out float bare, out _));
+            Assert.Equal(bare - Combat.CraterDepth, c.Mirror.Setup.World.Ground.Query(crater.X, 200, crater.Z).Height, 3);
+        }
         output.WriteLine($"crater at {crater.X:0.00}, {crater.Z:0.00} on the server and the client");
     }
 

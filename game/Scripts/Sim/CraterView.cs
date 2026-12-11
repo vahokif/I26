@@ -30,6 +30,7 @@ public partial class CraterView : Node3D
     private int _version = -1;
     private readonly Dictionary<int, Crater> _shown = [];
     private readonly Dictionary<int, GroundMark> _scorch = [];
+    private System.Numerics.Vector3 _scorchOrigin;
     private static Texture2D? _scorchTex;
     // the scorch's picture, baked off the main thread when the view is made (it takes a tenth of a second)
     private static System.Threading.Tasks.Task<Image>? _scorchBake;
@@ -41,6 +42,14 @@ public partial class CraterView : Node3D
     public override void _Process(double delta)
     {
         Bombs(delta);
+        // the scorches are laid once in this node's space, the origin's: when the origin moves (Main's rebase, the car 2 km from it) they go with the world
+        var o = Origin();
+        if (o != _scorchOrigin && _scorch.Count > 0)
+        {
+            var shift = Coords.ToGodot(_scorchOrigin - o);
+            foreach (var m in _scorch.Values) m.Position += shift;
+        }
+        _scorchOrigin = o;
         // the scorch's texture made as soon as its picture is baked, not in the frame of the first blast
         if (_scorchTex is null && _scorchBake is { IsCompletedSuccessfully: true } baked) _scorchTex = ImageTexture.CreateFromImage(baked.Result);
         if (Combat.World.Craters is not { } craters) return;

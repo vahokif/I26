@@ -87,6 +87,47 @@ public class SmoothTerrainTests(ITestOutputHelper output)
         Assert.Equal(bare.Height(p.X + 40, p.Z + 25), t.Height(p.X + 40, p.Z + 25));
     }
 
+    /// <summary>
+    /// A Craterizer's crater is in the ground the cars stand on with Smooth Terrain (the grid's height and normal with the crater on top,
+    /// Query through the mission's ground as Height and Normal), deepest in its middle, nothing past its foot; and back to the grid's
+    /// own once it is gone; a savestate carries it.
+    /// </summary>
+    [Fact]
+    public void ACraterIsInTheGridsGround()
+    {
+        if (InstallDir is null) return;
+        var (setup, _) = Build("t01", smooth: true);
+        var t = Terrain(setup);
+        var grid = t.Grid!;
+        var p = setup.World.Player!.Pos;
+        double x = p.X + 12.3, z = p.Z + 20.6;
+        Assert.True(grid.TryQuery(x, z, out float h0, out var n0));
+        Assert.True(grid.TryQuery(x + 3, z, out float hs, out var ns));
+        float far = t.Height(x + 40, z);
+        Assert.Equal((h0, n0), setup.World.Ground.Query(x, h0 + 0.5, z));
+        var c = I76.Sim.Weapons.Combat.StampCrater(setup.World.Craters, new System.Numerics.Vector3((float)x, h0, (float)z), true);
+        Assert.NotNull(c);
+        Assert.Same(t.Craters, setup.World.Craters);
+        var (h1, n1) = setup.World.Ground.Query(x, h0 + 0.5, z);
+        Assert.Equal(h0 - I76.Sim.Weapons.Combat.CraterDepth, h1, 3);
+        Assert.Equal(h1, t.Height(x, z));
+        Assert.Equal(h1, setup.World.Ground.BareHeight(x, z));
+        Assert.Equal(far, t.Height(x + 40, z));
+        // the bowl's side leans toward the middle
+        var side = setup.World.Ground.Query(x + 3, hs + 0.5, z).Normal;
+        Assert.True(side.X < ns.X - 0.2f, $"{side} against {ns}");
+        Assert.Equal(side, t.Normal(x + 3, z));
+        output.WriteLine($"t01 grid {h0:0.000} -> {h1:0.000}, side normal {ns} -> {side}");
+        // a savestate carries it onto a fresh build's grid
+        var snap = new SimSession(setup).Snapshot();
+        var (fresh, _) = Build("t01", smooth: true);
+        new SimSession(fresh).Restore(snap);
+        Assert.Equal(setup.World.Craters!.Stamps, fresh.World.Craters!.Stamps);
+        Assert.Equal((h1, n1), fresh.World.Ground.Query(x, h0 + 0.5, z));
+        setup.World.Craters!.Clear();
+        Assert.Equal((h0, n0), setup.World.Ground.Query(x, h0 + 0.5, z));
+    }
+
     private static readonly MeleeRules Network = new() { Network = true };
 
     private static (SimSession Session, MissionSetup Setup) Melee(bool smooth)

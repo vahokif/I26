@@ -418,6 +418,9 @@ public partial class TerrainNode : Node3D
         _coarse = []; _range = [];
         ModernAttached = true;
         if (_deferred) _deferred = false; else UseModern(_modern);
+        // the coarsest levels were made without the craters (a mission started in the 1997 look and blasted before the switch): made again
+        if (Craters is { Count: > 0 } craters)
+            foreach (var c in craters.Stamps) RefreshCraters(c.X - c.Reach, c.Z - c.Reach, c.X + c.Reach, c.Z + c.Reach);
     }
 
     /// <summary>Each chunk's neighbours (up to four).</summary>
@@ -904,7 +907,7 @@ public partial class TerrainNode : Node3D
     private int _frames;
 
     private Task? _warm;
-    private (ChunkState C, int L)[] _warmTodo = [];
+    private (ChunkState C, int L, int Ver)[] _warmTodo = [];
     private TerrainLodMesh[] _warmBuilt = [];
     private int _warmTick;
 
@@ -919,7 +922,9 @@ public partial class TerrainNode : Node3D
         {
             if (!_warm.IsCompleted) return;
             if (!_warm.IsFaulted)
-                for (int i = 0; i < _warmTodo.Length; i++) _warmTodo[i].C.Lod[_warmTodo[i].L] ??= _warmBuilt[i].ToMesh();
+                // (not one a crater made since has made stale: RefreshCraters moved its version on)
+                foreach (var ((c, l, ver), i) in _warmTodo.Select((t, i) => (t, i)))
+                    if (c.Ver == ver && c.Lod[l] is null) { c.Lod[l] = _warmBuilt[i].ToMesh(); c.BuiltVer[l] = ver; }
             _warm = null; _warmTick = 19;   // go on at once if there was something
             return;
         }
@@ -929,7 +934,7 @@ public partial class TerrainNode : Node3D
         foreach (var c in _chunks)
             for (int l = 0; l < TerrainLodMesh.Levels - 1; l++)
                 if (c.Distance > Range[l] + Evict[l]) c.Lod[l] = null;
-        var todo = _chunks.Where(c => c.Lod[c.Want] is null).OrderBy(c => c.Distance).Take(12).Select(c => (c, c.Want)).ToArray();
+        var todo = _chunks.Where(c => c.Lod[c.Want] is null).OrderBy(c => c.Distance).Take(12).Select(c => (c, c.Want, c.Ver)).ToArray();
         if (todo.Length == 0) return;
         var built = new TerrainLodMesh[todo.Length];
         var surf = Surface;
@@ -1031,7 +1036,7 @@ public partial class TerrainNode : Node3D
     {
         if (Surface is null || GetViewport()?.GetCamera3D() is not { } cam) yield break;
         ComputeWants(cam);
-        var todo = _chunks.Where(c => c.Lod[c.Want] is null).Select(c => (C: c, L: c.Want)).ToArray();
+        var todo = _chunks.Where(c => c.Lod[c.Want] is null).Select(c => (C: c, L: c.Want, Ver: c.Ver)).ToArray();
         var built = new TerrainLodMesh[todo.Length];
         var surf = Surface;
         var work = MissionBuilder.Background(() => Parallel.For(0, todo.Length, i => built[i] = TerrainLodMesh.Build(surf, todo[i].C.X0, todo[i].C.Z0, todo[i].L, Craters)));
@@ -1039,7 +1044,8 @@ public partial class TerrainNode : Node3D
         if (work.IsFaulted) throw work.Exception!.GetBaseException();
         for (int i = 0; i < todo.Length; i++)
         {
-            todo[i].C.Lod[todo[i].L] ??= built[i].ToMesh();
+            var (c, l, ver) = todo[i];
+            if (c.Ver == ver && c.Lod[l] is null) { c.Lod[l] = built[i].ToMesh(); c.BuiltVer[l] = ver; }   // (not one a crater made since)
             if (i % 3 == 2) yield return null;
         }
     }

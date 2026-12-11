@@ -29,6 +29,9 @@ public sealed record SceneNode(string Name, string Parent, Transform Transform)
 
 public sealed record Location(string Tag, int Index, Transform Transform);
 
+/// <summary>A piece of a structure's node (<see cref="Bwd2File.ChunkPieces"/>): its geometry's name and its place in the placement's frame.</summary>
+public sealed record ChunkPiece(string Node, string Name, Transform Transform, System.Numerics.Vector3 HalfExtents);
+
 /// <summary>A vehicle's VGEO slots (<see cref="Bwd2File.VgeoStates"/>): <see cref="PerGroup"/> per (detail, state) group.</summary>
 public sealed record VehicleStates(int PerGroup, (SceneNode Node, int Type)?[] Slots)
 {
@@ -337,6 +340,34 @@ public sealed class Bwd2File
             if (name.Length == 0 || name.Equals(NullName, StringComparison.OrdinalIgnoreCase)) continue;
             yield return (name, q, count > 0 ? first + i % count * stride : q);
         }
+    }
+
+    /// <summary>
+    /// A .sdf's SCHK chunks: each names a node and lists up to ten pieces it breaks into, every piece a record laid out as
+    /// an SGEO one (name, rotation and translation in the placement's frame, half extents at +0x50). The engine registers
+    /// them on the node at load, with their bounds centred on the piece's own origin; when the node is destroyed each
+    /// piece is thrown as a loose object with its own geometry (the piece's name + .geo). Empty without SCHK.
+    /// </summary>
+    public List<ChunkPiece> ChunkPieces()
+    {
+        var o = new List<ChunkPiece>();
+        int stride = GeoStride["SGEO"];
+        foreach (var c in All("SCHK"))
+        {
+            if (c.PayloadSize < NodeName + 4) continue;
+            var node = Bin.CStr(Data, c.PayloadOffset, NodeName);
+            int n = (int)Math.Min(Bin.U32(Data, c.PayloadOffset + NodeName), 10u);
+            for (int k = 0; k < n; k++)
+            {
+                int q = c.PayloadOffset + NodeName + 4 + k * stride;
+                if (q + stride > c.Offset + c.Size) break;
+                var name = Bin.CStr(Data, q, NodeName);
+                if (name.Length == 0) continue;
+                var he = Bin.F32s(Data, q + 0x50, 3);
+                o.Add(new ChunkPiece(node, name, ReadTransform(Data, q + NodeName), new System.Numerics.Vector3(he[0], he[1], he[2])));
+            }
+        }
+        return o;
     }
 
     /// <summary>A .sdf's SGEO records whose node has any of these flags (+0x60, <see cref="SgeoRecords"/>), by name.</summary>

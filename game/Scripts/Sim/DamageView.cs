@@ -10,9 +10,10 @@ namespace I76.Game.Sim;
 /// conditions zone by zone (front BDYF/HLGT, rear BDYB/TLGT, sides BDYM,
 /// top BDYT; DamageTextures.Condition of the zone's level, a dead car the worst
 /// there is) and the zone's face slots their damage textures (DamageTextures.Frame), destroyed
-/// structures turn into their 'A' parts or vanish, flung wheels and chunks
-/// tumble as debris (Godot physics, visual only), knocked-off signs fly as the
-/// original's thrown pieces (ThrownPiece), tyres pop, cars explode.
+/// structures turn into their 'A' parts or vanish, flung wheels tumble as debris
+/// (Godot physics, visual only); knocked-off signs, the pieces a destroyed node
+/// breaks into (its SCHK list) and the CHUNK1/CHUNK2 debris fly as the original's
+/// thrown pieces (ThrownPiece); tyres pop, cars explode.
 /// </summary>
 public partial class DamageView : Node3D
 {
@@ -26,8 +27,8 @@ public partial class DamageView : Node3D
     public Assets.AudioBank? Audio { get; init; }
     public I76.Sim.Terrain.IGround? Ground { get; init; }
     private readonly List<(RigidBody3D Body, double Until)> _debris = [];
-    /// <summary>Placements thrown whole (a knocked-off sign), each flown by its ThrownPiece.</summary>
-    private readonly List<(Node3D Node, ThrownPiece Piece, string Name)> _thrown = [];
+    /// <summary>Loose pieces, each flown by its ThrownPiece: placements thrown whole (a knocked-off sign, named and logged), a destroyed node's pieces and the CHUNK debris.</summary>
+    private readonly List<(Node3D Node, ThrownPiece Piece, string? Name)> _thrown = [];
     private readonly DebrisTable _debrisTable = new();
     private readonly HashSet<ThrownPiece> _rested = [];
     /// <summary>The modern look's fire on each burning wreck (WreckFire), until it has burnt out or the car is renewed.</summary>
@@ -291,10 +292,12 @@ public partial class DamageView : Node3D
             _warmStructures.Add(mi);
             yield return null;
         }
-        int before = _debris.Count;
+        int before = _debris.Count, thrown = _thrown.Count;
         Throw(Coords.ToGame(at) + Origin(), System.Numerics.Vector3.Zero);
         for (int i = before; i < _debris.Count; i++) _warmStructures.Add(_debris[i].Body);
         _debris.RemoveRange(before, _debris.Count - before);
+        for (int i = thrown; i < _thrown.Count; i++) _warmStructures.Add(_thrown[i].Node);
+        _thrown.RemoveRange(thrown, _thrown.Count - thrown);
     }
 
     private readonly List<Node3D> _warmStructures = [];
@@ -444,13 +447,97 @@ public partial class DamageView : Node3D
         p.Start();
     }
 
-    private void Throw(System.Numerics.Vector3 at, System.Numerics.Vector3 vel, Mesh? mesh = null)
+    /// <summary>
+    /// A piece of debris as the original throws it: CHUNK1 or CHUNK2 (chunk1.geo, chunk2.geo; the original picks by rand()'s
+    /// low bit) standing square at <paramref name="at"/>, flown by <see cref="ThrownPiece"/> from <paramref name="vel"/> with the
+    /// table's jitter and spin, for 15 s. A box without the data's geometry.
+    /// </summary>
+    private void Throw(System.Numerics.Vector3 at, System.Numerics.Vector3 vel)
     {
-        var body = new RigidBody3D { Position = G(at) + new Vector3(0, 0.8f, 0), LinearVelocity = Coords.ToGodot(vel), AngularVelocity = new Vector3(3, 5, 2) };
-        body.AddChild(new MeshInstance3D { Mesh = mesh ?? _chunk, MaterialOverride = mesh is null ? _chunkMat : null });
-        body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.4f, 0.4f, 0.4f) } });
-        AddChild(body);
-        _debris.Add((body, _t + 6));
+        if (ChunkMesh(GD.Randi() % 2 == 1 ? "CHUNK1" : "CHUNK2") is not { } chunk)
+        {
+            var body = new RigidBody3D { Position = G(at) + new Vector3(0, 0.8f, 0), LinearVelocity = Coords.ToGodot(vel), AngularVelocity = new Vector3(3, 5, 2) };
+            body.AddChild(new MeshInstance3D { Mesh = _chunk, MaterialOverride = _chunkMat });
+            body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.4f, 0.4f, 0.4f) } });
+            AddChild(body);
+            _debris.Add((body, _t + 6));
+            return;
+        }
+        Fly(chunk.Mesh, at, I76.Sim.Math.Rows.Identity, chunk.Pivot, vel, null);
+    }
+
+    /// <summary>A piece flown by <see cref="ThrownPiece"/>: its mesh in its own frame, standing at <paramref name="origin"/> turned by <paramref name="rot"/>.</summary>
+    private void Fly(Mesh mesh, System.Numerics.Vector3 origin, I76.Sim.Math.Rows rot, System.Numerics.Vector3 pivot, System.Numerics.Vector3 vel, string? name)
+    {
+        var piece = ThrownPiece.Throw(origin, rot, pivot, vel, _debrisTable);
+        var node = new Node3D { Transform = new Transform3D(Coords.ToGodot(rot.ToEngine()), G(origin)) };
+        node.AddChild(new MeshInstance3D { Mesh = mesh });
+        // tumbling, its back turns to the camera as often as not: the modern look draws it from both sides (1997's culled, as the original)
+        if (Builder.Materials is { Mode1997: false } mats) mats.ShowBothSides(node);
+        AddChild(node);
+        _thrown.Add((node, piece, name));
+    }
+
+    /// <summary>The meshes of loose pieces by geometry name (CHUNK1, a billboard's AOC1SGN1), each with the middle of its bounds; null when the data has none.</summary>
+    private readonly Dictionary<string, (Mesh Mesh, System.Numerics.Vector3 Pivot)?> _pieceMeshes = new(StringComparer.OrdinalIgnoreCase);
+
+    private (Mesh Mesh, System.Numerics.Vector3 Pivot)? ChunkMesh(string geo) => PieceMesh(geo, geo, null, centred: true);
+
+    /// <summary>
+    /// A loose piece's mesh: its .geo alone, in its own frame, textured as the structure it came from (<paramref name="definition"/>,
+    /// <paramref name="objectCode"/>). <paramref name="centred"/>: it turns about the middle of its bounds (a CHUNK's, copied
+    /// from its geometry); else about its own origin (an SCHK piece's bounds are centred there).
+    /// </summary>
+    private (Mesh Mesh, System.Numerics.Vector3 Pivot)? PieceMesh(string geo, string definition, string? objectCode, bool centred)
+    {
+        if (_pieceMeshes.TryGetValue(geo, out var known)) return known;
+        (Mesh, System.Numerics.Vector3)? made = null;
+        if (Builder.Vfs.TryRead(geo + ".geo") is { } bytes)
+        {
+            var model = new AssembledModel { Definition = definition, Kind = "sdf", ObjectCode = objectCode };
+            model.Parts.Add(new ModelPart(geo, I76.Formats.Geo.GeoMesh.Parse(bytes), Affine.Identity));
+            if (Builder.Meshes!.Build(model) is { } mesh)
+                made = (mesh, centred ? Coords.ToGame(mesh.GetAabb().GetCenter()) : System.Numerics.Vector3.Zero);
+        }
+        _pieceMeshes[geo] = made;
+        return made;
+    }
+
+    /// <summary>The SCHK pieces of each definition, by the node they belong to.</summary>
+    private readonly Dictionary<string, ILookup<string, I76.Formats.Bwd2.ChunkPiece>> _schk = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The nodes of each structure whose pieces are gone (thrown, or dead before this view saw them).</summary>
+    private readonly Dictionary<I76.Sim.Collision.StaticObject, HashSet<int>> _broken = [];
+
+    /// <summary>
+    /// The pieces of each node of <paramref name="o"/> that has died since the last call, thrown from where they stood on it
+    /// (<see cref="ThrownPiece.PieceLaunch"/>: away from the node's origin). Quiet (a join, a restore): the dead nodes are only
+    /// noted, nothing is thrown.
+    /// </summary>
+    private void BreakNodes(I76.Sim.Collision.StaticObject o, Placement p, bool quiet)
+    {
+        if (o.Nodes.Count == 0 || p.Definition is not { } def) return;
+        if (!_broken.TryGetValue(o, out var broken)) _broken[o] = broken = [];
+        broken.RemoveWhere(i => i >= o.Nodes.Count || !o.Nodes[i].Destroyed);   // standing again (a checkpoint restored)
+        if (!_schk.TryGetValue(def, out var pieces))
+            _schk[def] = pieces = (Builder.Vfs.TryRead(def) is { } d ? new I76.Formats.Bwd2.Bwd2File(d).ChunkPieces() : [])
+                .ToLookup(c => c.Node, StringComparer.OrdinalIgnoreCase);
+        AssembledModel? intact = null;
+        for (int i = 0; i < o.Nodes.Count; i++)
+        {
+            var n = o.Nodes[i];
+            if (!n.Destroyed || !broken.Add(i) || quiet || !pieces.Contains(n.Name)) continue;
+            intact ??= Builder.Assembler!.Assemble(def);
+            var nodeAt = intact?.Parts.FirstOrDefault(x => x.NodeName.Equals(n.Name, StringComparison.OrdinalIgnoreCase))?.ToModel.T ?? System.Numerics.Vector3.Zero;
+            var root = I76.Sim.Math.Rows.FromEngine(p.Object.Rotation);
+            var at = Builder.World is { } sw ? sw.GroundedPosition(p) : p.Object.Position;
+            foreach (var c in pieces[n.Name])
+            {
+                if (PieceMesh(c.Name, def, intact?.ObjectCode, centred: false) is not { } pm) continue;
+                var local = new System.Numerics.Vector3(c.Transform.Translation[0], c.Transform.Translation[1], c.Transform.Translation[2]);
+                var rot = I76.Sim.Math.Rows.Concat(I76.Sim.Math.Rows.FromEngine(c.Transform.Rotation), root);
+                Fly(pm.Mesh, at + root.ToWorld(local), rot, pm.Pivot, ThrownPiece.PieceLaunch(root.ToWorld(local - nodeAt)), null);
+            }
+        }
     }
 
     /// <summary>A copy of a piece of a car, thrown from where it is on the car (its spin and steer as they were).</summary>
@@ -570,7 +657,7 @@ public partial class DamageView : Node3D
                     break;
                 }
                 case Debris d:
-                    Throw(d.At, d.Velocity + new System.Numerics.Vector3((float)GD.RandRange(-4, 4), 0, (float)GD.RandRange(-4, 4)));
+                    Throw(d.At, d.Velocity);
                     break;
                 case SignKnocked k when PlacementOf.TryGetValue(k.Object, out var sp):
                 {
@@ -622,13 +709,13 @@ public partial class DamageView : Node3D
             var (node, piece, name) = _thrown[i];
             if (!piece.Step((float)delta, GroundUnder))
             {
-                GD.Print($"thrown: {name} gone after {piece.Age:0.0} s{(piece.Age > ThrownPiece.Life ? "" : ", still rising at the ground")}");
+                if (name is not null) GD.Print($"thrown: {name} gone after {piece.Age:0.0} s{(piece.Age > ThrownPiece.Life ? "" : ", still rising at the ground")}");
                 node.QueueFree();
                 _thrown.RemoveAt(i);
                 _rested.Remove(piece);
                 continue;
             }
-            if (piece.Resting && _rested.Add(piece))
+            if (piece.Resting && _rested.Add(piece) && name is not null)
                 GD.Print($"thrown: {name} rests after {piece.Age:0.0} s at {piece.Centre.X:0.0},{piece.Centre.Y:0.0},{piece.Centre.Z:0.0}, up {piece.Rot.Up.X:0.00},{piece.Rot.Up.Y:0.00},{piece.Rot.Up.Z:0.00}");
             node.Transform = new Transform3D(Coords.ToGodot(piece.Rot.ToEngine()), G(piece.Origin));
         }
@@ -667,6 +754,8 @@ public partial class DamageView : Node3D
     {
         if (LinksOf.TryGetValue(o, out var links)) { DestroyLinks(o, links); return; }
         if (!PlacementOf.TryGetValue(o, out var p)) return;
+        // a node that died breaks first, even in a placement thrown the same tick (a Sign-class billboard's board under a mortar)
+        BreakNodes(o, p, quiet);
         // thrown (a restore, a join): gone from where it stood
         if (o.Thrown) { Builder.Scenery!.Destroy(p, null); UnpaintThrown(p); return; }
         Mesh? alt = null;

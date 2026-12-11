@@ -74,6 +74,20 @@ public sealed class ThrownPiece
         return p;
     }
 
+    /// <summary>
+    /// The throw of a piece a destroyed node breaks into (its .sdf's SCHK list): 0.75 x the piece's offset from the node's
+    /// origin, or straight up at 10 when it sits on it; then scaled by 0.75 while faster than 20 and by 1.25 while slower
+    /// than 4. <see cref="Throw"/> adds the table's jitter and spin.
+    /// </summary>
+    public static Vector3 PieceLaunch(Vector3 offset)
+    {
+        if (offset.Length() == 0) return new Vector3(0, 10, 0);
+        var v = offset * 0.75f;
+        while (v.Length() > 20f) v *= 0.75f;
+        while (v.Length() < 4f) v *= 1.25f;
+        return v;
+    }
+
     /// <summary>One frame of <paramref name="dt"/> s; <paramref name="ground"/> gives the height and normal under a point. False once gone.</summary>
     public bool Step(float dt, Func<Vector3, (float Height, Vector3 Normal)> ground)
     {

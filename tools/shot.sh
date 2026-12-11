@@ -24,6 +24,10 @@
 #     anywhere. I76_SHOT_DISPLAY picks the X display, else the first free one from :77.
 #   I76_SHOT_ICD=/path/to/gpu_icd.json picks another GPU's Vulkan driver. Without it the radeon driver is looked up in the NixOS
 #     driver dir (/run/opengl-driver/..., only where it exists); elsewhere the GPU path falls back to software unless you set it.
+#   The game's Vulkan swapchain runs with MESA_VK_WSI_DEBUG=nowlts (no Wayland presentation timestamps) unless MESA_VK_WSI_DEBUG is
+#     set (empty: timestamps on): with them, Mesa 26.3's RADV under the headless Weston 16 held every second or third present
+#     ~2.6 s ("hitch: ... 2600 ms, mostly outside the measured phases"; 26.1 and a headless sway did not). The run warns when frames
+#     stall like that.
 #   GODOT=/path/to/godot names the Godot .NET binary (default: godot-mono, else godot on PATH).
 #   The two agree to within run-to-run noise but for one seen difference: the modern look's car side windows
 #   are solid black on lavapipe and dark glass on the GPU (which is right isn't settled).
@@ -101,12 +105,16 @@ shot_gpu() { # sets gpu_failed if the GPU path couldn't be brought up (then noth
     rm -f "$out"
     # no DISPLAY: the game must not find the desktop's X server; Wayland is this compositor only
     local log=$rt/godot.log rc=0
-    # (and no libdecor plugins: the kiosk shell draws no frames, and the GTK one only complains)
-    (unset DISPLAY; export XDG_RUNTIME_DIR=$rt WAYLAND_DISPLAY=shot VK_ICD_FILENAMES=$icd LIBDECOR_PLUGIN_DIR=$rt
+    # (and no libdecor plugins: the kiosk shell draws no frames, and the GTK one only complains;
+    #  and no presentation timestamps in Mesa's swapchain, see the header)
+    (unset DISPLAY; export XDG_RUNTIME_DIR=$rt WAYLAND_DISPLAY=shot VK_ICD_FILENAMES=$icd LIBDECOR_PLUGIN_DIR=$rt MESA_VK_WSI_DEBUG=${MESA_VK_WSI_DEBUG-nowlts}
      godot --display-driver wayland "${render_args[@]}") 2>&1 | tee "$log" || rc=$?
     if ! grep -qE "$gpu_ok" "$log"; then
         no_gpu "the game didn't bring up Vulkan on the GPU (exit $rc)" || return
     fi
+    # frames of a second or more with none of the game's own work and no pipelines built: the compositor or driver held them
+    local stalls; stalls=$(grep -cE '^hitch: frame [0-9]+ [0-9]{4,} ms, mostly outside the measured phases.* pipelines 0 ' "$log" || true)
+    [ "${stalls:-0}" -lt 3 ] || echo "shot.sh: $stalls frames stalled a second or more outside the game (the compositor or the GPU driver held their present; see the header on MESA_VK_WSI_DEBUG)" >&2
     return $rc
 }
 

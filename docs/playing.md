@@ -139,6 +139,8 @@ are for another game and are not listed.
 
 **Tyre dust.** In the modern look cars raise dust from loose ground at their tyres: a little when rolling fast, more when the wheels spin, slide or brake, most on dirt and dry washes and none on asphalt or lots, in the ground's own colour. Graphic Detail's **Tyre Dust** row (on its World page, also in the in-mission Esc menu) turns it off, at once; the 1997 look has none either way, as the original.
 
+**Bush Knock.** Graphic Detail's **Bush Knock** row (`[port] bush_knock`, **Off** by default) makes a bush go down the moment a car drives into it, with a short knock, instead of being laid down by the car's track as it passes. Modern look, with Vegetation on; it applies at once.
+
 **Cloud shadows.** In the modern look the clouds in the sky shade the ground, the roads, the plants and the cars under them: a soft, light dimming that drifts across the map with its cloud, sitting under the cloud you can see (with Volumetric clouds every player sees the same ones). Thin veils barely show; thick clouds take a share of the sunlight, never all of it. Graphic Detail's **Cloud Shadows** row (on its World page, also in the in-mission Esc menu) turns them off; the 1997 look has none either way.
 
 **Brush impacts.** In the modern look the scattered plants answer the fighting: rounds into a plant throw leaves and shake it, cars lay the plants they drive through down and they rise again over 15 s, blasts lay them down outward, and fire can set leafy brush smouldering or burning for a few seconds, leaving it scorched. Drawing only, each player's own, online too. `brush_impacts=off` under `[port]` in shell.cfg (or the Developer panel's Settings) turns it off.

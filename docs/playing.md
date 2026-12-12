@@ -143,6 +143,19 @@ are for another game and are not listed.
 
 **Brush impacts.** In the modern look the scattered plants answer the fighting: rounds into a plant throw leaves and shake it, cars lay the plants they drive through down and they rise again over 15 s, blasts lay them down outward, and fire can set leafy brush smouldering or burning for a few seconds, leaving it scorched. Drawing only, each player's own, online too. `brush_impacts=off` under `[port]` in shell.cfg (or the Developer panel's Settings) turns it off.
 
+**Output and LFE Level.** Audio Control (the main menu's and the Esc menu's) has two rows of the port's own. **LFE Level** (0 to
+200 %, 0 the default) turns on a bass-shaker signal and sets its level: the engine as a sine by rpm, the road as a rumble by
+surface and speed (low and lumpy off the roads, higher and gritty on a dirt road, a faint hum on asphalt, a knock as each wheel
+crosses onto or off a road or a bridge), stronger with the load on the springs and their movement over bumps, a thump per shot,
+per hit (by its damage; a ram or a crash rings the cabin for a second or so after) and per explosion, and a helicopter's rotor
+near the car, all 15 to 90 Hz under a limiter of its own. At 0 nothing is added and the game sounds as the original. **Output**
+says where the signal goes: Stereo (the default) and Phones (the same) mix it into both channels and boost the effects' bass under
+the crossover, for a subwoofer or a shaker fed from the stereo output; 5.1 and 7.1 put it on the LFE channel alone (nothing
+plays there on a stereo device). Both apply at once. In shell.cfg under `[port]`: `output` (`stereo`, `headphones`, `5.1`,
+`7.1`), `lfe_level`, and, with no row, `crossover` (40 to 160 Hz, 90 by default: set it to the sub's or the shaker amplifier's),
+`tactile_eq` (a correction curve for a shaker as `hz:db` points, `"20:3.7, 25:0, 35:-3.5, 50:0"`) and a level for each source,
+0 to 200 %: `lfe_engine`, `lfe_road`, `lfe_hits`, `lfe_shots`, `lfe_explosions`, `lfe_offroad`, `lfe_bumps`, `lfe_helicopters`.
+
 ### Controls
 
 Controls follow the original's keys, as set in Options > Control Configuration (which edits keys, the mouse

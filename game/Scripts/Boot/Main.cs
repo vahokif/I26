@@ -854,6 +854,13 @@ public partial class Main : Node3D
         RenderScale.Apply(s);
         I76.Sim.Views.ViewFov.Apply(s.FieldOfView);
         _vegetation = s.Vegetation;
+        // Plant Density, live: the plants placed again at the new density
+        float vegDensity = I76.Formats.Vegetation.VegetationDensity.Factor(PlantDensityHook ?? s.VegetationDensity);
+        if (vegDensity != VegetationNode.DensityFactor)
+        {
+            VegetationNode.DensityFactor = vegDensity;
+            if (_veg is not null && _vegLevel > 0) { _veg.SetLevel(_vegLevel); if (_loaded) _veg.Prewarm(); }
+        }
         _drawDistance = DrawDistanceHook(s.DrawDistance);
         ApplyDrawDistance();
         ApplyModernQuality();
@@ -923,6 +930,9 @@ public partial class Main : Node3D
     private int _hudTop = I76.Sim.Views.HudScale.TopDefault, _hudBottom = I76.Sim.Views.HudScale.BottomDefault;
     /// <summary>Play Options' Chase HUD Position: the top row of the external instruments at the top of the frame or down at its foot.</summary>
     private I76.Sim.Views.ChaseHudPosition _hudPosition;
+    /// <summary>I76_PLANT_DENSITY=N: Graphic Detail's Plant Density for the run, in percent, whatever the settings file says (a capture's).</summary>
+    private static readonly int? PlantDensityHook = int.TryParse(System.Environment.GetEnvironmentVariable("I76_PLANT_DENSITY"), out int plantDensity) ? plantDensity : null;
+
     private int _skippedTick = int.MinValue;
 
     /// <summary>The audio levels on their buses: Music, SFX and Voice, level 1 off, 8 as recorded; Music 2 dB a step, SFX and Voice the original's 4 dB per halving (AudioLevels); the driver's cues at the SFX level. Makes the buses (AudioMix) the first time.</summary>

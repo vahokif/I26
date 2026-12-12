@@ -536,6 +536,7 @@ public partial class CarNode : Node3D
     // where the body and its lamp faces are not drawn
     private float _brakeLamp, _tailLamp;
     private bool _rampFresh = true;
+    private int _throwApplied = HeadlampThrow.Current;
     private float _headApplied = -1, _rearGroundApplied = -1, _brakeGlowApplied = -1, _tailGlowApplied = -1, _haloApplied = -1;
     private static readonly Color HeadColour = new(1f, 0.95f, 0.8f);
     /// <summary>The modern look: the headlamps flare towards the camera.</summary>
@@ -837,7 +838,7 @@ public partial class CarNode : Node3D
     // The modern look's headlamps (GitHub #52): a long, wide, soft-edged beam, pitched a little down so it lays on the road
     // out to about 50 m. The player's car casts shadows from it; of the others, only the nearest few carry a real light.
     private const float HeadAngle = 42f, HeadEnergy = 14f, HeadPitch = -2.5f;
-    /// <summary>The beam's range (metres) and its distance fall-off (Godot's spot attenuation), for what follows the lamps' reach (VegLevels).</summary>
+    /// <summary>The beam's range (metres) and its distance fall-off (Godot's spot attenuation) at Headlamp Throw's Normal (HeadlampThrow).</summary>
     public const float HeadRange = 110f, HeadAttenuation = 0.6f;
     /// <summary>How many other cars' headlamps cast real light at once (the nearest to the camera); I76_HEADLIGHTS overrides it. The player's always do.</summary>
     public static readonly int MaxHeadLit = int.TryParse(System.Environment.GetEnvironmentVariable("I76_HEADLIGHTS"), out int hn) ? hn : 6;
@@ -882,7 +883,7 @@ public partial class CarNode : Node3D
         if (!HeadCars.Contains(this)) HeadCars.Add(this);
         _lamps = at.Select(p =>
         {
-            var l = new SpotLight3D { Position = Coords.ToGodot(p), RotationDegrees = new Vector3(HeadPitch, 0, 0), SpotRange = HeadRange, SpotAngle = HeadAngle, SpotAttenuation = HeadAttenuation,
+            var l = new SpotLight3D { Position = Coords.ToGodot(p), RotationDegrees = new Vector3(HeadPitch, 0, 0), SpotRange = HeadlampThrow.Range(HeadlampThrow.Current), SpotAngle = HeadAngle, SpotAttenuation = HeadlampThrow.Attenuation(HeadlampThrow.Current),
                 SpotAngleAttenuation = 0.7f, LightEnergy = HeadEnergy, LightColor = new Color(1f, 0.95f, 0.8f), ShadowEnabled = player, ShadowBias = 0.08f, ShadowNormalBias = 2.5f, Visible = false };
             AddChild(l);
             return l;
@@ -1166,13 +1167,18 @@ public partial class CarNode : Node3D
         _headDist2 = (headLit || _tailLamp > 0f || _brakeLamp > 0f) && headCam is not null ? headCam.GlobalPosition.DistanceSquaredTo(GlobalPosition) : float.MaxValue;
         bool lampLights = headLit && (_isPlayer || (_headDist2 < HeadFar * HeadFar && HeadRank() < MaxHeadLit));
         for (int i = 0; i < _lamps.Length; i++) _lamps[i].Visible = lampLights && HeadHeld(i);
-        if (_headRamp != _headApplied)
+        int throwNow = HeadlampThrow.Current;
+        if (_headRamp != _headApplied || throwNow != _throwApplied)
         {
+            // Headlamp Throw's range and fall-off, live, its energy keeping the near road's light
+            if (throwNow != _throwApplied)
+                foreach (var l in _lamps) { l.SpotRange = HeadlampThrow.Range(throwNow); l.SpotAttenuation = HeadlampThrow.Attenuation(throwNow); }
+            _throwApplied = throwNow;
             // the filament's level on the energy, its colour cooling toward orange over the last of a fall (LampRamp.Warmth)
             _headApplied = _headRamp;
             var (wr, wg, wb) = LampRamp.Warmth(_headRamp);
             var warm = new Color(HeadColour.R * wr, HeadColour.G * wg, HeadColour.B * wb);
-            foreach (var l in _lamps) { l.LightEnergy = HeadEnergy * _headRamp; l.LightColor = warm; }
+            foreach (var l in _lamps) { l.LightEnergy = HeadEnergy * HeadlampThrow.EnergyScale(throwNow) * _headRamp; l.LightColor = warm; }
             if (Modern)
                 foreach (var g in _glare) { g.SetInstanceShaderParameter("level", _headRamp * halo); g.SetInstanceShaderParameter("warmth", new Vector3(wr, wg, wb)); }
         }

@@ -141,6 +141,8 @@ are for another game and are not listed.
 
 **Cloud shadows.** In the modern look the clouds in the sky shade the ground, the roads, the plants and the cars under them: a soft, light dimming that drifts across the map with its cloud, sitting under the cloud you can see (with Volumetric clouds every player sees the same ones). Thin veils barely show; thick clouds take a share of the sunlight, never all of it. Graphic Detail's **Cloud Shadows** row (on its World page, also in the in-mission Esc menu) turns them off; the 1997 look has none either way.
 
+**Headlamp Throw.** Graphic Detail's **Headlamp Throw** row (Effects; `[port] headlamp_throw`) sets how far down the road the modern look's headlamps reach at night: **Normal** (the default, about 90 m), Short, Long, Longer or Longest (about 200 m). A longer throw lights further without making the road near the car brighter. Every car's lamps take it, and it applies at once.
+
 **Brush impacts.** In the modern look the scattered plants answer the fighting: rounds into a plant throw leaves and shake it, cars lay the plants they drive through down and they rise again over 15 s, blasts lay them down outward, and fire can set leafy brush smouldering or burning for a few seconds, leaving it scorched. Drawing only, each player's own, online too. `brush_impacts=off` under `[port]` in shell.cfg (or the Developer panel's Settings) turns it off.
 
 ### Controls

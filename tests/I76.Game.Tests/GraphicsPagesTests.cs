@@ -37,6 +37,7 @@ public class GraphicsPagesTests
         GraphicsRow.CarInteriors => s.CarInteriors,
         GraphicsRow.Garage3D => s.Garage3D,
         GraphicsRow.PaletteGrade => s.PaletteGrade,
+        GraphicsRow.HeadlampThrow => s.HeadlampThrow,
         GraphicsRow.CrashBlur => s.CrashBlur,
         GraphicsRow.MotionBlur => s.MotionBlur,
         GraphicsRow.Quality => null,   // derived from the rows (QualityPreset)
@@ -48,6 +49,7 @@ public class GraphicsPagesTests
     {
         var s = new ShellSettings();
         for (int i = 0; i < 16; i++) s.Graphics[i] = (byte)(ShellSettings.DefaultGraphics[i] + 1);
+        s.HeadlampThrow = 125;
         s.Resolution = "1280x720"; s.DrawDistance = 1 - GraphicsPages.Defaults().DrawDistance;
         s.Look1997 = true; s.SoftwareRenderer = true; s.RenderScale = 2; s.VSync = false; s.MaxFps = 1;
         s.Renderer = I76.Game.Boot.RendererChoice.OpenGL; s.LogFile = true; s.HdMenuArt = false; s.HdTextures = false;
@@ -98,7 +100,7 @@ public class GraphicsPagesTests
             GraphicsPages.Rows[GraphicsPages.World]);
         Assert.Equal([GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
             GraphicsPages.Rows[GraphicsPages.CarCockpit]);
-        Assert.Equal([GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur], GraphicsPages.Rows[GraphicsPages.Effects]);
+        Assert.Equal([GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur, GraphicsRow.HeadlampThrow], GraphicsPages.Rows[GraphicsPages.Effects]);
     }
 
     /// <summary>The shell's sheet: 1997 Mode and Quality on its first lines, a blank line, the four entries; every page's rows from line 1 inside the fourteen lines.</summary>

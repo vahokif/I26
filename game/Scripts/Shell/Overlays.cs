@@ -645,6 +645,10 @@ public sealed class GraphicsScreen : OverlayScreen
             case GraphicsRow.Clouds:
                 Row(line, "Clouds", () => I76.Formats.Imaging.CloudNoise.Names[Math.Clamp(st.Clouds, 0, 1)], () => st.Clouds = 1 - Math.Clamp(st.Clouds, 0, 1));
                 break;
+            // [port] bush_knock: a plant a car drives into goes down at once and knocks (World/BrushImpacts.cs), live
+            case GraphicsRow.BushKnock:
+                Row(line, "Bush Knock", () => st.BushKnock ? "On" : "Off", () => { st.BushKnock = !st.BushKnock; I76.Game.World.BrushImpacts.Knocking = st.BushKnock; });
+                break;
             // the modern look's dust at the tyres on loose ground (Sim/TyreDust.cs), live
             case GraphicsRow.TyreDust:
                 Row(line, "Tyre Dust", () => st.TyreDust ? "On" : "Off", () => { st.TyreDust = !st.TyreDust; I76.Game.Sim.TyreDust.Enabled = st.TyreDust; });

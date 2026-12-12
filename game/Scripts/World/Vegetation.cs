@@ -22,6 +22,7 @@ public partial class VegetationNode : Node3D, ICraterAware
     private VegLevels.Level _level = VegLevels.Low;
     private int _levelIndex;
     private bool _night;
+    private int _throw = I76.Game.Sim.HeadlampThrow.Current;
     private VegetationPlacer _placer = null!;
     // one material a kind of plant (Kind: the shrubs, the grass tufts, the ground layer's larger plants), which differ in how
     // far they reach, and per detail tier, which differ in the band they cross-fade in (TierBands); [kind][tier]
@@ -238,6 +239,7 @@ public partial class VegetationNode : Node3D, ICraterAware
     private void ApplyReach()
     {
         _night = I76.Game.Sim.Daylight.Current <= 0;
+        _throw = I76.Game.Sim.HeadlampThrow.Current;
         _level = VegLevels.For(_levelIndex, VegLevels.LampReach, _night);
         foreach (var c in _chunks.Values) c.Tier = -1;
         _lookPending = true;
@@ -847,7 +849,12 @@ public partial class VegetationNode : Node3D, ICraterAware
     {
         UpdateSward(delta);
         // night or day (the mission's light, set after the plants are made): by night the shrubs' far mesh stays out of the beam
-        if (_levelIndex > 0 && (I76.Game.Sim.Daylight.Current <= 0) != _night) ApplyReach();
+        // or a new Headlamp Throw: what follows the lamps' reach (the plants' fade, the tumbleweeds' range) moves with it
+        if (_levelIndex > 0 && (I76.Game.Sim.HeadlampThrow.Current != _throw || (I76.Game.Sim.Daylight.Current <= 0) != _night))
+        {
+            if (I76.Game.Sim.HeadlampThrow.Current != _throw) _tumble?.SetLevel(_levelIndex);
+            ApplyReach();
+        }
         if (!Visible || _placer is null || CameraGame() is not { } eye) return;
         Update(eye, attachAll: false);
     }

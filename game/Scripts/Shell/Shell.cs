@@ -1227,6 +1227,29 @@ public sealed class ShellSettings
     public static bool DeveloperWord(string? word) => word?.Trim().ToLowerInvariant() is "true" or "1" or "on" or "yes";
     /// <summary>The port's own: the 1997 look draws as the original's software renderer did rather than its 3D card (Graphic Detail's 1997 Renderer; SoftwareLook). Off unless set: a file without the key is a 3D card.</summary>
     public bool SoftwareRenderer { get; set; }
+    /// <summary>
+    /// The port's own: Head Tracking (Play Options; shell.cfg [port] head_track = analog / digital, written only when
+    /// not off): opentrack's "UDP over network" or FreeTrack output turns the head in the car (<see cref="I76.Game.HeadLook"/>). Off, as the original.
+    /// </summary>
+    public I76.Game.HeadTrackMode HeadTrack { get; set; }
+    /// <summary>Head tracking's sensitivity: the full look comes at a head turn of reach ÷ sensitivity (Play Options; [port] head_track_sensitivity, written only when not the default).</summary>
+    public float HeadTrackSensitivity { get; set; } = I76.Game.HeadLook.DefaultSensitivity;
+    /// <summary>Head Track Reach: degrees of view each side at the full head turn, 80 / 120 / 160 / 180 ([port] head_track_reach, written only when not 180).</summary>
+    public int HeadTrackReach { get; set; } = I76.Game.HeadLook.DefaultReach;
+    /// <summary>Head Track Centre: the still zone and curve round straight ahead ([port] head_track_centre = off / light / snap / strong, written only when not snap).</summary>
+    public I76.Game.HeadTrackCentre HeadTrackCentre { get; set; } = I76.Game.HeadLook.DefaultCentre;
+    /// <summary>The UDP port opentrack sends to ([port] head_track_port, written only when not 4242; kept out of the menus).</summary>
+    public int HeadTrackPort { get; set; } = I76.Game.HeadLook.DefaultPort;
+    /// <summary>The address head tracking listens on ([port] head_track_bind, written only when not 127.0.0.1; 0.0.0.0 takes a tracker on another machine).</summary>
+    public string HeadTrackBind { get; set; } = "127.0.0.1";
+    /// <summary>Where the poses come from ([port] head_track_source = auto / udp / freetrack, written only when not auto; kept out of the menus): <see cref="I76.Game.HeadTrackSources.Choose"/>.</summary>
+    public I76.Game.HeadTrackSource HeadTrackSource { get; set; }
+    /// <summary>The tracked x, y, z move the eye up to 10 cm each way ([port] head_track_position, written only when on; off).</summary>
+    public bool HeadTrackPosition { get; set; }
+    /// <summary>Where opentrack is ([port] opentrack_path: the program, its folder or its .app; empty: the usual places, <see cref="I76.Game.OpenTrack.Find"/>).</summary>
+    public string OpenTrackPath { get; set; } = "";
+    /// <summary>Play Options' Opentrack Auto ([port] opentrack_auto, written only when on): with Head Tracking on, the game's start starts opentrack (in the tray, without the focus) when none runs, and the game closes the one it started when it exits.</summary>
+    public bool OpenTrackAuto { get; set; }
     /// <summary>The port's own: the modern look's frame matched to the mission's 8-bit palette (Graphic Detail's Palette Grade; SoftwareLook). Off unless set.</summary>
     public bool PaletteGrade { get; set; }
     /// <summary>The port's own: Graphic Detail's Crash Blur, the software renderer's double image on a big cockpit hit (<see cref="I76.Sim.Views.CrashBlurMode"/>: On by default; the original's blit in the 1997 look, a smooth one in the modern look).</summary>
@@ -1459,6 +1482,16 @@ public sealed class ShellSettings
         s.TyreDust = TyreDustFrom(c.HasSectionKey("port", "tyre_dust") ? c.GetValue("port", "tyre_dust").ToString() : null);
         // no version step: a file without these keys has them off, which is what they were before they existed
         s.SoftwareRenderer = (bool)c.GetValue("port", "software_renderer", false);
+        s.HeadTrack = Enum.TryParse<I76.Game.HeadTrackMode>((string)c.GetValue("port", "head_track", "off"), true, out var ht) ? ht : I76.Game.HeadTrackMode.Off;
+        s.HeadTrackSensitivity = Math.Clamp((float)(double)c.GetValue("port", "head_track_sensitivity", (double)I76.Game.HeadLook.DefaultSensitivity), 0.1f, 10f);
+        s.HeadTrackReach = Math.Clamp((int)c.GetValue("port", "head_track_reach", I76.Game.HeadLook.DefaultReach), 30, 180);
+        s.HeadTrackCentre = Enum.TryParse<I76.Game.HeadTrackCentre>(((string)c.GetValue("port", "head_track_centre", "snap")).Trim(), true, out var hc) && Enum.IsDefined(hc) ? hc : I76.Game.HeadLook.DefaultCentre;
+        s.HeadTrackPort = Math.Clamp((int)c.GetValue("port", "head_track_port", I76.Game.HeadLook.DefaultPort), 1, 65535);
+        s.HeadTrackBind = (string)c.GetValue("port", "head_track_bind", "127.0.0.1");
+        s.HeadTrackPosition = (bool)c.GetValue("port", "head_track_position", false);
+        s.HeadTrackSource = I76.Game.HeadTrackSources.Parse((string)c.GetValue("port", "head_track_source", "auto"));
+        s.OpenTrackPath = (string)c.GetValue("port", "opentrack_path", "");
+        s.OpenTrackAuto = (bool)c.GetValue("port", "opentrack_auto", false);
         s.PaletteGrade = (bool)c.GetValue("port", "palette_grade", false);
         s.CrashBlur = I76.Sim.Views.CrashBlurMode.Parse((string)c.GetValue("port", "crash_blur", "on"));
         // no version step: a file without the key has it on, the default
@@ -1570,6 +1603,16 @@ public sealed class ShellSettings
         if (Look1997) c.SetValue("port", "look_1997", true);
         if (!Dash3D) c.SetValue("port", "dash_3d", false);
         if (SoftwareRenderer) c.SetValue("port", "software_renderer", true);
+        if (HeadTrack != I76.Game.HeadTrackMode.Off) c.SetValue("port", "head_track", HeadTrack.ToString().ToLowerInvariant());
+        if (HeadTrackSensitivity != I76.Game.HeadLook.DefaultSensitivity) c.SetValue("port", "head_track_sensitivity", (double)HeadTrackSensitivity);
+        if (HeadTrackReach != I76.Game.HeadLook.DefaultReach) c.SetValue("port", "head_track_reach", HeadTrackReach);
+        if (HeadTrackCentre != I76.Game.HeadLook.DefaultCentre) c.SetValue("port", "head_track_centre", HeadTrackCentre.ToString().ToLowerInvariant());
+        if (HeadTrackPort != I76.Game.HeadLook.DefaultPort) c.SetValue("port", "head_track_port", HeadTrackPort);
+        if (HeadTrackBind != "127.0.0.1") c.SetValue("port", "head_track_bind", HeadTrackBind);
+        if (HeadTrackPosition) c.SetValue("port", "head_track_position", true);
+        if (HeadTrackSource != I76.Game.HeadTrackSource.Auto) c.SetValue("port", "head_track_source", I76.Game.HeadTrackSources.Key(HeadTrackSource));
+        if (OpenTrackPath.Length > 0) c.SetValue("port", "opentrack_path", OpenTrackPath);
+        if (OpenTrackAuto) c.SetValue("port", "opentrack_auto", true);
         if (PaletteGrade) c.SetValue("port", "palette_grade", true);
         if (CrashBlur != I76.Sim.Views.CrashBlurMode.On) c.SetValue("port", "crash_blur", I76.Sim.Views.CrashBlurMode.Word(CrashBlur));
         c.SetValue("port", "motion_blur", MotionBlur);

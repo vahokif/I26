@@ -117,6 +117,64 @@ map whose terrain file is missing is still listed, as in the original, but choos
 with a note naming the file. Interstate '82 maps (`.msa`)
 are for another game and are not listed.
 
+**Head tracking.** [opentrack](https://github.com/opentrack/opentrack) (a webcam, a phone, a TrackIR-style clip) can turn
+your head in the car. The game reads either of two opentrack outputs, whichever is sending: **freetrack 2.0 Enhanced** (opentrack's
+default profile, the one TrackIR-style games read; Windows only) or **UDP over network** (settings **127.0.0.1** port **4242**;
+any system). Press Start in opentrack; then set Options > Play Options > Head Tracking to **Analog** (the view follows your head) or **Digital** (turning past a
+threshold glances left, right or down at the dash, or turned right round looks out of the back, as the glance keys do). Three rows
+shape Analog: **Head Track Reach** is how far round the view goes at your full head turn (80, 120, 160 or **180**: straight out of
+the rear window; 160 is the original's own look rear); **Head Track Sens.** sets that full turn, reach ÷ sensitivity past the
+still zone (**7**: about 26° of head looks right behind you; at 180 a 19° turn looks 90° round); **Head Track Centre** is a still
+zone round straight ahead and a softer curve out of it, so small head movements leave the view dead ahead and a bigger turn
+swings it round: **Snap** (the default: 1.7°, a 1.7 power curve, as the opentrack layer for the original game had), Light (1°,
+1.4), Strong (3°, 2.2) or Off (in proportion). The zone is subtracted, so the view never jumps as you leave it. Nodding moves the
+view about 3° a degree whatever the reach, and as you look round past 90° the view lifts to the look rear's level. Off at The glance keys and the pad's right stick win while held;
+when opentrack stops the view eases back ahead. If the view turns the wrong way, invert that axis in opentrack's Options > Output.
+Analog needs the 3D dash (F1). Both outputs give the same angles: FreeTrack's shared memory (FT_SharedMem) holds radians with yaw
+and pitch the other way round and millimetres, which the game turns back into the UDP output's degrees and centimetres, so a
+profile that turns the view right over UDP does so over FreeTrack too. shell.cfg `[port]`: `head_track` (off / analog / digital), `head_track_sensitivity` (6), `head_track_reach` (180), `head_track_centre`
+(snap),
+`head_track_port` (4242), `head_track_bind` (127.0.0.1; 0.0.0.0 to take a tracker on another machine) and
+`head_track_position` (true moves the eye with your head, up to 10 cm; off) and `head_track_source` (`auto`, the default: the
+output that is sending, and while both are, the one already in use; `udp` or `freetrack`: that one only).
+
+**Starting opentrack from the game.** Under Head Track Sens., Play Options has three rows for opentrack. **Opentrack** shows
+its state: Missing (the game cannot find it), Stopped, Running, or Tracking (poses are arriving over UDP or FreeTrack; a tracker
+on another machine counts too); a click when Stopped starts it. **Opentrack Auto** (`[port] opentrack_auto`, off): with Head
+Tracking on, the game starts opentrack as soon as it starts itself (before the loading, never when a mission starts) when none is
+running, and when the game exits it closes the opentrack it started; an opentrack you started yourself is left alone and never
+closed. Turning it on in the sheet starts opentrack at once. On Windows opentrack is started minimized without the focus
+(STARTF_USESHOWWINDOW, SW_SHOWMINNOACTIVE), and with the I26 profile set up it shows no window at all, only its tray icon; for its
+first 20 seconds, if a window of opentrack's still takes the focus from the game, the game minimizes it and takes the focus back.
+**Opentrack Profile** shows Write (no I26 profile yet), Update (something below is missing) or Ready; a click sets up hands-free
+tracking: it writes `I26.ini` into opentrack's profiles (the neuralnet webcam face tracker, no markers needed, sending UDP to
+127.0.0.1 on `head_track_port`, opentrack in the tray from its start: `[opentrack-ui] use-system-tray` and `start-in-tray`), or,
+when an `I26.ini` is there, adds only those two keys to it (your camera and every other line stay; a tray key you set yourself
+keeps your value); then it adds the game's program to opentrack's **Game detection** (Options > Game detection) with the I26
+profile, ticks its box, and makes I26 the profile opentrack opens with. opentrack has no command-line switch for any of this (it
+reads no arguments); Game detection is its own way of starting tracking without a click: once a second it looks at the running
+programs, and while one in its list runs it loads that program's profile and tracks, stopping when it exits. The programs added
+are the one running (a release's `i26.exe`; a development build's Godot executable, which every Godot program shares) and
+`i26.exe`; rows of yours stay as they are, one for the same program included. The detection list is opentrack's global setting:
+Windows' registry (HKCU\Software\opentrack-2.3), a portable opentrack's `globals.ini`, Linux's ~/.config/opentrack-2.3.conf; on
+macOS the game cannot write it, so add the game there by hand. The row says No folder until opentrack has made its profile folder
+(Documents/opentrack-2.3; the `ini` folder beside a portable opentrack; on Linux also ~/.config/opentrack-2.3): run opentrack
+once first. When Opentrack Auto is on and no poses arrive two seconds into a mission, one line at the bottom of the view says
+why (opentrack not found, not running, or not tracking: press its Start, or set it up here); no window pops up. The game looks for opentrack in Program Files,
+Program Files (x86) and the per-user Programs folder on Windows, /Applications and ~/Applications on macOS, on PATH, and on
+Linux in /usr/local/bin, /usr/bin, /opt/opentrack/bin and ~/.local/bin; `[port] opentrack_path` names it anywhere else (the
+program, its folder or its .app).
+
+On Windows the profile is not needed: opentrack's default profile, with its FreeTrack output, works as it is (the same profile
+the original game's head-look tools read). Once, by hand, in opentrack: open the tracker's settings (the hammer) with the I26
+profile chosen and pick your camera. With your own profile instead (no Opentrack Profile click), Opentrack Auto does the Game
+detection part by itself: at the game's start, before it starts opentrack, it adds the game's program to the list with the profile
+opentrack already opens with (default.ini when none is named) and ticks the box, changing nothing else, so tracking starts without
+a click (the program's name is the one in Task Manager: `i26.exe` for a release, the Godot executable's name for a development
+build). With Opentrack Auto off, press Start each time, bind a key to Start Tracking in Options > Shortcuts, or add that row by hand. macOS: there is no official opentrack build for the Mac; community builds
+run, and the game starts one in /Applications like any other, but which trackers they carry (and the camera permission they
+need) is theirs; the UDP output works the same.
+
 **Graphic Detail.** The main menu's sheet (Options) and the Esc menu's pad. The original has one sheet of rows; here the sheet holds **1997 Mode** (the switch between the two looks, which decides which pages' rows apply), **Quality** (below) and, under a blank line, four entries, each a page, with every other row, the original's too, on the page it belongs to and the original's rows first in the original's order: **Display...** (Resolution, Monitor Brightness, Anti-Aliasing, Render Scale, VSync, Max FPS, Renderer, Log, HD Menu Art), **World...** (Draw Distance, Terrain Detail, Shadow Detail, HD Textures, Vegetation, Tyre Dust, Clouds, Cloud Shadows), **Car & Cockpit...** (Field of View, Ext. Instrum. Disp., Rear Mirror, Car Interiors, 3D Garage) and **Effects...** (Palette Grade, Crash Blur, Motion Blur). A page closes with Back (or Esc); Done and Cancel on any page keep or undo everything changed since Graphic Detail was opened. Reset on a page puts back that page's rows; Reset on the sheet puts back 1997 Mode and every page's (the original's rows and the rest of the graphics block to the original's default profile, as its Reset did, and the port's rows to their defaults; Renderer and Log kept). The Esc menu's pad has the same pages as pads of their own, with the rows a mission can take. Every row has its own line and nothing scrolls. A row that needs the game restarted says so after its name, `(restart)`: Renderer and Log, the only two. Every other row applies at once or, for what only a mission draws, in the next mission (1997 Mode and HD Textures; on the Esc menu's pad 1997 Mode applies on resuming).
 
 **Quality.** The sheet's second row is a preset over the costly rows, as many games put an overall quality setting at the top of their graphics settings. Choosing **Original**, **Balanced**, **High** or **Ultra** sets the rows below as stepping each by hand would, at once; when they match none of the four it reads **Custom**, and a click from there goes to Original. Nothing of its own is saved (it is read back from the rows), so the sheet's Reset shows Balanced. Original is the original game's look in the modern renderer, Balanced a first start's defaults, High and Ultra steps up for a strong graphics card. The window and monitor rows, Field of View, VSync, Max FPS, 1997 Mode and the rows that are taste or start-up choices are not in it.

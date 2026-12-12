@@ -182,6 +182,8 @@ public sealed class MaterialLibrary(TextureFactory textures)
         bool keyed = mode != FaceMode.Opaque && t is { HasKey: true };
         var modern = mode == FaceMode.Translucent ? Translucent : oneSided ? Back : keyed ? Both : bothSides ? Open : Back;
         var mat = new ShaderMaterial { Shader = Pick(modern) };
+        // a keyed cut-out face (a wheel's disc) is drawn before the smoke's composite, which then covers it where smoke is in front (SmokeLayer.KeyedPriority)
+        if (modern == Both) mat.RenderPriority = I76.Game.Sim.SmokeLayer.KeyedPriority;
         if (oneSided) _oneSided.Add(mat);
         if (oneSided1997 && !bothSides && (modern == Translucent || modern == Both))
         {
@@ -227,6 +229,9 @@ public sealed class MaterialLibrary(TextureFactory textures)
                 // the windows: where the data labels glass (the table's glass preset), the glass shader and its proxy cabin; the rest of
                 // the car is clear-coated paint, one rule all over
                 if (GlassOf(member, t) is { } glass) { mat.SetShaderParameter("glass_tex", glass.Tex); mat.SetShaderParameter("glass_frame", glass.Frame); mat.SetShaderParameter("glass_body", glass.Body); mat.SetShaderParameter("has_glass", true); }
+                // a damaged texture has no labelled glass: its whole texture's panes mark where a burning hull is open (the wreck
+                // fire's volume; object.gdshaderinc's open_glass), and nothing else is drawn from them
+                else if (_wholeOf.TryGetValue(member, out var whole) && textures.Get(whole) is { } wt && GlassOf(whole, wt) is { } panes) { mat.SetShaderParameter("glass_tex", panes.Tex); mat.SetShaderParameter("open_glass", true); }
             }
             if (scheme is not null) RegisterPaint(scheme, mat, member);
         }
@@ -597,6 +602,11 @@ public sealed class MaterialLibrary(TextureFactory textures)
         }
         return o;
     }
+
+    private readonly Dictionary<string, string> _wholeOf = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A damaged texture's whole one (the same faces' first .TMT entry), noted by the mesh builder before the material is made.</summary>
+    public void NoteWhole(string damaged, string whole) => _wholeOf[damaged] = whole;
 
     public GlassEntry? GlassOf(string member, TextureFactory.Entry t)
     {

@@ -1272,7 +1272,7 @@ public partial class Cockpit : Node
         _mirrorView.Size = _faithful ? new Vector2I(256, 64) : new Vector2I(1024, 256);
         _mirrorMat.SetShaderParameter("faithful", _faithful);
         _mirrorMat.SetShaderParameter("hidden", _mirrorMode == 0);
-        _mirrorCam.CullMask = (_mirrorMode == 1 ? ~World.TerrainNode.TerrainLayer : 0xFFFFFu) & ~CarNode.CockpitLayer & ~SmokeLayer.QuadLayer & 0xFFFFF;
+        _mirrorCam.CullMask = SmokeLayer.MirrorMask((_mirrorMode == 1 ? ~World.TerrainNode.TerrainLayer : 0xFFFFFu) & ~CarNode.CockpitLayer & ~SmokeLayer.QuadLayer & 0xFFFFF, 1);
         _mirrorCam.Environment = _mirrorMode == 1 ? _mirrorFlat : null;
     }
 

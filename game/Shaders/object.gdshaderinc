@@ -92,8 +92,13 @@ vec3 to_linear(vec3 c) { return mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3
 // A burnt-out car (WreckFire sets it on the wreck's mesh instances; 0 everywhere else): x how charred, 0..1;
 // y its heat: 1 just after the death (the fire inside glowing through yellow-orange cracks), cooling through
 // dull red embers to 0, plain char. One instance slot. The 1997 look does not have it: the original's wreck is
-// its burnt hull texture as it is.
-instance uniform vec2 wreck = vec2(0.0);
+// its burnt hull texture as it is. z, w: the wreck fire's burn mask (FireSurface.Mask; 0 without it): z how strongly the
+// zones alight burn, w their bits (1 engine, 2 cabin, 4 rear, 8 under, 16 the hull cut open at its windows, 32 the hull sooted
+// black) plus the body's half length / 8.
+instance uniform vec4 wreck = vec4(0.0);
+// the charred hull at night: the share of the night's light its char keeps, and its own fire's light on it (by the burn's level)
+const float NIGHT_CHAR = 0.07;
+const float FIRE_ON_HULL = 1.1;
 // the car's steering (Vehicle.Steer, the cockpit's own: +1 / -1 the locks), for the driver's wheel and hand (CarNode)
 instance uniform float steer = 0.0;
 instance uniform float lean = 0.0;         // CarNode: the driver thrown against the car's sideways acceleration (a spring; + to the right)
@@ -108,6 +113,7 @@ varying vec3 v_cam_l;
 varying vec3 v_cloud_world;   // the point in the world, for the cloud overhead (docs/cloud-shadows.md)
 global uniform bool i76_car_materials;   // Ctrl+F8 (a debug key): off, every car without its glass (to compare)
 global uniform bool i76_car_interiors;   // Graphic Detail's Car Interiors: the proxy cabin and driver behind the glass (off: the glass alone)
+uniform bool open_glass = false;   // a damaged texture: glass_tex is its whole texture's panes, only to cut a burning hull open (wreck.w's bit 16)
 uniform bool has_glass = false;    // with car_paint: glass_tex marks the window texels (CarMaterialTable's glass, MaterialLibrary.GlassOf)
 uniform sampler2D glass_tex : source_color, hint_default_black, filter_linear_mipmap;   // rgb the glass's own colour (blurred), a the soft mask
 uniform sampler2D glass_body : source_color, hint_default_black, filter_linear_mipmap;   // the body's colour round the window, past its trim (MaterialLibrary.BodyColour)
@@ -186,6 +192,44 @@ void burnt(vec3 tex, vec3 seam, vec3 nl, vec2 w, vec3 p, float t, inout vec3 alb
 	hot = mix(hot, hot * vec3(1.0, 0.45, 0.2), smoothstep(0.6, 0.2, heat));
 	glow = hot * amount * (heat * heat * 1.9 + heat * 0.8);
 	albedo = mix(albedo, albedo * 0.4, clamp(amount * heat, 0.0, 1.0));
+}
+
+// The wreck fire's burn mask (FireSurface.Mask): the hull under the flames of the zones alight chars and burns, so the surface and
+// the flames on it agree. A zone is a stretch of the car (ahead is -z): the engine's, the cabin's (the glasshouse), the rear's,
+// and the underside's (sills and arches); its edge is broken by noise and creeps, an ember line glowing along it, and inside it
+// flames lick up the surface. zl: the level; zw: the bits and the half length.
+void burn_zones(float zl, float zw, vec3 p, vec3 nl, float t, float charred, inout vec3 albedo, inout float rough, inout vec3 glow) {
+	int bits = int(floor(zw + 0.001));
+	float half_len = max(fract(zw) * 8.0, 0.5);
+	float zn = p.z / half_len;
+	float n = w_fbm(p * 2.1 + vec3(0.0, -t * 0.07, 0.0));
+	float edge = (n - 0.5) * 0.35;
+	float front = 1.0 - smoothstep(-0.42, -0.28, zn + edge);
+	float rear = smoothstep(0.45, 0.6, zn + edge);
+	float low = 1.0 - smoothstep(-0.1, 0.12, p.y + edge);
+	float cabin = (1.0 - front) * (1.0 - rear) * smoothstep(0.2, 0.42, p.y + edge);
+	float m = 0.0;
+	if ((bits & 1) != 0) m = max(m, front * (1.0 - 0.6 * low));
+	if ((bits & 2) != 0) m = max(m, cabin);
+	if ((bits & 4) != 0) m = max(m, rear * (1.0 - 0.6 * low));
+	if ((bits & 8) != 0) m = max(m, low);
+	m *= zl;
+	if (m <= 0.002) return;
+	// the burnt part: soot-black, matte (a wreck is charred already)
+	float burn = smoothstep(0.3, 0.55, m);
+	albedo = mix(albedo, albedo * 0.12 + 0.004, burn * (1.0 - charred));
+	rough = mix(rough, 0.95, burn * (1.0 - charred));
+	// the ember line at the burn's edge, and the flames on the surface: stretched noise climbing, strongest low on each panel
+	float ember = smoothstep(0.22, 0.3, m) * (1.0 - smoothstep(0.3, 0.42, m));
+	float lickn = w_noise(vec3(p.x * 7.0 + p.z * 7.0, p.y * 2.2 - t * 2.9, p.z * 2.5 - p.x * 2.5));
+	float fine = w_noise(p * 11.0 + vec3(0.0, -t * 4.3, t * 0.7));
+	// (few and thin: the flames proper are the fire model's; this is the paint alight under them)
+	float lick = burn * smoothstep(0.66, 0.92, lickn * 0.75 + fine * 0.25 + 0.12 * (1.0 - smoothstep(-0.2, 0.9, nl.y))) * zl;
+	if ((bits & 32) != 0) lick = 0.0;   // (the volume's fire is the flames: none painted on the hull)
+	float temp = clamp(ember * (0.5 + 0.3 * fine) + lick * (0.3 + 0.45 * fine), 0.0, 1.0);
+	vec3 hot = mix(vec3(0.5, 0.03, 0.0), vec3(1.0, 0.3, 0.03), smoothstep(0.15, 0.55, temp));
+	hot = mix(hot, vec3(1.0, 0.65, 0.18), smoothstep(0.6, 1.0, temp));
+	glow += hot * temp * 1.3;
 }
 #endif
 
@@ -719,7 +763,18 @@ void fragment() {
 	// a road sign at night: what the lamps beside the eye send back off its sheeting (by day the sun outshines it)
 	if (retro && i76_night && i76_retro_count > 0 && FRONT_FACING)
 		EMISSION += c.rgb * vec3(1.0, 0.95, 0.8) * retro_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), CAMERA_POSITION_WORLD);
-	if (!prelit && wreck.x > 0.0) {
+	if (!prelit && (wreck.x > 0.0 || wreck.z > 0.0)) {
+		// the wreck fire's volume (wreck.w's bit 16): the fire is inside the hull, so its window texels are cut out
+		bool open_hull = (int(floor(wreck.w + 0.001)) & 16) != 0;
+		// the hull's outside or its inside: whether the eye is on the face's outward side, outward being the way of its normal that
+		// points from the body's middle (a both-sided hull draws each face twice, back to back, so the winding does not tell; the
+		// place's own direction from the middle took an end panel seen from beside the car for the inside, and lit it)
+		vec3 eye_l = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+		vec3 from_mid = v_local - vec3(0.0, 0.25, 0.0);
+		vec3 n_out = normalize(v_nlocal);
+		if (dot(n_out, from_mid) < 0.0) n_out = -n_out;
+		bool hull_outside = dot(n_out, eye_l - v_local) > 0.0;
+		if (open_hull && (has_glass || open_glass) && texture(glass_tex, UV).a > 0.5) discard;
 		vec3 a = ALBEDO, g;
 		float r = ROUGHNESS, m = METALLIC, s = SPECULAR;
 		// the hull's structure read from its texture: x seams (luminance edges from offset samples, and
@@ -739,13 +794,51 @@ void fragment() {
 			seam.y = (1.0 - smoothstep(0.03, 0.12, l0)) * smoothstep(0.08, 0.2, around);
 		}
 		seam.z = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 5.0);
-		burnt(c.rgb, seam, v_nlocal, wreck, v_local, TIME, a, r, m, s, g);
+		burnt(c.rgb, seam, v_nlocal, wreck.xy, v_local, TIME, a, r, m, s, g);
+		if (wreck.z > 0.0) burn_zones(wreck.z, wreck.w, v_local, v_nlocal, TIME, wreck.x, a, r, g);
+		// (the volume's wreck is sooted darker: it stands in front of its own fire)
+		if ((int(floor(wreck.w + 0.001)) & 32) != 0 && wreck.x > 0.0) {
+			// charred black outside, with patches burnt to white ash and to rust; no glow on the outside (it is inside the shell)
+			float cn = w_fbm(v_local * 1.7 + vec3(3.1, 0.0, 1.3));
+			float fine = w_noise(v_local * 9.0);
+			float ash = smoothstep(0.6, 0.76, cn) * (0.5 + 0.5 * fine);
+			float rust = smoothstep(0.58, 0.74, w_fbm(v_local * 2.3 + vec3(7.3, 2.0, 0.0))) * (1.0 - ash);
+			// (the day's calibrated sun reads an albedo of 0.02 as mid grey: soot is a tenth of that, its ash and rust dark stains on it)
+			vec3 burnt_c = mix(mix(vec3(0.0012 + 0.0025 * fine), vec3(0.008, 0.0035, 0.002), rust * 0.5), vec3(0.012, 0.0115, 0.011), ash * 0.35);
+			// black, with a surface: the car's own painting shows faintly in the char (its panel lines, trim and markings, by their
+			// lightness), blistered patches lie duller and smoother ones catch a little light
+			float own = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+			float blister = smoothstep(0.35, 0.65, w_fbm(v_local * 5.0 + vec3(1.7, 4.2, 0.6)));
+			burnt_c *= (0.45 + 1.5 * own) * (0.6 + 0.8 * blister) * (1.0 - 0.6 * seam.x);
+			a = mix(a, burnt_c, wreck.x);
+			r = mix(r, mix(0.72, 0.98, blister), wreck.x);
+			m = mix(m, 0.0, wreck.x);
+			// (soot has no sheen: the sky's and the fire's reflection at a grazing angle read as grey paint)
+			s = mix(s, mix(0.07, 0.015, blister), wreck.x);
+			if (hull_outside) g *= 1.0 - wreck.x;
+			if (i76_night) {
+				// at night the charred hull is black: the night's light on its char all but gone (the night's calibrated light read it
+				// pale silver-blue), its own fire's orange light on it instead, flickering with the burn
+				float fl = 0.85 + 0.1 * sin(TIME * 11.3 + v_local.x) + 0.05 * sin(TIME * 6.1 + 1.7);
+				g += a * FIRE_ON_HULL * vec3(1.0, 0.42, 0.12) * clamp(wreck.z, 0.0, 1.0) * fl * wreck.x;
+				a *= mix(1.0, NIGHT_CHAR, wreck.x);
+			}
+		}
 		ALBEDO = a;
 		ROUGHNESS = r;
 		METALLIC = m;
 		SPECULAR = s;
 		CLEARCOAT = CLEARCOAT * (1.0 - wreck.x);
 		EMISSION = g;
+		if (open_hull && !hull_outside) {
+			// the hull's inside, seen through the openings: soot-black, lit by the fire in it
+			float fl = w_noise(v_local * 3.1 + vec3(0.0, -TIME * 1.7, TIME * 0.4));
+			ALBEDO = vec3(0.006);
+			ROUGHNESS = 1.0;
+			METALLIC = 0.0;
+			SPECULAR = 0.0;
+			EMISSION = vec3(1.0, 0.2, 0.025) * (0.05 + 0.3 * fl * fl) * wreck.z;
+		}
 	}
 	// a car or a prop under a cloud loses the sun with it, or it reads as pasted onto the shaded ground
 	// beside it (docs/cloud-shadows.md); the glass and a burnt-out hull's own fire keep their light, and

@@ -15,6 +15,13 @@ public partial class GroundMark : Node3D
     public bool Draped { get; init; } = I76.Game.Boot.RenderBackend.Compatibility;
     /// <summary>The decal box: 2 m over the mark's level as before (a deck overhead stays clean) and 4 m under it, so a slope or bank inside the mark is still reached.</summary>
     public const float BoxHeight = 6f, BoxLift = -1f;
+    /// <summary>
+    /// A decal's fade toward its box's upper face. Never 0: the engine fades by pow(1 - height, fade), and on the face itself that is
+    /// pow(0, 0), not a number on most GPUs. A plant's leaf standing through the top of a fire's glow or a scorch drew one such pixel
+    /// now and then, and Glow spread it into a white ball for a frame. With 0.02 the mark is whole to within a hair of the face
+    /// (0.91 a hundredth of the box under it) and nothing there.
+    /// </summary>
+    public const float UpperFade = 0.02f;
     private const float Spacing = 0.5f, Lift = 0.05f;
 
     private Decal? _decal;
@@ -32,7 +39,7 @@ public partial class GroundMark : Node3D
         {
             _decal = new Decal
             {
-                AlbedoMix = 1f, NormalFade = NormalFade, UpperFade = 0f, LowerFade = 0.1f,
+                AlbedoMix = 1f, NormalFade = NormalFade, UpperFade = UpperFade, LowerFade = 0.1f,
                 DistanceFadeEnabled = true, DistanceFadeBegin = FadeBegin, DistanceFadeLength = FadeLength,
                 CullMask = 0xFFFFF & ~CarNode.VehicleLayer & ~CarNode.CockpitLayer & ~SmokeLayer.QuadLayer,   // the ground, not the cars on it
                 EmissionEnergy = 0f,

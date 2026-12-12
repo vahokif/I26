@@ -71,6 +71,6 @@ void fragment() {
 	if (clip.w <= 0.0 || any(lessThan(suv, vec2(0.0))) || any(greaterThan(suv, vec2(1.0)))) seen = 0.0;
 	// the smoke layer (smoke_layer.gdshader) is drawn under this: dim the glare where smoke lies in front of the lamp
 	vec4 sm = texture(i76_smoke, SCREEN_UV);
-	float veil = sm.a > 0.002 && sm.r < -lamp_view.z * sm.a ? i76_smoke_alpha(sm.a) : 0.0;
+	float veil = sm.a > 0.002 && sm.r * 64.0 < -lamp_view.z * sm.a ? i76_smoke_alpha(sm.a, sm.g) : 0.0;   // r: the depth-weighted distance at 1/64 m
 	ALBEDO = tint * warmth * (core + halo + streak) * aim * strength * day * seen * level * (1.0 - veil);
 }

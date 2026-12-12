@@ -430,10 +430,19 @@ public partial class ModernFx : Node3D
             for (int k = 0; k < layers * 2; k++)
             {
                 var off = new Vector3(GD.Randf() - 0.5f, 0, GD.Randf() - 0.5f) * size * 0.8f;
-                var sm = AddSprite(_smoke, at + off + Vector3.Up * size * 0.8f, size * 1.3f, size * 3.2f, life * (0.35 + 0.08 * k), 3.5 + GD.Randf(), GD.Randf() * Mathf.Tau);
+                var sm = AddSprite(_smoke, at + off + Vector3.Up * size * 0.8f, size * 1.3f, size * 3.2f, life * (0.35 + 0.08 * k), (3.5 + GD.Randf()) * (DamageSmoke.Rebuilt ? MathF.Min(SmokeLinger.Factor, 2f) : 1f), GD.Randf() * Mathf.Tau);
                 sm.Loop = true; sm.FrameRate = 14; sm.FadeIn = 0.2f; sm.FadeOut = 0.6f; sm.Opacity = 0.6f;
                 sm.Velocity = new Vector3(GD.Randf() - 0.5f, 2.2f + GD.Randf() * 1.5f, GD.Randf() - 0.5f);
                 sm.Node.SetInstanceShaderParameter("tint", smoke.Lerp(Colors.White, 0.2f) * 1.6f);
+                // Fire & Smoke rebuilt: its smoke takes over as the sprite fades, where it has risen to, and hangs on (the sprite's life
+                // above is longer with the smoke's, at most twice: a longer sprite rose out of sight first)
+                if (DamageSmoke.Rebuilt)
+                {
+                    float lifeS = (float)sm.Life, from = 0.4f * lifeS, seen = (float)(sm.Start - _t) + from;
+                    var g = Coords.ToGame(sm.At + sm.Velocity * from) + DamageSmoke.OriginNow;
+                    float lum = smoke.R * 0.3f + smoke.G * 0.59f + smoke.B * 0.11f;
+                    DamageSmoke.Adopt(g, Coords.ToGame(sm.Velocity), size * Mathf.Lerp(1.3f, 3.2f, 0.4f), Mathf.Clamp(1.25f * (1f - lum), 0f, 1f), seen, 0.6f * lifeS, size);
+                }
             }
         var l = new OmniLight3D { LightColor = new Color(1f, 0.65f, 0.3f), LightEnergy = 6f * fire, OmniRange = size * 5f, ShadowEnabled = false };
         AddChild(l);

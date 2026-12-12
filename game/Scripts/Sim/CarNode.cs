@@ -348,15 +348,46 @@ public partial class CarNode : Node3D
     /// (body, wheels, weapons, turrets) and how hot, the fire inside glowing through cracks. (0, 0) is the car
     /// as it was; the 1997 look's shaders do not read it.
     /// </summary>
-    public void SetBurn(float charred, float heat)
+    /// <paramref name="zoneLevel"/> and <paramref name="zones"/>: the wreck fire's burn mask (FireSurface.Mask; 0 without it).
+    public void SetBurn(float charred, float heat, float zoneLevel = 0f, float zones = 0f)
     {
-        var w = new Vector2(charred, heat);
+        var w = new Vector4(charred, heat, zoneLevel, zoneLevel > 0f ? zones : 0f);
         if (w == _burn) return;
         _burn = w;
-        foreach (var m in BurntMeshes()) m.SetInstanceShaderParameter("wreck", w);
+        // (only the body is a shell to open: bit 16 of the zones; the wheels and weapons stay whole)
+        var whole = w;
+        if (((int)MathF.Floor(w.W + 0.001f) & 16) != 0) whole.W -= 16f;
+        foreach (var m in BurntMeshes()) m.SetInstanceShaderParameter("wreck", m == _body ? w : whole);
     }
 
-    private Vector2 _burn;
+    private Vector4 _burn;
+
+    /// <summary>The body's mesh and the wheels' nodes, for the wreck fire's flame feet (CarFire bakes them from the hull).</summary>
+    public MeshInstance3D? BodyMesh => _body;
+    public IEnumerable<Node3D> WheelNodes { get { foreach (var (node, _, _, _) in _wheels) yield return node; } }
+
+    /// <summary>A wheel's drawn bounds in the car's frame (its mesh about its centre as it stands, unturned), or null when it has no wheel drawn.</summary>
+    public Aabb? WheelBounds(int slot)
+    {
+        if (Sim.WheelAt(slot) is not { } w) return null;
+        foreach (var (node, ww, _, _) in _wheels)
+            if (ww == w && !_flung.Contains(node) && node is MeshInstance3D { Mesh: { } m }) return new Transform3D(Basis.Identity, node.Position) * m.GetAabb();
+        return null;
+    }
+
+    /// <summary>A weapon's drawn bounds in the car's frame (its fixed parts and its turret's gun at rest), or null when none is drawn on the car.</summary>
+    public Aabb? WeaponBounds(int index)
+    {
+        Aabb? box = null;
+        void Add(Aabb b) => box = box is { } x ? x.Merge(b) : b;
+        foreach (var (w, node) in _weapons)
+            if (w == index && !_flung.Contains(node) && node.Mesh is { } m && m.GetAabb().Size.LengthSquared() > 1e-6f) Add(node.Transform * m.GetAabb());
+        foreach (var (g, w) in _turrets)
+            if (w == index && !_flung.Contains(g))
+                foreach (var mi in g.GetChildren().OfType<MeshInstance3D>())
+                    if (mi.Mesh is { } m) Add(new Transform3D(Basis.Identity, g.Position) * mi.Transform * m.GetAabb());
+        return box;
+    }
 
     /// <summary>
     /// The car's custom paint (a respray, object.gdshaderinc's <c>paint_a</c> and <c>paint_b</c>): per car, on its own meshes, so cars of one

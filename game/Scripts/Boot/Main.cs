@@ -837,6 +837,7 @@ public partial class Main : Node3D
         // the modern sky's cloud shadows (docs/cloud-shadows.md); the 1997 look ignores it
         I76.Game.World.CloudShadow.SetEnabled(s.CloudShadows);
         I76.Game.Sim.TyreDust.Enabled = s.TyreDust;   // the modern look's tyre dust, live
+        I76.Game.World.BrushImpacts.Knocking = s.BushKnock;
         if (_modernEnv is not null) { _modernEnv.AdjustmentEnabled = true; _modernEnv.AdjustmentBrightness = ModernBrightness(s.Graphics[0xc]); }
         if (_env1997 is not null)
         {
@@ -1145,6 +1146,7 @@ public partial class Main : Node3D
         yield return null;
         var carNodes = _carNodes = new System.Collections.Generic.Dictionary<I76.Sim.Vehicles.Vehicle, CarNode>();
         _audio = audio;
+        I76.Game.World.BrushImpacts.Audio = audio;
         AddCombatView(setup.Combat, sprites: sprites, staged: sliced);
         if (sliced) foreach (var step in _combatView!.ReadySteps()) yield return step;
         MissionBuilder.Trace("spawn: combat view");

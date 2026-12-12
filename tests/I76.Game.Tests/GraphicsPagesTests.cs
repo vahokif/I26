@@ -20,6 +20,7 @@ public class GraphicsPagesTests
         GraphicsRow.ShadowDetail => s.Graphics[0x6],
         GraphicsRow.ExtInstruments => s.Graphics[0xe],
         GraphicsRow.RearMirror => s.Graphics[0xd],
+        GraphicsRow.SideMirrors => s.SideMirrors,
         GraphicsRow.Look1997 => (s.Look1997, s.SoftwareRenderer),
         GraphicsRow.AntiAliasing => s.Graphics[0x8],
         GraphicsRow.RenderScale => s.RenderScale,
@@ -51,6 +52,7 @@ public class GraphicsPagesTests
         s.Resolution = "1280x720"; s.DrawDistance = 1 - GraphicsPages.Defaults().DrawDistance;
         s.Look1997 = true; s.SoftwareRenderer = true; s.RenderScale = 2; s.VSync = false; s.MaxFps = 1;
         s.Renderer = I76.Game.Boot.RendererChoice.OpenGL; s.LogFile = true; s.HdMenuArt = false; s.HdTextures = false;
+        s.SideMirrors = I76.Game.Sim.SideMirrorMode.Left;
         s.Vegetation = 2; s.FieldOfView = 3; s.CarInteriors = false; s.Garage3D = false; s.PaletteGrade = true; s.CrashBlur = I76.Sim.Views.CrashBlurMode.Off;
         s.Clouds = I76.Formats.Imaging.CloudNoise.Flat; s.CloudShadows = false; s.TyreDust = false; s.MotionBlur = true;
         return s;
@@ -96,7 +98,7 @@ public class GraphicsPagesTests
             GraphicsPages.Rows[GraphicsPages.Display]);
         Assert.Equal([GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.TyreDust, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
             GraphicsPages.Rows[GraphicsPages.World]);
-        Assert.Equal([GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
+        Assert.Equal([GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.SideMirrors, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
             GraphicsPages.Rows[GraphicsPages.CarCockpit]);
         Assert.Equal([GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur], GraphicsPages.Rows[GraphicsPages.Effects]);
     }

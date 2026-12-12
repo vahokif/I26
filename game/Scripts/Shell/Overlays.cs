@@ -589,6 +589,8 @@ public sealed class GraphicsScreen : OverlayScreen
             case GraphicsRow.ShadowDetail: ByteRow(line, "Shadow Detail", 0x6, ["Off", "Low", "High"]); break;
             case GraphicsRow.ExtInstruments: ByteRow(line, "Ext. Instrum. Disp", 0xe, ["Off", "On"]); break;
             case GraphicsRow.RearMirror: ByteRow(line, "Rear Mirror", 0xd, ["Off", "Low", "High"]); break;
+            // [port] side_mirrors (SideMirrorRow): the modern look's door mirrors show the view behind
+            case GraphicsRow.SideMirrors: Row(line, I76.Game.Sim.SideMirrorRow.Label, () => I76.Game.Sim.SideMirrorRow.Names[I76.Game.Sim.SideMirrorRow.Index(st)], () => I76.Game.Sim.SideMirrorRow.Step(st)); break;
             // the 1997 look: off, the original's 3D card or its software renderer (the shell keeps the look it started in; a change shows
             // from the next start or mission)
             // the port's preset over the costly rows (QualityPreset): its word read back from them, a click the next column, each row

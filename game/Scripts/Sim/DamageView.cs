@@ -59,6 +59,11 @@ public partial class DamageView : Node3D
         AddChild(new SmokeLayer { Name = "SmokeLayer" });   // the modern look's smoke is drawn and composited there, capped
         AddChild(new DamageSmoke { Cars = Cars, Builder = Builder, Origin = Origin, SceneLight = SceneLight, Name = "DamageSmoke" });
         if (SmokeAudit.On) AddChild(new SmokeAudit { Origin = Origin, Name = "SmokeAudit" });
+        // Heat Shimmer's mission (the modern look's; off by default)
+        I76.Game.World.HeatShimmer.SetMission(Builder.Light, Builder.ActPalette, Builder.Settings?.Ground);
+        I76.Game.World.HeatShimmer.Sky = Builder.SkyAverage.SrgbToLinear();
+        I76.Game.World.HeatShimmer.SetRoads(Builder.RoadQuads, Builder.RoadPieceTris, Builder.RoadTextures);
+        AddChild(new I76.Game.World.HeatShimmer { Name = "HeatShimmer", Origin = Origin });
     }
 
     private Vector3 G(System.Numerics.Vector3 p) => Coords.ToGodot(p - Origin());

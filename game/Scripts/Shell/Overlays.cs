@@ -671,6 +671,10 @@ public sealed class GraphicsScreen : OverlayScreen
                 break;
             // the modern look's motion blur (Forward+ only)
             case GraphicsRow.MotionBlur: Row(line, "Motion Blur", () => st.MotionBlur ? "On" : "Off", () => st.MotionBlur = !st.MotionBlur); break;
+            // [port] heat_shimmer (HeatShimmerRow): the modern look's air over fires and, on a hot day, the far road; applies in a mission
+            case GraphicsRow.HeatShimmer: Row(line, HeatShimmerRow.Label, () => HeatShimmerRow.Names[HeatShimmerRow.Index(st)], () => HeatShimmerRow.Step(st)); break;
+            // [port] heat_strength (HeatStrengthRow): fire, ripple and mirage together
+            case GraphicsRow.HeatStrength: Row(line, HeatStrengthRow.Label, () => HeatStrengthRow.Names[HeatStrengthRow.Index(st)], () => HeatStrengthRow.Step(st)); break;
         }
         return true;
     }

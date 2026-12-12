@@ -1304,6 +1304,8 @@ public sealed class ShellSettings
     public bool CloudShadows { get; set; } = true;
     /// <summary>The port's own: the modern look's tyre dust (Graphic Detail; Sim/TyreDust.cs; shell.cfg [port] tyre_dust, written only when off). On unless the player chose.</summary>
     public bool TyreDust { get; set; } = true;
+    /// <summary>The port's own: Graphic Detail's Bush Knock (World/BrushImpacts.cs; shell.cfg [port] bush_knock, written only when on). Off unless the player chose.</summary>
+    public bool BushKnock { get; set; }
     /// <summary>Tyre Dust from shell.cfg's [port] tyre_dust (null when absent): on, because the feature ships on; off only when the file says off.</summary>
     public static bool TyreDustFrom(string? stored) => !string.Equals(stored, "off", StringComparison.OrdinalIgnoreCase);
     /// <summary>Cloud Shadows from shell.cfg's [port] cloud_shadows (null when absent): on, because the feature ships on; off only when the file says off.</summary>
@@ -1457,6 +1459,8 @@ public sealed class ShellSettings
         s.CloudShadows = CloudShadowsFrom(c.HasSectionKey("port", "cloud_shadows") ? c.GetValue("port", "cloud_shadows").ToString() : null);
         // the modern look's tyre dust: no version step, a file without the key has it on
         s.TyreDust = TyreDustFrom(c.HasSectionKey("port", "tyre_dust") ? c.GetValue("port", "tyre_dust").ToString() : null);
+        // no version step: a file without the key has the plants laid down by a car's track, as they were
+        s.BushKnock = c.HasSectionKey("port", "bush_knock") && string.Equals(c.GetValue("port", "bush_knock").ToString().Trim(), "on", StringComparison.OrdinalIgnoreCase);
         // no version step: a file without these keys has them off, which is what they were before they existed
         s.SoftwareRenderer = (bool)c.GetValue("port", "software_renderer", false);
         s.PaletteGrade = (bool)c.GetValue("port", "palette_grade", false);
@@ -1641,6 +1645,7 @@ public sealed class ShellSettings
         if (!BrushImpacts) c.SetValue("port", "brush_impacts", "off");
         if (!CloudShadows) c.SetValue("port", "cloud_shadows", "off");
         if (!TyreDust) c.SetValue("port", "tyre_dust", "off");
+        if (BushKnock) c.SetValue("port", "bush_knock", "on");
         if (!CarInteriors) c.SetValue("port", "car_interiors", false);
         if (!CameraReturn) c.SetValue("port", "camera_return", false);
         if (!ZoomReset) c.SetValue("port", "zoom_reset", false);

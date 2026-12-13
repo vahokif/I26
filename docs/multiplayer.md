@@ -761,7 +761,7 @@ actors; a variable holding such an index is the same slot) is the group, by use 
 | Script use | In co-op |
 |---|---|
 | Conditions (`isWithin*`, `isWithinEnemy`, `isArrived`, `isAtFollow`, `isAirborne`, `isShot/Rammed/Attacked`, `hpLesser`, `canSee`) | true if any living human satisfies it. The thread remembers which (`Thread.Match`) until it yields: a following action on the player in the same tick goes to that human (T12's jump zone destroys the one in it, S03's jump camera watches the jumper). The next condition tries the last matched human first (`Thread.Prefer`) |
-| Negations | fall out as "no human": a leash or escort fails once everyone is away, "no enemy near the player" holds only if none is near anyone |
+| Negations | fall out as "no human": a leash or escort fails once everyone is away (T17's arena leash, `!isWithinSqNav(chicken, user, 1000 / 1250 / 1500)`, "You're a coward after all", fails only once every living human is 1500 from it), "no enemy near the player" holds only if none is near anyone. With every human dead at once a group condition is tested on the lead's wreck, as the single player's dead car stands where it died: the death's fail is the mission's, not a leash read as "everyone away" over it |
 | `isDead(player)` | every human dead at once (a respawning human is dead). The death-taunt routine's `stopCB` follows it, so it comes only then |
 | `isEqualId(x, player)` | x is any human (the match). `whoX(victim)` names a human by a slot of its own (`NoLabel..`), never the group's, so `attack(friend, v)` goes at that human |
 | `whoRammed/Shot/Attacked(player)` | the match's attacker, else the attacker of the human hit last |
@@ -791,7 +791,10 @@ Recognised by their bytecode in every stock mission (`CoopRoutines.Analyze`, `Co
   warnings are `CoopLeaveWarning` events for that seat, and at the fail radius the human is put back beside a living
   teammate away from every exit (outside the last warning's radius), in the same car (no repair from driving off), and
   the thread starts over. The mission fails, as the original, only with nobody to come back to. A01, S02, S06 and B01
-  carry the routine but run no thread on it.
+  carry the routine but run no thread on it. The warnings are positive tests (near the exit); a routine whose tests
+  are all negated is a leash, not this, and stays the group's: T17's arena leash (above, "Negations") was once taken
+  for it, and an empty seat's copy, with no car to be near the arena, failed the duel 8 s into the intro
+  (`CoopStartSweepTests`).
 - **Friendly fire**: `whoAttacked/Shot/Rammed(friend, v)`, a positive `isEqualId(v, player)`, then `inc(counter)`
   before the thread yields; the friend not an enemy. T01 data 12, T02 data 62, T03 data 46, T06 data 74 (the player's
   hits on Inferno: past 10 she drives off); Nitro B01, P01, P03, P04, P06, P07, P08, P19 keep the count in the routine's
@@ -1458,6 +1461,12 @@ lowest remaining player id became the host ("*** %s is now the host!"; docs/devi
 - **Bots** (docs above, "Bots") ride in the savestate with their brains and slots; the successor's game has them, and the options it was built
   from say how many to keep.
 - **A quiet host that speaks again** before anything was done (the player's own link had dropped) keeps its player.
+- **A server that stops on a fault** (a failed tick or network poll: the game is not run on in a broken state) says goodbye at
+  once, as a host that quits: `HostLeavingReason` when a successor is named, else "the server stopped (the exception's
+  type)", which ends the game for its players with that reason. It used to go quiet with its socket still answering: the
+  players waited out the 3 s, and in a game nobody took over they stood joined with nothing coming. The listen host's own
+  game drops the stopped server (its prompts and boots are no longer the host's), says "*** Your server stopped (...): you
+  are no longer the host." and its player goes to the successor as the others do.
 - **The feed**: "*** Migrating host..." (ours), then the original's "*** NAME is now the host!" or "*** You are now the
   host!", and the old host's "has left the game" from the new host. A migration that has not seated a player in 10 s
   ends the game for it as before ("connection to the host lost").
@@ -1640,7 +1649,7 @@ messages; `src/I76.Net/Discovery.cs`):
 
 | Message | Way | What |
 |---|---|---|
-| query | anyone → server: a LAN broadcast to ports 7676–7679, the same at 127.0.0.1, or one address | `"I76Q"`, protocol version |
+| query | anyone → server: a LAN broadcast to ports 7676–7679 (255.255.255.255 and each of the asker's networks' own broadcast address), the same at 127.0.0.1, or one address | `"I76Q"`, protocol version |
 | session | server → asker | `"I76S"`, protocol version, session id (random per server), game name, arena, players, seats, team play, invite only, score and time limits, whether it is over, each player's name, car and team, the Nitro kind, goal and team count, a custom map's hash, whether it is shared and its size, whether the game is locked (protocol 12; the password itself is never sent), ...; protocol 22 ends with the arena's name and each listed player's make and model where the host says it (below) |
 
 **The names on the roster** (`SessionDriver`, `NetLines.GameName`, `NetLines.AreaName`). The game popup's MAKE / MODEL is the car's
@@ -1662,6 +1671,16 @@ server is found whenever it is up. The dedicated server answers too, so it
 shows on a LAN roster. An address given by name is looked up once, in the background (`SessionBrowser.Ask` sends nothing
 until it is found, and `NotFound` says when it was not), so a slow name server never holds up the form. The internet roster
 runs one `SessionBrowser` per address book entry (`ServerBrowser`, above).
+
+**The LAN search asks each network's own broadcast address too** (`Discovery.SubnetBroadcasts`, `SessionBrowser.SearchLan`). It
+asked 255.255.255.255 alone (LiteNetLib's `SendBroadcast`). That limited broadcast leaves by one interface only (on Windows the one
+ranked first, which a virtual switch or a VPN adapter can be), and not every machine answers it. Measured on a home network with three
+machines: a Mac hosting a game answered a query to its own address and one to its network's broadcast address (x.x.x.255), from two
+Windows machines, and none to 255.255.255.255, which a Windows host beside it answered; so neither Windows machine listed the Mac's
+game. The search now also sends the same query, as a plain unconnected message, to the broadcast address of every IPv4 network the
+machine is on (the interface up, not loopback or link-local, with a mask shorter than /31), looked up again every 5 s. A host that
+hears both answers both; it is one game by its id. Nothing on the wire changes, and an older host answers the new search as it answers
+a query to its address.
 
 **Rate limits** (`ReplyLimiter`, `src/I76.Net/ReplyLimiter.cs`). The query is a few bytes and its answer up to a datagram, sent to
 whatever source the query names: unlimited, a forged source would have the host flood a victim with about a hundred times the bytes
@@ -1758,8 +1777,19 @@ join asks only for the rest. Nothing is ever written into the game install.
 
 **Playing from it.** The downloaded folder is that session's `GameInstall.SessionMapDir`: every install the game opens
 meanwhile searches it before addon\ for missions and terrains, and the VFS puts its files above addon\ (`GameInstall.MapDir`),
-so a different local copy of the same name is not used. It is cleared when the game ends; downloaded maps are not listed
-in the shell. A server never plays from it (`MeleeHost` opens its install with no map folder).
+so a different local copy of the same name is not used. It is cleared when the game ends. A server never plays from it
+(`MeleeHost` opens its install with no map folder) unless it is given one (`ServerOptions.MapDir`: a host migration's
+successor, or a downloaded map hosted, below).
+
+**Hosting a downloaded map** (#207). A whole download is on the host forms' AREA OF PLAY list after the install's own arenas of
+its kind, its name followed by "(downloaded)": the base game's form lists the downloaded levels (.lvl), the Nitro form's the
+downloads of its GAME TYPE's kind (Combat its .cbt and the base levels). Only whole downloads are listed: a folder whose files
+are map files and hash to its name (`MapCache.Maps`); a download not finished, or one whose files were changed, lost or added
+to, is left out. A download that is the very map the install has (by hash, `MapCache.ForHost`) is not listed again; one the
+install has under the same name but different stays, as the map its game played. Hosting one plays it from its folder
+(`NetLaunch.MapDir`, `ServerOptions.MapDir`), so a joining player who lacks it is offered it and downloads it as from any
+host, and the host's own player finds it in its cache. Before, the list held the install's arenas alone and a download was
+hosted only by copying its files into addon\ by hand. Nothing is copied into the install.
 
 **The host.** The host forms' **Share maps** (a row of the host form's GAME OPTIONS;
 `[port] share_maps`, on), `--share-maps`/`--no-share-maps` on `--host-listen` and i26-server. A map over 16 MiB

@@ -487,8 +487,9 @@ public partial class Main : Node3D
         var load = Hitch.Time(Hitch.Phase.Load);
         try { LoadMission(); }
         catch (System.Exception ex) { if (LoadFailed(ex, loading, load)) return; }
-        await RunSteps(FinishSteps(sliced: false), sliced: false);
+        await RunSteps(GuardedSteps.Of(FinishSteps(sliced: false), ex => FailAttach(ex, loading)), sliced: false);
         load.Dispose();
+        if (_attachFailed) return;
         if (loading is not null) await WarmEffects();
         if (_shaderWarmup && loading is not null) { await FinishShaderWarmup(loading); return; }
         if (loading is not null)
@@ -529,6 +530,35 @@ public partial class Main : Node3D
         _loading = false;
         BackFromLoadFailure(ex is System.IO.FileNotFoundException ? ex.Message : $"{_opt.Mission} could not be loaded: {ex.Message}");
         return true;
+    }
+
+    /// <summary>A step of the load after the world's build threw (<see cref="FailAttach"/>): the mission does not start.</summary>
+    private bool _attachFailed;
+
+    /// <summary>
+    /// A step of the load after the world was built threw (the car's files, the look, the first tick; <see cref="FinishSteps"/>, run
+    /// through <see cref="GuardedSteps"/>): out of the steps it faulted the load's task and left the loading card up over a paused tree
+    /// for good. Now back to the shell saying why, a network game back through its own way out, and one named on the command line
+    /// ended with exit code 2 (nothing to go back to; a capture's run ends at once rather than at its timeout).
+    /// </summary>
+    private void FailAttach(System.Exception ex, LoadingScreen? loading)
+    {
+        _attachFailed = true;
+        _status = $"failed to load: {ex.Message}";
+        GD.PrintErr(ex.ToString());
+        var why = ex is System.IO.FileNotFoundException ? ex.Message : $"{_opt.Mission} could not be loaded: {ex.Message}";
+        _holdFromTick0 = false;
+        GetTree().Paused = false;
+        HoldGameSound(false);
+        if (loading is not null && IsInstanceValid(loading)) loading.QueueFree();
+        _loading = false;
+        if (_net is not null) BackFromNetwork([], why);
+        else if (_launch is not null) BackFromLoadFailure(why);
+        else
+        {
+            GD.PrintErr($"{why}: a command-line mission ends the program");
+            GetTree().Quit(2);
+        }
     }
 
     /// <summary>
@@ -1068,6 +1098,9 @@ public partial class Main : Node3D
         return (setup, randSeed, roster);
     }
 
+    /// <summary>A dev or capture launch (--mission on the command line, --quit-after, --screenshot): no one is there to see a fallback.</summary>
+    private bool ScriptedLaunch => _opt.QuitAfter > 0 || _opt.Screenshot is not null || (_opt.MissionGiven && _launch is null && NextMission is null && DebugCar is null && DevCar is null);
+
     /// <summary>
     /// <see cref="SpawnCar"/> as steps, a null between them: a mission loading under its briefing (<paramref name="sliced"/>) draws a
     /// frame of the movie at each, and takes what the build thread made ahead (the setup, the cars' meshes, the sounds).
@@ -1079,12 +1112,23 @@ public partial class Main : Node3D
         I76.Sim.Missions.MissionSetup setup;
         uint randSeed;
         List<string>? roster;
-        if (_ahead is { Setup: { } made } ahead && ahead.Requested == requested) { (setup, randSeed, roster) = (made, ahead.Seed, ahead.Roster); ahead.Setup = null; }
-        else
+        // (under a briefing the hooks were applied before the build thread made the setup ahead)
+        if (_ahead is not { Setup: not null } madeAhead || madeAhead.Requested != requested) ApplyCarHooks(_builder);
+        // a car asked for that the install does not have: a scripted run stops (it ran on with no player's car, no chase camera,
+        // throwing every frame), an interactive one plays the mission's own car
+        if (MissingCarPolicy.FileName(requested) is { } carFile)
         {
-            ApplyCarHooks(_builder);
-            (setup, randSeed, roster) = MakeSetup(_builder, w, requested, _origin);
+            var carOutcome = MissingCarPolicy.Decide(requested, _builder.Vfs.Locate(carFile) is not null, ScriptedLaunch);
+            if (carOutcome != MissingCarPolicy.Outcome.Load)
+            {
+                var carMsg = MissingCarPolicy.Message(carFile, $"the install ({_opt.Install}) or the addon overlay", carOutcome);
+                if (carOutcome == MissingCarPolicy.Outcome.Fail) { GD.PrintErr(carMsg); SetProcess(false); GetTree().Quit(2); yield break; }
+                GD.PushWarning(carMsg); GD.Print(carMsg);
+                requested = ""; _opt.Drive = "";
+            }
         }
+        if (_ahead is { Setup: { } made } ahead && ahead.Requested == requested) { (setup, randSeed, roster) = (made, ahead.Seed, ahead.Roster); ahead.Setup = null; }
+        else (setup, randSeed, roster) = MakeSetup(_builder, w, requested, _origin);
         GD.Print($"mission {_opt.Mission}: rand seed {randSeed}{(_opt.FixedSeed is null ? " (clock)" : "")}");
         MissionBuilder.Trace("spawn: sim world set up");
         yield return null;
@@ -2992,9 +3036,9 @@ public partial class Main : Node3D
         var mode = CursorPolicy.For(inMission && _netHud?.Pointer != true, chase, MouseCamera.Level, focused, MouseCamera.Confine, cockpit, MouseCamera.CockpitLook);
         // the mouse orbits the chase view (or turns the head in the 3D cockpit) only while captured, unpaused and no orbit key is held
         MouseCamera.CockpitActive = mode == CursorMode.Captured && !_gamePaused && cockpit;
-        MouseCamera.Active = mode == CursorMode.Captured && !_gamePaused && (cockpit || _chase!.Orbit?.Invoke() != true);
+        MouseCamera.Active = mode == CursorMode.Captured && !_gamePaused && (cockpit || _chase?.Orbit?.Invoke() != true);
         // the wheel zooms the external view on screen, whether or not the mouse orbits it
-        MouseCamera.WheelView = inMission && !CameraHeld && !_gamePaused && _chase!.Orbit?.Invoke() != true ? WheelViewNow() : null;
+        MouseCamera.WheelView = inMission && !CameraHeld && !_gamePaused && _chase?.Orbit?.Invoke() != true ? WheelViewNow() : null;
         TrackViewForZoom(inMission, _sim is not null && (_inMenu || _menu is not null || _picture is not null || _reconfig is not null || _dev is not null || _gamePaused));
         ApplyCursor(mode);
     }

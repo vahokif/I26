@@ -844,7 +844,7 @@ public partial class Main : Node3D
             _env1997.AdjustmentBrightness = 1f;
             _env1997.AdjustmentColorCorrection = CardCurve(s.Graphics[0xc]);
         }
-        if (_pit is not null) _pit.MirrorSetting = s.Graphics[0xd];
+        if (_pit is not null) { _pit.MirrorSetting = s.Graphics[0xd]; _pit.ApplySideMirrors(s); }
         _extInstruments = s.Graphics[0xe] != 0;
         _shadowDetail = s.Graphics[0x6];
         _terrainDetail = s.Graphics[0x2];
@@ -1750,7 +1750,8 @@ public partial class Main : Node3D
     /// assembling and meshes only, made on the build thread under a briefing (<see cref="MakeAhead"/>) or in <see cref="SetupPlayerCar"/>.
     /// </summary>
     private sealed record PlayerCarParts(string CarDef, I76.Formats.Assembly.AssembledModel Model, I76.Formats.Assembly.AssembledModel? Interior, System.Numerics.Vector3 Eye,
-        Mesh? Cockpit, Mesh? Ring1, Mesh? Ring6, Mesh? Needle, I76.Formats.Cockpit.EltLayout? Layout, Mesh? CabRotors, List<CarNode.RotorSpec>? CabRotorSpecs);
+        Mesh? Cockpit, Mesh? Ring1, Mesh? Ring6, Mesh? Needle, I76.Formats.Cockpit.EltLayout? Layout, Mesh? CabRotors, List<CarNode.RotorSpec>? CabRotorSpecs,
+        List<(Mesh Mesh, Mesh? Paint, bool Left)> MirrorHeads);
 
     private static bool CabRing(I76.Formats.Assembly.ModelPart p, char n) => p.NodeName.Length == 8 && p.NodeName[4..7].Equals("RTC", System.StringComparison.OrdinalIgnoreCase) && p.NodeName[7] == n;
     // the hood (V5 FT TP, the front zone's damage texture) apart, to be rebuilt as the front is hit
@@ -1758,7 +1759,10 @@ public partial class Main : Node3D
 
     /// <summary>The in-car view's interior mesh: the detail-5 model but its low-resolution twins, the handgun's flash, RTC6, the hood and a helicopter's blades, each drawn apart.</summary>
     internal static bool CabPart(I76.Formats.Assembly.AssembledModel interior, I76.Formats.Assembly.ModelPart p) =>
-        !LowResTwin(interior, p.NodeName) && !HandgunMuzzle(p.NodeName) && !CabRing(p, '6') && !CabHood(p) && !CarNode.IsRotor(p);
+        !LowResTwin(interior, p.NodeName) && !HandgunMuzzle(p.NodeName) && !CabRing(p, '6') && !CabHood(p) && !CarNode.IsRotor(p) && !MirrorHead(interior, p);
+    /// <summary>A door mirror's head (...MIRL, ...MIRR): each a mesh of its own, so the side mirrors can turn it to the driver (MirrorAim).</summary>
+    internal static bool MirrorHead(I76.Formats.Assembly.AssembledModel interior, I76.Formats.Assembly.ModelPart p) =>
+        I76.Formats.Assembly.MirrorGlass.Side(p.NodeName) is not null && !LowResTwin(interior, p.NodeName) && !CabHood(p);
     /// <summary>A helicopter's blade parts in the interior: the 1997 look's in-car rotors.</summary>
     internal static bool CabRotorPart(I76.Formats.Assembly.AssembledModel interior, I76.Formats.Assembly.ModelPart p) => !LowResTwin(interior, p.NodeName) && CarNode.IsRotor(p);
 
@@ -1775,8 +1779,20 @@ public partial class Main : Node3D
                     interior.Parts[i] = interior.Parts[i] with { ToModel = interior.Parts[i].ToModel.ScaledAbout(eye, I76.Formats.Assembly.PanelPriority.Scale) };
         Mesh? cab = null, ring1 = null, ring6 = null, needle = null, cabRotors = null;
         List<CarNode.RotorSpec>? cabRotorSpecs = null;
+        var heads = new List<(Mesh Mesh, Mesh? Paint, bool Left)>();
         if (interior is not null)
         {
+            // the door mirrors' heads apart, and each head's painted glass a mesh of its own under it
+            foreach (var n in interior.Parts.Where(p => MirrorHead(interior, p)).Select(p => p.NodeName).Distinct())
+            {
+                bool Part(I76.Formats.Assembly.ModelPart p) => p.NodeName == n && MirrorHead(interior, p);
+                Mesh? housing = builder.Meshes!.Build(interior, wheels: false, include: Part, skipFace: (_, f) => I76.Formats.Assembly.MirrorGlass.IsGlass(f));
+                Mesh? paint = builder.Meshes!.Build(interior, wheels: false, include: Part, skipFace: (_, f) => !I76.Formats.Assembly.MirrorGlass.IsGlass(f));
+                if (paint is { } pm && pm.GetSurfaceCount() == 0) paint = null;
+                if (housing is null || housing.GetSurfaceCount() == 0) { housing = paint; paint = null; }
+                if (housing is not null) heads.Add((housing, paint, I76.Formats.Assembly.MirrorGlass.Side(n) == true));
+            }
+            heads.Sort((a, b) => (a.Left ? 0 : 1) - (b.Left ? 0 : 1));
             // a helicopter's blade parts apart: the 1997 look's in-car view draws them, the modern look its rotor discs (CarNode.AddRotors)
             cab = builder.Meshes!.Build(interior, wheels: false, include: p => CabPart(interior, p));
             if (interior.Parts.Any(CarNode.IsRotor))
@@ -1816,7 +1832,7 @@ public partial class Main : Node3D
             && new I76.Formats.Bwd2.Bwd2File(vdfData).First("VDFC") is { } vd && vd.PayloadSize >= 0x4d && I76.Formats.Bin.CStr(vdfData, vd.PayloadOffset + 0x40, 13) is { Length: > 0 } named)
             eltName = named;
         var layout = builder.Vfs.TryRead(eltName.Length > 0 ? eltName : "vpit_1.elt") is { } eltData ? I76.Formats.Cockpit.EltLayout.Parse(System.Text.Encoding.Latin1.GetString(eltData)) : null;
-        return new PlayerCarParts(carDef, model, interior, eye, cab, ring1, ring6, needle, layout, cabRotors, cabRotorSpecs);
+        return new PlayerCarParts(carDef, model, interior, eye, cab, ring1, ring6, needle, layout, cabRotors, cabRotorSpecs, heads);
     }
 
     /// <summary>
@@ -1836,7 +1852,8 @@ public partial class Main : Node3D
         }
         var interior = parts.Interior;
         node.AddCockpit(parts.Cockpit, parts.Eye, parts.Ring1, parts.Ring6,
-            interior is null ? null : frameOf => builder.Meshes!.Build(interior, wheels: false, include: p => !LowResTwin(interior, p.NodeName) && CabHood(p), frameOf: frameOf));
+            interior is null ? null : frameOf => builder.Meshes!.Build(interior, wheels: false, include: p => !LowResTwin(interior, p.NodeName) && CabHood(p), frameOf: frameOf),
+            parts.MirrorHeads);
         if (vehicle.IsHeli && parts.CabRotorSpecs is { Count: > 0 } cabSpecs)
             node.AddRotors(parts.CabRotors, cabSpecs, Mathf.Clamp(builder.Light.Intensity * 1.5f, 0.25f, 1f), inCar: true);
         if (interior is not null && parts.Needle is { } needleMesh)
@@ -1852,8 +1869,11 @@ public partial class Main : Node3D
                 Resolver = res, Textures = texf, Materials = mats, Combat = combat, Palette = builder.ActPalette, Audio = _audio, Name = "Cockpit",
                 LightVariant = DriverVariant(), Instruments = () => _extInstruments, Staged = staged,
                 MirrorBackground = builder.ActPalette is { } ap ? Color.Color8(ap[0xea].R, ap[0xea].G, ap[0xea].B) : Colors.Black,
+                Glass = interior is null ? [] : I76.Formats.Assembly.MirrorGlass.Find(interior),
             };
-            pit.MirrorSetting = I76.Game.Shell.ShellSettings.Load().Graphics[0xd];
+            var mirrorSettings = I76.Game.Shell.ShellSettings.Load();
+            pit.MirrorSetting = mirrorSettings.Graphics[0xd];
+            pit.ApplySideMirrors(mirrorSettings);
             node.Dash3D = I76.Game.Shell.ShellSettings.Load().Dash3D;
             AddChild(pit);
             if (staged) foreach (var step in pit.ReadySteps()) yield return step;

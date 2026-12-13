@@ -155,7 +155,7 @@ public sealed class Bwd2File
             if (size < HeaderSize || p + (long)size > d.Length)
             {
                 if (stopAtBadChunk) return o;
-                throw new InvalidDataException($"bad chunk '{tag}' size {size} at offset {p}");
+                throw new InvalidDataException($"bad chunk '{Printed(tag)}' size {size} at offset {p}");
             }
             o.Add(new Chunk(tag, p, (int)size));
             p += (int)size;
@@ -163,6 +163,10 @@ public sealed class Bwd2File
         if (p != d.Length && !stopAtBadChunk) throw new InvalidDataException($"{d.Length - p} trailing bytes");
         return o;
     }
+
+    /// <summary>A tag as text for a message: bytes outside printable ASCII as \xNN (a NUL cut the message short in the log).</summary>
+    private static string Printed(string tag) =>
+        string.Concat(tag.Select(c => c is >= ' ' and < (char)127 ? c.ToString() : $"\\x{(int)c:x2}"));
 
     public IEnumerable<Chunk> All(string tag) => Chunks.Where(c => c.Tag == tag);
     public Chunk? First(string tag) => Chunks.Where(c => c.Tag == tag).Select(c => (Chunk?)c).FirstOrDefault();

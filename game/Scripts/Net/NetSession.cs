@@ -29,17 +29,20 @@ public partial class NetSession : Node
 
     public override void _Process(double delta)
     {
+        // this machine's own server stopped on a fault (before the client reads its goodbye): the host hears why, and hosts no
+        // more; the goodbye then hands the game over (this player rejoins the successor as the others do) or ends it
+        if (Server is { Fault: { } fault } dead)
+        {
+            NetLog.PrintErr($"listen server: stopped on an error: {fault.GetType().Name}: {fault.Message}");
+            Client.Notices.Enqueue(NetLines.ServerStopped(fault));
+            Server = null;
+            dead.Dispose();
+        }
         Client.Poll();
         if ((_stateAt -= delta) <= 0) { _stateAt = 1; I76.Game.Boot.CrashReport.Network = Describe(); }
-        if (Server?.Fault is { } fault && !_faultSaid)
-        {
-            _faultSaid = true;
-            NetLog.PrintErr($"listen server: stopped on an error: {fault.GetType().Name}: {fault.Message}");
-        }
     }
 
     private double _stateAt;
-    private bool _faultSaid;
     private string _joinedTo = "";
 
     /// <summary>The session for a crash report: host or client, where, the map, the protocol, the players.</summary>

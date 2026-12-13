@@ -1190,17 +1190,25 @@ public sealed partial class NetMeleeServer : IDisposable
         }
     }
 
-    /// <summary>What the players hear when the server stops on an error.</summary>
+    /// <summary>What the players hear when the server stops on an error and nobody takes the game over.</summary>
     public const string StoppedReason = "the server stopped on an error (its log says more)";
 
-    /// <summary>The server stopped on an error: everyone is told at once, rather than waiting out the connection's timeout.</summary>
+    /// <summary>
+    /// The server stopped on an error: everyone is told at once, rather than waiting out the connection's timeout: handed to the
+    /// successor when there is one, as when a host quits, else why the game ended.
+    /// </summary>
     private void TellStopped()
     {
         try
         {
             var d = new NetDataWriter();
-            d.Put(StoppedReason);
-            lock (_lock) _net.DisconnectAll(d.Data, 0, d.Length);
+            d.Put(_mig is { Successor: not null } && !_lobbyOpen && !(Host.Over && !CarriesOn) ? I76.Net.HostMigration.HostLeavingReason : StoppedReason);
+            lock (_lock)
+            {
+                Anet?.Dispose();
+                Anet = null;
+                _net.DisconnectAll(d.Data, 0, d.Length);
+            }
             _net.TriggerUpdate();
         }
         catch (Exception) { }   // (on the way out already)
@@ -1299,8 +1307,9 @@ public sealed partial class NetMeleeServer : IDisposable
     public void Invoke(Action<MeleeHost> a) { lock (_lock) a(Host); }
     public T Invoke<T>(Func<MeleeHost, T> f) { lock (_lock) return f(Host); }
 
-    /// <summary>What stopped the tick loop, if something went wrong.</summary>
-    public Exception? Fault { get; private set; }
+    /// <summary>What stopped the tick loop, if something went wrong (set before the players are told: <see cref="TellStopped"/>).</summary>
+    public Exception? Fault { get => Volatile.Read(ref _fault); private set => Volatile.Write(ref _fault, value); }
+    private Exception? _fault;
 
     /// <summary>The thread is still ticking.</summary>
     public bool Running => _thread?.IsAlive == true;

@@ -171,7 +171,7 @@ public partial class Main
                     _builder = builder;
                     _ahead = job.Ahead;
                     builder.Materials?.FlushPropMaps();   // the props' maps, here as at the end of a built frame
-                    rest = Rest(start, job.World, Failed);
+                    rest = Rest(start, job.World, Failed, ex => { GetNodeOrNull<MoviePlayer>("Movie")?.End(); FailAttach(ex, loading); });
                 }
                 if (rest is { IsCompleted: true })
                 {
@@ -334,9 +334,10 @@ public partial class Main
 
     /// <summary>
     /// What follows the build under the briefing, on the main thread in slices: the world into the tree and the rest of the load,
-    /// then the effects' rehearsal. False when a failure took the game back to the shell (<paramref name="failed"/>).
+    /// then the effects' rehearsal. False when a failure took the game back to the shell (<paramref name="failed"/>), or a step after
+    /// the world's attach threw (<paramref name="failAttach"/>, Main.FailAttach).
     /// </summary>
-    private async System.Threading.Tasks.Task<bool> Rest(Load start, Node3D? world, System.Func<System.Exception, bool> failed)
+    private async System.Threading.Tasks.Task<bool> Rest(Load start, Node3D? world, System.Func<System.Exception, bool> failed, System.Action<System.Exception> failAttach)
     {
         _slice = System.Diagnostics.Stopwatch.StartNew();
         (_sliceWorst, _sliceWorstAt, _slices) = (0, "", 0);
@@ -351,7 +352,8 @@ public partial class Main
                 try { await RunSteps(AttachSteps(start, world), sliced: true); }
                 catch (System.Exception ex) { if (failed(ex)) return false; }
             }
-            await RunSteps(FinishSteps(sliced: true), sliced: true);
+            await RunSteps(GuardedSteps.Of(FinishSteps(sliced: true), failAttach), sliced: true);
+            if (_attachFailed) return false;
             await EndSlice();
             view.Disable3D = no3D;
             await RunSteps(WarmSteps(sliced: true), sliced: true);

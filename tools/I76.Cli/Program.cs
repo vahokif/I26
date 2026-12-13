@@ -20,7 +20,10 @@ using I76.Formats.Vfs;
 //   i76 [--install DIR] car-table survey|sheet   the car material table: a model's textures per paint scheme, and each beside its false-colour material map
 //   i76 [--install DIR] car-tex DEF OUT [ACT] [--maps]  a model's textures as PPMs (and the modern look's material maps)
 //   i76 [--install DIR] tex NAME OUT [ACT]        a texture, or each one a .tmt names, as PPMs
-//   i76 [--install DIR] export-textures OUT [--palette t01.act]   every texture as an upright PNG (the key transparent) and OUT/bottom-up.txt: the input of an HD texture pack's upscaler
+//   i76 [--install DIR] export-textures OUT [--palette t01.act]   every texture as an upright PNG (the key transparent) and OUT/bottom-up.txt: the HD packs' input (tools/hd-pack.py)
+//   i76 [--install DIR] menu-export OUT [--pad-palette ACT]   everything the HD menu art is made from: shell records, sprite banks, Esc pads, loading cards, record 69's glyphs (tools/menu-pack.py; original data: never commit)
+//   i76 [--install DIR] tex-seams OUT.json [--only GLOB]   where textures meet a neighbour or repeat (models, roads, horizon, ground, sky): the HD pack's seam audit
+//   i76 [--install DIR] key-edge OUT SCALE [--masks DIR] NAME...   each keyed texture's (or mask's) smooth outline as a PGM field at SCALE texels a pixel, 128 on the edge: the HD pack's cut-out edges
 //   i76 geomap --bbox LAT1,LON1,LAT2,LON2 --name NAME --out DIR [--roads major|all] [--game i76|nitro|both]   a map from real terrain (AWS) and roads (OpenStreetMap)
 //   i76 gallery OUT_DIR [--install DIR] [--nitro-install DIR]   a flat map with every breakable or drive-on structure in a cell of its own (gallery.lvl, gallery.cbt)
 //   i76 installer info|list|extract SETUP.exe [DIR]   a GOG offline installer: what it holds, extract the game data
@@ -61,6 +64,22 @@ if (argv.Count == 0 || installDir is null)
 var install = new GameInstall(installDir);
 var json = new JsonSerializerOptions { WriteIndented = true, IncludeFields = true };
 string Arg(int i) => argv.Count > i ? argv[i] : throw new ArgumentException($"{argv[0]} needs an argument");
+// a binary PGM (P5, one byte a pixel, as key-edge writes them and tools/upscale-textures.py --paint-masks writes its masks), or null if missing
+static (byte[] Pixels, int Width, int Height)? ReadPgm(string path)
+{
+    if (!File.Exists(path)) return null;
+    var b = File.ReadAllBytes(path);
+    var head = new List<string>(); int i = 0;
+    while (head.Count < 4 && i < b.Length)
+    {
+        while (i < b.Length && char.IsWhiteSpace((char)b[i])) i++;
+        int j = i; while (j < b.Length && !char.IsWhiteSpace((char)b[j])) j++;
+        head.Add(System.Text.Encoding.ASCII.GetString(b, i, j - i)); i = j;
+    }
+    if (head.Count < 4 || head[0] != "P5") throw new InvalidDataException($"{path}: not a P5 pgm");
+    int w = int.Parse(head[1]), h = int.Parse(head[2]); i++;
+    return (b[i..(i + w * h)], w, h);
+}
 string MissionPath(string name)
 {
     return install.FindMission(name) ?? throw new FileNotFoundException(name);
@@ -69,6 +88,8 @@ string MissionPath(string name)
 switch (argv[0])
 {
     case "isect": return I76.Cli.IsectSurvey.Run(install, argv);
+    case "menu-export": return I76.Cli.MenuExportCommand.Run(install, argv);
+    case "tex-seams": return I76.Cli.TexSeamsCommand.Run(install, argv);
     case "verify":
     {
         var dirs = new[] { "miss16", "miss8", "missions" }.Select(d => install.FindDir(d)).OfType<string>();
@@ -315,6 +336,40 @@ switch (argv[0])
         int n = I76.Formats.Imaging.TextureExport.Run(new AssetVfs(install), Arg(1), palette, Console.Error);
         Console.WriteLine($"export textures: {n} written to {Arg(1)}");
         return n > 0 ? 0 : 1;
+    }
+    case "key-edge":
+    {
+        // i76 key-edge OUT SCALE NAME...: a keyed texture's smooth outline (KeyEdge.Field) at any scale, upright, for a pack's alpha
+        // to follow (tools/upscale-textures.py --recut)
+        // i76 key-edge OUT SCALE --masks DIR NAME...: the same outline of a mask DIR/NAME.pgm instead (P5, 255 inside; a painted
+        // region's, from tools/upscale-textures.py --paint-masks), so a pack's painted edges can follow it too (--paint-cut)
+        var vfs = new AssetVfs(install);
+        var res = new I76.Formats.Assembly.TextureResolver(vfs);
+        int scale = int.Parse(Arg(2));
+        Directory.CreateDirectory(Arg(1));
+        string? masks = argv.Count > 4 && argv[3] == "--masks" ? argv[4] : null;
+        foreach (var n in argv.Skip(masks is null ? 3 : 5))
+        {
+            bool[] mask; int w, h;
+            if (masks is not null)
+            {
+                if (ReadPgm(Path.Combine(masks, n + ".pgm")) is not { } m) { Console.WriteLine($"{n}\tno mask"); continue; }
+                (mask, w, h) = (m.Pixels.Select(v => v >= 128).ToArray(), m.Width, m.Height);
+            }
+            else
+            {
+                var name = res.FindByStem(n) ?? n;
+                if (res.Load(name) is not { } t) { Console.WriteLine($"{n}\tnot loaded"); continue; }
+                (mask, w, h) = (I76.Formats.Imaging.KeyEdge.Opaque(I76.Formats.Imaging.TextureReader.ToRgba(t, null), t.Width, t.Height), t.Width, t.Height);
+                if (Array.IndexOf(mask, false) < 0) { Console.WriteLine($"{n}\tnothing keyed"); continue; }
+            }
+            var f = I76.Formats.Imaging.KeyEdge.Field(mask, w, h, scale);
+            using var o = File.Create(Path.Combine(Arg(1), n.ToLowerInvariant() + ".pgm"));
+            o.Write(System.Text.Encoding.ASCII.GetBytes($"P5 {w * scale} {h * scale} 255\n"));
+            o.Write(f);
+            Console.WriteLine($"{n}\t{w}x{h}");
+        }
+        return 0;
     }
     case "cat":
     {

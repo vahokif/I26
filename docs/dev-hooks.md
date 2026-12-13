@@ -23,6 +23,7 @@ Kinds: **capture** (put the game in a known state for a screenshot), **test** (d
 | `I76_NO_SYSTEM_FONTS` | debug | `1`: Impact and Arial from the replacement menu art's folder only, never the system's. |
 | `I76_FONTS_MISSING` | test | `1`/`both`, `Impact` or `Arial`: the shell's one-time "fonts not installed" notice behaves as if those faces were missing, every start and with no marker written; `0`: none missing. |
 | `I76_GROUND_RES` | setup | `tools/fetch-ground.sh`: `2K` fetches the 2K ground sets (1K by default). |
+| `I76_CLI` | setup | `tools/menu-pack.py export`: a built `i76` (the developer command line) to run in place of `dotnet run --project tools/I76.Cli`. The HD pack tools' own settings, `I26_FONTS_DIR` (where the free fonts of the lettering are downloaded) and `I26_ARIAL_DIR` (a folder with Arial for the menu lettering), are in docs/hd-textures.md. |
 
 ## Capture scripts (`tools/shot.sh`, `tools/frame-profile.sh`, `tools/lan-test.sh`)
 
@@ -204,7 +205,7 @@ Kinds: **capture** (put the game in a known state for a screenshot), **test** (d
 | `I76_RUN_GLUE=RIGHT,AHEAD` | debug | `i76 run` (T03): keep the player's car pinned at that offset in Taurus's frame, moving as he does. |
 | `I76_MOTION`, `I76_INPUT`, `I76_MOTION_CSV` | test | Formats of motion traces and input spans, shared with the maintainers' original-game tooling. |
 | (`i76 airtime`, `i76 ground`) | test | `i76 airtime MISSION "x,z x,z ..." [--speed S] [--rate HZ] [--seconds N]`: the player's car alone driven round a route, a row a tick with its airborne flag; `i76 ground MISSION FILE.csv` adds the ground under each row's x,y,z. |
-| `I76_NATIVE` | debug | `1`: `i76 bg` reads a Nitro database by its own record numbers. |
+| `I76_NATIVE` | debug | `1`: `i76 bg` and `i76 menu-export` read a Nitro database by its own record numbers. |
 
 ## Rendering and performance (A/B switches, none set in play)
 

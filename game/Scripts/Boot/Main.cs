@@ -594,6 +594,7 @@ public partial class Main : Node3D
         UpdateClouds(0);
         // the plants about the first view, behind the loading card
         _loaded = true;
+        RenderScale.Refresh();   // Render Scale's video memory cap with the mission's textures in
         MissionBuilder.Trace("first tick done");
         yield return null;
         // and the modern terrain's levels about it: the levels made before were about the camera before the car was placed, so the

@@ -30,3 +30,4 @@ the rules of the project are in [../CHARTER.md](../CHARTER.md).
 | [modern-vegetation.md](modern-vegetation.md) | The modern look's procedural plants: species and their L-systems, placement, drawing, cost. |
 | [cloud-shadows.md](cloud-shadows.md) | The modern look's shadows from the sky's own clouds: the projection, the light it takes, what it costs. |
 | [compatibility-renderer.md](compatibility-renderer.md) | Running on OpenGL when there is no Vulkan or D3D12: what is lacking and what the game does. |
+| [hd-textures.md](hd-textures.md) | Making the HD texture packs (world, cars, cockpit, menus) yourself from your own install: the quick route, the full recipe, the models and their licences, fixing a lettered texture. |

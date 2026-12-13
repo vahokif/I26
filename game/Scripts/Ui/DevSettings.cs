@@ -35,6 +35,15 @@ public static class DevSettings
     private static readonly string[] HaloNames = [.. HaloSteps.Select(p => p == LampHalo.Default ? $"{p}" : $"{p}{M}")];
     private static int Nearest(int[] steps, int value) => Array.IndexOf(steps, steps.MinBy(p => Math.Abs(p - value)));
 
+    /// <summary>render_scale_cap's step: 4k (the default), auto, off, then 512 to 4096 MiB (a number set by hand shows as the nearest of them).</summary>
+    public static int RenderScaleCapStep(int? cap) => cap switch
+    {
+        null => 0,
+        I76.Game.Boot.RenderScale.Auto => 1,
+        <= 0 => 2,
+        _ => 3 + Math.Clamp((int)Math.Round(Math.Log2(cap.Value / 512.0)), 0, 3),
+    };
+
     public static readonly DevSetting[] All =
     [
         // every name shown at a network game's start (Ctrl+T toggles it in the game; the original starts each game with it off)
@@ -48,6 +57,9 @@ public static class DevSettings
             s => I76.Game.World.BrushImpacts.Enabled = s.BrushImpacts),
         new("dev_fps", FalseTrue, s => s.DevFps ? 1 : 0, (s, v) => s.DevFps = v != 0, DevWhen.Live),
         new("developer", FalseTrue, s => s.DeveloperTools ? 1 : 0, (s, v) => s.DeveloperTools = v != 0, DevWhen.NextStart),
+        // how far Render Scale over 100 % is held down: no more than a 3840x2160 view, by the card's video memory, not at all, or the view's buffers in MiB
+        new("render_scale_cap", ["4k", "auto" + M, "off" + M, "512" + M, "1024" + M, "2048" + M, "4096" + M], s => RenderScaleCapStep(s.RenderScaleCap),
+            (s, v) => s.RenderScaleCap = v switch { 0 => null, 1 => I76.Game.Boot.RenderScale.Auto, 2 => 0, _ => 256 << (v - 2) }, DevWhen.Live, s => I76.Game.Boot.RenderScale.Apply(s)),
         // the modern look's muzzle light: how far a shot's flash lights the ground ahead, in percent (0 the light before the key)
         new("muzzle_reach", MuzzleReachNames, s => Nearest(MuzzleReachSteps, s.MuzzleReach), (s, v) => s.MuzzleReach = MuzzleReachSteps[v], DevWhen.Live,
             s => MuzzleReach.Percent = s.MuzzleReach),

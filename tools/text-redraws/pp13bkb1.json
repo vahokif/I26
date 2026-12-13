@@ -1,0 +1,172 @@
+{
+ "textures": [
+  "pp13bkb1"
+ ],
+ "note": "the Piranha's dented tail (pp13bkb1): plate CHAMP and badge 'rahna on the bent panel; written by gen/piranha_dented.py",
+ "ops": [
+  {
+   "op": "erase",
+   "rect": [
+    53.5,
+    15,
+    70,
+    24
+   ],
+   "where": {
+    "lum_below": 128
+   },
+   "grow": 0.9,
+   "halo": {
+    "within": 0.8,
+    "lum_below": 125
+   }
+  },
+  {
+   "op": "text",
+   "text": "CHAMP",
+   "font": "Anton",
+   "cap": 5,
+   "quad": [
+    [
+     54.2,
+     18.0
+    ],
+    [
+     69.6,
+     17.6
+    ],
+    [
+     69.6,
+     22.6
+    ],
+    [
+     54.2,
+     23.0
+    ]
+   ],
+   "colour": [
+    28,
+    28,
+    34
+   ],
+   "shadow": {
+    "dx": 0.25,
+    "dy": 0.25,
+    "colour": [
+     235,
+     235,
+     238
+    ],
+    "opacity": 0.5
+   }
+  },
+  {
+   "op": "text",
+   "text": "TEXAS",
+   "font": "Anton",
+   "cap": 2.1,
+   "colour": [
+    40,
+    40,
+    48
+   ],
+   "quad": [
+    [
+     58.800000000000004,
+     14.4
+    ],
+    [
+     66.19999999999999,
+     14.000000000000002
+    ],
+    [
+     66.19999999999999,
+     16.1
+    ],
+    [
+     58.800000000000004,
+     16.5
+    ]
+   ]
+  },
+  {
+   "op": "erase",
+   "rect": [
+    71,
+    14,
+    106,
+    27
+   ],
+   "where": {
+    "keyed": true
+   },
+   "fill": "key",
+   "under": "original"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    76,
+    15,
+    92,
+    23.5
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key",
+   "under": "original"
+  },
+  {
+   "op": "text",
+   "text": "'rahna",
+   "font": "Comfortaa",
+   "variation": {
+    "Weight": 700
+   },
+   "cap": 4.4,
+   "quad": [
+    [
+     78.6,
+     17.4
+    ],
+    [
+     91.0,
+     18.4
+    ],
+    [
+     91.0,
+     22.05
+    ],
+    [
+     78.6,
+     21.0
+    ]
+   ],
+   "fit": "ink",
+   "embolden": 0.25,
+   "alpha": "set",
+   "gradient": [
+    [
+     215,
+     213,
+     217
+    ],
+    [
+     135,
+     134,
+     137
+    ]
+   ],
+   "stroke": {
+    "width": 0.35,
+    "colour": [
+     39,
+     41,
+     45
+    ]
+   }
+  }
+ ]
+}

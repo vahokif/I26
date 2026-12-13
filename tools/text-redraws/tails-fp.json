@@ -1,0 +1,75 @@
+{
+ "textures": [
+  "fp11bkb1"
+ ],
+ "note": "fp11bkb1's tail: badge PALOMINO; written by gen/car_tails.py",
+ "ops": [
+  {
+   "op": "erase",
+   "rect": [
+    36,
+    28,
+    93,
+    39
+   ],
+   "where": {
+    "keyed": true
+   },
+   "fill": "key",
+   "under": "original"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    37,
+    30,
+    92,
+    38
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key",
+   "under": "original"
+  },
+  {
+   "op": "text",
+   "text": "PALOMINO",
+   "font": "Bitter",
+   "cap": 3.08,
+   "box": [
+    39,
+    32.98,
+    91,
+    36.06
+   ],
+   "tracking": 0.75,
+   "embolden": 0.2,
+   "alpha": "set",
+   "gradient": [
+    [
+     200,
+     198,
+     201
+    ],
+    [
+     115,
+     112,
+     116
+    ]
+   ],
+   "stroke": {
+    "width": 0.35,
+    "colour": [
+     31,
+     31,
+     34
+    ]
+   },
+   "variation": {
+    "Weight": 700
+   }
+  }
+ ]
+}

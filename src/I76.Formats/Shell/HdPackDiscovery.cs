@@ -22,7 +22,8 @@ public sealed record HdPackFound(string Name, string Path, string? ZipRoot, HdPa
 {
     /// <summary>The pack as a source (a new one each call: the caller owns it); a world texture pack's folder is read flat, as HdTextures does.</summary>
     public HdSource Open() => ZipRoot is not null ? new HdZipSource(Path, ZipRoot)
-        : Name.Equals(HdPackDiscovery.Menu, StringComparison.OrdinalIgnoreCase) ? new HdDirSource(Path) : new HdFlatDirSource(Path);
+        : Name.Equals(HdPackDiscovery.Menu, StringComparison.OrdinalIgnoreCase) || Name.Equals(HdPackDiscovery.MenuWide, StringComparison.OrdinalIgnoreCase)
+            ? new HdDirSource(Path) : new HdFlatDirSource(Path);
 
     /// <summary>Where, in the log's and the row's plain words.</summary>
     public string Where => Place switch
@@ -48,6 +49,8 @@ public sealed record HdPackFound(string Name, string Path, string? ZipRoot, HdPa
 public sealed class HdPackDiscovery
 {
     public const string Menu = "tex-menu";
+    /// <summary>The optional widescreen menu pack (WideMenuPack): the sides of the menu pack's pages, read beside it.</summary>
+    public const string MenuWide = "tex-menu-wide";
 
     /// <summary>The layout names looked for by default: the menu pack's. A caller with more packs passes their names to <see cref="Scan"/>.</summary>
     public static readonly string[] MenuOnly = [Menu];
@@ -62,9 +65,9 @@ public sealed class HdPackDiscovery
     public static bool IsArchiveName(string name) =>
         name.StartsWith("I26-HD-", StringComparison.OrdinalIgnoreCase) || name.StartsWith("i76-hd-", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A pack layout's folder name: tex-menu, tex-world, tex-world-Nx (any case).</summary>
+    /// <summary>A pack layout's folder name: tex-menu, tex-menu-wide, tex-world, tex-world-Nx (any case).</summary>
     public static bool IsLayoutName(string name) =>
-        name.Equals(Menu, StringComparison.OrdinalIgnoreCase) || name.Equals("tex-world", StringComparison.OrdinalIgnoreCase)
+        name.Equals(Menu, StringComparison.OrdinalIgnoreCase) || name.Equals(MenuWide, StringComparison.OrdinalIgnoreCase) || name.Equals("tex-world", StringComparison.OrdinalIgnoreCase)
         || System.Text.RegularExpressions.Regex.IsMatch(name, @"^tex-world-\d+x$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private readonly Dictionary<string, HdPackFound> _found = new(StringComparer.OrdinalIgnoreCase);
@@ -225,6 +228,7 @@ public sealed class HdPackDiscovery
             if (doc.RootElement.TryGetProperty("scale", out var s) && s.TryGetInt32(out int n)) return $"tex-world-{n}x";
         }
         catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException) { }
+        if (File.Exists(Path.Combine(dir, "wide.json"))) return MenuWide;
         return File.Exists(Path.Combine(dir, "shellbg.json")) || File.Exists(Path.Combine(dir, "pads.json")) ? Menu : "tex-menu or tex-world-4x (as its archive has it)";
     }
 

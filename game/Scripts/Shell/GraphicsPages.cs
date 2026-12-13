@@ -4,7 +4,7 @@ namespace I76.Game.Shell;
 public enum GraphicsRow
 {
     Resolution, MonitorBrightness, DrawDistance, TerrainDetail, ShadowDetail, ExtInstruments, RearMirror,
-    Look1997, AntiAliasing, RenderScale, VSync, MaxFps, Renderer, LogFile, HdMenuArt,
+    Look1997, AntiAliasing, RenderScale, VSync, MaxFps, Renderer, LogFile, HdMenuArt, MenuWidth,
     HdTextures, Vegetation, Clouds, CloudShadows, TyreDust,
     FieldOfView, CarInteriors, Garage3D,
     PaletteGrade, CrashBlur, MotionBlur,
@@ -37,14 +37,14 @@ public static class GraphicsPages
     public static readonly GraphicsRow[][] Rows =
     [
         [GraphicsRow.Look1997, GraphicsRow.Quality],
-        [GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt],
+        [GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt, GraphicsRow.MenuWidth],
         [GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.TyreDust, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
         [GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
         [GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur],
     ];
 
-    /// <summary>Rows a page shows only with a pack installed (HD Menu Art with the menu art pack, HD Textures with a texture pack).</summary>
-    public static readonly GraphicsRow[] PackRows = [GraphicsRow.HdMenuArt, GraphicsRow.HdTextures];
+    /// <summary>Rows a page shows only with a pack installed (HD Menu Art with the menu art pack, Menu Width with the widescreen menu pack, HD Textures with a texture pack).</summary>
+    public static readonly GraphicsRow[] PackRows = [GraphicsRow.HdMenuArt, GraphicsRow.MenuWidth, GraphicsRow.HdTextures];
 
     /// <summary>Rows Reset leaves alone, as the one list's Reset did: the start-up choices (Renderer, Log), read when the game starts.</summary>
     public static readonly GraphicsRow[] KeptOnReset = [GraphicsRow.Renderer, GraphicsRow.LogFile];
@@ -139,6 +139,7 @@ public static class GraphicsPages
             case GraphicsRow.Renderer: t.Renderer = f.Renderer; break;
             case GraphicsRow.LogFile: t.LogFile = f.LogFile; break;
             case GraphicsRow.HdMenuArt: t.HdMenuArt = f.HdMenuArt; break;
+            case GraphicsRow.MenuWidth: t.MenuWide = f.MenuWide; break;
             case GraphicsRow.HdTextures: t.HdTextures = f.HdTextures; break;
             case GraphicsRow.Vegetation: t.Vegetation = f.Vegetation; break;
             case GraphicsRow.Clouds: t.Clouds = f.Clouds; break;
@@ -195,4 +196,24 @@ public static class GraphicsLayout
             ? new(1, PadRows - entries - 1, [.. Enumerable.Range(rows > 0 ? rows + 2 : 1, entries)])
             : new(1, PadRows, []);
     }
+}
+
+/// <summary>
+/// Menu Width ([port] menu_width): with the widescreen menu pack installed (tex-menu-wide, WideMenus), Wide draws the pack's sides
+/// beside the menu pages in a window wider than 4:3 (the default) and 4:3 the pages alone between bars, as without the pack. Shown
+/// only with the pack. The pages, their hotspots and everything on them stay where they are either way; the 1997 look is unchanged.
+/// </summary>
+public static class MenuWidthRow
+{
+    public static readonly string[] Names = ["4:3", "Wide"];
+    public const string Label = "Menu Width";
+
+    public static bool Offered(bool packInstalled) => packInstalled;
+    public static int Index(ShellSettings s) => s.MenuWide ? 1 : 0;
+    public static void Put(ShellSettings s, int v) => s.MenuWide = v != 0;
+    public static void Step(ShellSettings s) => s.MenuWide = !s.MenuWide;
+
+    /// <summary>The file's word: "4:3" turns it off; anything else (or none) is Wide.</summary>
+    public static bool FromFile(string? word) => word?.Trim() != "4:3";
+    public static string Word(bool wide) => wide ? "wide" : "4:3";
 }

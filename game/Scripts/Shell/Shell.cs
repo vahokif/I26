@@ -1183,6 +1183,8 @@ public sealed class ShellSettings
     public bool ModernPhysics { get; set; }
     /// <summary>The port's own: the HD Menu Pack's upscaled art in the modern look (Graphic Detail); on unless the player turned it off.</summary>
     public bool HdMenuArt { get; set; } = true;
+    /// <summary>The port's own: Graphic Detail's Menu Width, the widescreen menu pack's sides beside the menu pages in a window wider than 4:3 (Wide, the default) or the pages alone (4:3); [port] menu_width. The row shows only with that pack installed.</summary>
+    public bool MenuWide { get; set; } = true;
     /// <summary>The port's own: HiFi Audio's sounds and movie tracks in place of the original's (Audio Control, shown only when a pack is installed); on unless the player turned it off. Stored as [port] hd_sounds, its first name.</summary>
     public bool HiFiAudio { get; set; } = true;
     /// <summary>The port's own: Play Options' Keyboard Steering Assist (I76.Sim.Session.KeyStick), on unless the player turned it off ([port] assisted_steering, written when off; the older keyboard_steering key's "original" reads as off).</summary>
@@ -1432,6 +1434,8 @@ public sealed class ShellSettings
         s.ModernPhysics = (bool)c.GetValue("port", "modern_physics", false);
         // version 4 added the HD menu art switch: older files have none, so it is on
         s.HdMenuArt = version < 4 || (bool)c.GetValue("port", "hd_menu_art", true);
+        // no version step: Menu Width is Wide unless the file says 4:3
+        s.MenuWide = MenuWidthRow.FromFile(c.HasSectionKey("port", "menu_width") ? c.GetValue("port", "menu_width").ToString() : null);
         // version 5 added Auto Reverse (written only when on; from version 12 either way): AutoReverseFrom
         s.AutoReverse = AutoReverseFrom(c.HasSectionKey("port", "auto_reverse") ? (bool)c.GetValue("port", "auto_reverse") : null);
         // version 6 added the look: older files have none, so it is off
@@ -1548,6 +1552,7 @@ public sealed class ShellSettings
         // no version step: absent, a pack's textures are drawn
         s.HdTextures = (bool)c.GetValue("port", "hd_textures", true);
         HdAssets.Enabled = s.HdMenuArt;
+        WideMenus.Enabled = s.MenuWide;
         I76.Game.Assets.HiFiAudio.Enabled = s.HiFiAudio;
         I76.Game.Sim.SimDriver.AssistedSteering = s.AssistedSteering;
         I76.Game.Assets.HdTextures.Enabled = s.HdTextures;
@@ -1599,6 +1604,7 @@ public sealed class ShellSettings
         if (!LampRamp) c.SetValue("port", "lamp_ramp", "off");
         if (LampHalo != I76.Game.Sim.LampHalo.Default) c.SetValue("port", "lamp_halo", LampHalo);
         c.SetValue("port", "hd_menu_art", HdMenuArt);
+        if (!MenuWide) c.SetValue("port", "menu_width", MenuWidthRow.Word(MenuWide));
         if (!HiFiAudio) c.SetValue("port", "hd_sounds", false);
         if (!HdTextures) c.SetValue("port", "hd_textures", false);
         c.SetValue("shell", "graphics", Graphics);

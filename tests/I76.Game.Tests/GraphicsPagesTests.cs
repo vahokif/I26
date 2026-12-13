@@ -28,6 +28,7 @@ public class GraphicsPagesTests
         GraphicsRow.Renderer => s.Renderer,
         GraphicsRow.LogFile => s.LogFile,
         GraphicsRow.HdMenuArt => s.HdMenuArt,
+        GraphicsRow.MenuWidth => s.MenuWide,
         GraphicsRow.HdTextures => s.HdTextures,
         GraphicsRow.Vegetation => s.Vegetation,
         GraphicsRow.Clouds => s.Clouds,
@@ -50,7 +51,7 @@ public class GraphicsPagesTests
         for (int i = 0; i < 16; i++) s.Graphics[i] = (byte)(ShellSettings.DefaultGraphics[i] + 1);
         s.Resolution = "1280x720"; s.DrawDistance = 1 - GraphicsPages.Defaults().DrawDistance;
         s.Look1997 = true; s.SoftwareRenderer = true; s.RenderScale = 2; s.VSync = false; s.MaxFps = 1;
-        s.Renderer = I76.Game.Boot.RendererChoice.OpenGL; s.LogFile = true; s.HdMenuArt = false; s.HdTextures = false;
+        s.Renderer = I76.Game.Boot.RendererChoice.OpenGL; s.LogFile = true; s.HdMenuArt = false; s.MenuWide = false; s.HdTextures = false;
         s.Vegetation = 2; s.FieldOfView = 3; s.CarInteriors = false; s.Garage3D = false; s.PaletteGrade = true; s.CrashBlur = I76.Sim.Views.CrashBlurMode.Off;
         s.Clouds = I76.Formats.Imaging.CloudNoise.Flat; s.CloudShadows = false; s.TyreDust = false; s.MotionBlur = true;
         return s;
@@ -92,7 +93,7 @@ public class GraphicsPagesTests
     [Fact]
     public void ThePagesRows()
     {
-        Assert.Equal([GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt],
+        Assert.Equal([GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt, GraphicsRow.MenuWidth],
             GraphicsPages.Rows[GraphicsPages.Display]);
         Assert.Equal([GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.TyreDust, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
             GraphicsPages.Rows[GraphicsPages.World]);
@@ -194,11 +195,12 @@ public class GraphicsPagesTests
     public void ThePadsSheetResetLeavesRowsItDoesNotOfferAlone()
     {
         var s = Changed();
-        var offered = AllRows.Where(r => r is not (GraphicsRow.Garage3D or GraphicsRow.HdMenuArt)).ToArray();
+        var offered = AllRows.Where(r => r is not (GraphicsRow.Garage3D or GraphicsRow.HdMenuArt or GraphicsRow.MenuWidth)).ToArray();
         GraphicsPages.Reset(s, GraphicsPages.Sheet, offered);
         Assert.Equal(ShellSettings.DefaultGraphics, s.Graphics);
         Assert.False(s.Garage3D);
         Assert.False(s.HdMenuArt);
+        Assert.False(s.MenuWide);
         Assert.Equal("", s.Resolution);
     }
 

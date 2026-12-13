@@ -631,6 +631,11 @@ public sealed class GraphicsScreen : OverlayScreen
                 Row(line, "HD Menu Art", () => st.HdMenuArt ? "On" : "Off", () => ApplyMenuArt(!st.HdMenuArt));
                 Add(318, LineY(line) + 3, () => HdAssets.Label ?? "", null, Small);
                 break;
+            // the widescreen menu pack's sides beside the menu pages (only when that pack is installed); from the next page shown
+            case GraphicsRow.MenuWidth:
+                if (!MenuWidthRow.Offered(WideMenus.Installed)) return false;
+                Row(line, MenuWidthRow.Label, () => MenuWidthRow.Names[MenuWidthRow.Index(st)], () => { MenuWidthRow.Step(st); WideMenus.Enabled = st.MenuWide; });
+                break;
             // the world, car and cockpit texture pack's (only when one is installed; from the next mission or garage visit)
             case GraphicsRow.HdTextures:
                 if (!I76.Game.Assets.HdTextures.Installed) return false;
@@ -693,6 +698,7 @@ public sealed class GraphicsScreen : OverlayScreen
                 case GraphicsRow.RenderScale: I76.Game.Boot.RenderScale.Apply(st); break;
                 case GraphicsRow.FieldOfView: I76.Sim.Views.ViewFov.Apply(st.FieldOfView); break;
                 case GraphicsRow.HdMenuArt: HdAssets.Enabled = st.HdMenuArt; break;
+                case GraphicsRow.MenuWidth: WideMenus.Enabled = st.MenuWide; break;
                 case GraphicsRow.HdTextures: I76.Game.Assets.HdTextures.Enabled = st.HdTextures; break;
                 case GraphicsRow.CarInteriors: I76.Game.Assets.MaterialLibrary.ApplyCarInteriors(st.CarInteriors); break;
             }

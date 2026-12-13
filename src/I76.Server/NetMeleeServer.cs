@@ -1040,6 +1040,24 @@ public sealed partial class NetMeleeServer : IDisposable
             Summarize(NetClock.Seconds(clock));
             next += Host.Session.TickSeconds;
         }
+        if (Fault is { } fault && !_stop) Goodbye(fault);
+    }
+
+    /// <summary>
+    /// The server stopped on a fault: its players are told at once, as when a host quits: handed to the successor when there is
+    /// one, else why the game ended. It went quiet instead, its socket still answering, so a game that hands over waited out the
+    /// host's silence (on the listen host's own screen too) and any other stood still with nothing coming.
+    /// </summary>
+    private void Goodbye(Exception fault)
+    {
+        var w = new NetDataWriter();
+        w.Put(_mig is { Successor: not null } && !_lobbyOpen && !(Host.Over && !CarriesOn) ? I76.Net.HostMigration.HostLeavingReason : $"the server stopped ({fault.GetType().Name})");
+        lock (_lock)
+        {
+            Anet?.Dispose();
+            Anet = null;
+            _net.DisconnectAll(w.Data, 0, w.Length);
+        }
     }
 
     /// <summary>Seconds between the load lines in the log (players, the tick's time, the upload, the snapshots).</summary>
@@ -1135,8 +1153,9 @@ public sealed partial class NetMeleeServer : IDisposable
     public void Invoke(Action<MeleeHost> a) { lock (_lock) a(Host); }
     public T Invoke<T>(Func<MeleeHost, T> f) { lock (_lock) return f(Host); }
 
-    /// <summary>What stopped the tick loop, if something went wrong.</summary>
-    public Exception? Fault { get; private set; }
+    /// <summary>What stopped the tick loop, if something went wrong (set before the players are told: <see cref="Goodbye"/>).</summary>
+    public Exception? Fault { get => Volatile.Read(ref _fault); private set => Volatile.Write(ref _fault, value); }
+    private Exception? _fault;
 
     /// <summary>The thread is still ticking.</summary>
     public bool Running => _thread?.IsAlive == true;

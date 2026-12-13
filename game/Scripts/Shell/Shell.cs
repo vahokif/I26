@@ -74,6 +74,8 @@ public sealed record NetLaunch(int Mode)
     public string? ListOn { get; init; }
     /// <summary>Hosting: a custom arena is sent to players who lack it (the form's Share Maps).</summary>
     public bool ShareMaps { get; init; } = true;
+    /// <summary>Hosting a map downloaded from another game (#207): its folder in user://downloaded_maps, which the server plays it from; null for the install's own.</summary>
+    public string? MapDir { get; init; }
     /// <summary>Hosting: players may reset their car upright (the form's Car Reset; on, as the original's F12 trick worked online).</summary>
     public bool CarReset { get; init; } = true;
     /// <summary>Hosting: nobody switches their engine off in the game (the form's Ignition Lock; off).</summary>
@@ -1605,7 +1607,8 @@ public sealed class ShellSettings
         c.SetValue("shell", "audio", Audio);
         // the other game's flags and difficulty stay as the file has them
         var old = new ConfigFile();
-        if (old.Load(Path) == Error.Ok)
+        bool hadFile = old.Load(Path) == Error.Ok;
+        if (hadFile)
         {
             string other = Nitro ? "shell" : "nitro";
             foreach (var k in new[] { "play", "difficulty" })
@@ -1648,7 +1651,41 @@ public sealed class ShellSettings
         if (!EditorMusic) c.SetValue("port", "editor_music", false);
         if (LogFile) c.SetValue("port", "log_file", true);
         if (Renderer != I76.Game.Boot.RendererChoice.Auto) c.SetValue("port", "renderer", Renderer.ToString());
+        // a key or section this build does not know (a newer build's, or another build's sharing the user folder) stays as the file has it
+        if (hadFile)
+            foreach (var (section, key) in KeptOnSave(old.GetSections().SelectMany(sec => old.GetSectionKeys(sec).Select(k => (sec, k))), c.HasSectionKey))
+                c.SetValue(section, key, old.GetValue(section, key));
         c.Save(Path);
         I76.Game.Boot.StartupSettings.Write(LogFile, Renderer, MicNames.OpensInput(CbMic));
     }
+
+    /// <summary>
+    /// Every shell.cfg key this build reads or writes (<see cref="Load"/>, <see cref="Save"/>; SettingsKeysTests holds the list to them).
+    /// One that a save leaves out goes: at its default, or an older name read only to carry it over.
+    /// </summary>
+    public static readonly IReadOnlySet<(string Section, string Key)> KnownKeys = new HashSet<(string, string)>(
+        new[] { "version", "graphics", "audio", "play", "difficulty" }.Select(k => ("shell", k))
+        .Concat(new[] { "play", "difficulty" }.Select(k => ("nitro", k)))
+        .Concat(new[]
+        {
+            "assisted_steering", "auto_reverse", "briefing_while_loading", "brush_impacts", "camera_return", "car_interiors", "car_reset",
+            "cb_mic", "cb_radio", "cb_voice", "chase_crosshair", "checkpoints", "cloud_shadows", "clouds", "coop_damage", "coop_own_car",
+            "coop_rolling_start", "coop_scale", "crash_blur", "dash_3d", "dev_fps", "developer", "developer_tools", "draw_distance",
+            "editor_music", "force_feedback", "fov", "garage_3d", "hd_menu_art", "hd_sounds", "hd_textures", "hidden_content", "host_crosshair",
+            "host_smooth_terrain", "host_turret_slew", "hud_bottom_row", "hud_position", "hud_top_row", "ignition_stays_on",
+            "keep_mouse_in_window", "keyboard_steering", "lamp_halo", "lamp_ramp", "log_file", "look_1997", "map_downloads", "max_fps",
+            "modern_physics", "motion_blur", "mouse_camera", "mouse_cockpit", "mouse_invert_y", "mouse_sensitivity", "muzzle_reach",
+            "net_names", "palette_grade", "render_scale", "renderer", "resolution", "rumble", "rumble_strength", "seed", "share_maps",
+            "sim_rate", "sim_rate_warned", "skip_intro", "smooth_terrain", "software_renderer", "spectator_feed", "telemetry",
+            "telemetry_format", "turret_slew", "tyre_dust", "unlim_turrets", "update_check", "vegetation", "vsync", "wheel_cycle_weapon",
+            "zoom_reset"
+        }.Select(k => ("port", k))));
+
+    /// <summary>
+    /// The keys of the file on disk (<paramref name="onDisk"/>) a save keeps as they are: those this build neither knows nor writes now.
+    /// Save wrote the file from this build's keys alone, so an older or newer build sharing the user folder lost every key the other
+    /// had added (and the player those settings) at the first save.
+    /// </summary>
+    public static IEnumerable<(string Section, string Key)> KeptOnSave(IEnumerable<(string Section, string Key)> onDisk, Func<string, string, bool> written) =>
+        onDisk.Where(k => !KnownKeys.Contains(k) && !written(k.Section, k.Key));
 }

@@ -108,6 +108,7 @@ public partial class ExitWatchdog : Node
     public override void _ExitTree()
     {
         EngineThreads.DrainAtExit(ExitCode);
+        I76.Game.OpenTrackLauncher.StopOurs();   // the opentrack the game started, if any, is closed
         if (!_off) StartWatch();
     }
 

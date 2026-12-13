@@ -382,6 +382,13 @@ public sealed partial class EscapeMenu : Control
             Level("Music Level", 2, 11, 0, true),
             Level("SFX Level", 5, 11, 1, true),
             Level("Voice Level", 8, 11, 2, true),
+            // the port's own, on the pad's last two rows: what the output carries (the bass shaker's signal mixed into stereo, or on the LFE of 5.1 and 7.1) and
+            // the shaker signal's level, live (the shell's Audio Control has the same two)
+            Setting(Cycle, AudioControlRows.Output, 13, I76.Formats.Input.AudioOutputs.Names.Length, I76.Formats.Input.AudioOutputs.Names,
+                s => (int)s.Output, (s, v) => s.Output = (I76.Formats.Input.AudioOutput)v, apply: () => Live?.Invoke(Settings)),
+            Setting(Cycle, AudioControlRows.Lfe, 14, I76.Formats.Input.AudioOutputs.Levels.Length, I76.Formats.Input.AudioOutputs.LevelNames,
+                s => Math.Max(0, Array.IndexOf(I76.Formats.Input.AudioOutputs.Levels, s.LfeLevel)), (s, v) => s.LfeLevel = I76.Formats.Input.AudioOutputs.Levels[v],
+                apply: () => Live?.Invoke(Settings)),
             DoneButton(),
             CancelButton(),
         ];
@@ -397,8 +404,9 @@ public sealed partial class EscapeMenu : Control
         }
         if (I76.Game.Assets.HiFiAudio.Installed)
         {
-            // the port's own, only with a pack installed: HiFi Audio on or off (the shell's Audio Control row), live: sounds and movies started after a change follow it
-            _audio.Items.Insert(_audio.Items.Count - 2, Setting(Cycle, AudioControlRows.HiFiAudio, 13, 2, ["Off", "On"], s => s.HiFiAudio ? 1 : 0, (s, v) => s.HiFiAudio = v == 1,
+            // the port's own, only with a pack installed: HiFi Audio on or off (the shell's Audio Control row), live: sounds and movies started after a change follow it.
+            // Under the levels with a blank row between (the network pad's CB Microphone takes rows 11 and 12: row 10 there)
+            _audio.Items.Insert(3, Setting(Cycle, AudioControlRows.HiFiAudio, Net ? 10 : 11, 2, ["Off", "On"], s => s.HiFiAudio ? 1 : 0, (s, v) => s.HiFiAudio = v == 1,
                 apply: () => Live?.Invoke(Settings)));
         }
 

@@ -34,6 +34,7 @@ using I76.Formats.Vfs;
 //   i76 [--install DIR] terrainjumps [MISSION...] [--grid] [--miss16] [--except DIR] [--top N] [--csv FILE] [--off-csv FILE] [--kickers FILE [--kick-dump DIR] [--kick-only]]   Smooth Terrain's jumps against the original's: the lips on reached ground, the drawn ground's change to their take-off angle and height
 //   i76 [--install DIR] terrainreach [MISSION...] [--grid] [--miss16] [--except DIR] [--ppm DIR]   Smooth Terrain's drawn ground against the original's: ground a car reaches on one and not the other
 //   i76 [--install DIR] props OUT [--maps]        every scenery texture over all missions, who uses it, and its prop material map
+//   i76 [--install DIR] tick-bench t01|t05|t06|melee8|resim [--rate HZ] [--minutes 5] [--split] [--hashes FILE]   the sim's tick timed headless (docs/tick-bench.md)
 
 var argv = args.ToList();
 if (argv.Count > 0 && argv[0] == "installer") return I76.Cli.InstallerCommand.Run(argv);
@@ -632,6 +633,8 @@ switch (argv[0])
         return I76.Cli.PropSurvey.Run(install, argv);
     case "run":
         return I76.Cli.MissionRun.Run(install, argv);
+    case "tick-bench":
+        return I76.Cli.TickBench.Run(install, argv);
     case "wakecheck":
         return I76.Cli.WakeCheck.Run(install, argv);
     case "airtime":

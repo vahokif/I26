@@ -72,11 +72,11 @@ public class TerrainEditStressTests(ITestOutputHelper log)
         }
 
         // one frame of TerrainNode.PumpEdits: the refresh's result marks chunks, finished meshes are taken if still current, stale ones started
-        int frames = 0, uploads = 0, discarded = 0;
+        int frames = 0, uploads = 0, discarded = 0, refreshed = 0;
         void Pump()
         {
             frames++;
-            if (refreshing is { IsCompleted: true } t) { refreshing = null; MarkChunks(t.Result); }
+            if (refreshing is { IsCompleted: true } t) { refreshing = null; refreshed++; MarkChunks(t.Result); }
             if (refreshing is null && toRefresh is { } r)
             {
                 toRefresh = null;
@@ -113,11 +113,14 @@ public class TerrainEditStressTests(ITestOutputHelper log)
                 Pump();
             }
         }
-        // the edits stop: the pump runs until nothing is stale and nothing runs
+        // the edits stop: the pump runs until nothing is stale and nothing runs. The guard is on progress, not on the total: in a
+        // full run the other test classes hold the pool's threads, and the jobs queued behind them take minutes to drain
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        int done = -1;
         while (refreshing is not null || toRefresh is not null || jobs.Count > 0 || Enumerable.Range(0, origins.Count).Any(i => Enumerable.Range(0, levels).Any(l => builtVer[i, l] != ver[i] || built[i, l] is null)))
         {
-            Assert.True(clock.Elapsed.TotalSeconds < 120, "the rebuilds settle");
+            if (uploads + discarded + refreshed != done) { done = uploads + discarded + refreshed; clock.Restart(); }
+            Assert.True(clock.Elapsed.TotalSeconds < 120, "the rebuilds settle (nothing finished for 120 s)");
             Pump();
             Thread.Sleep(1);
         }

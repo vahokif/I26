@@ -26,7 +26,7 @@ public class SpectatorFeedPunchTests(ITestOutputHelper output)
         return false;
     }
 
-    [Fact]
+    [LoopbackAliasFact]
     public void AReaderBehindANatReadsAListedHostBehindAnotherThroughThePunch()
     {
         if (HostTests.InstallDir is not { } install) return;

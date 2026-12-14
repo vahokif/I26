@@ -92,7 +92,7 @@ public sealed class SpectatorFeedClient : IDisposable
     /// <summary>Reads the game at host:port (its own UDP port, 7676 by default).</summary>
     public void Connect(IPEndPoint host)
     {
-        if (!_net.IsRunning) _net.Start();
+        if (!_net.IsRunning) NetBind.Start(_net);
         _host = AnetLayer.Normal(host);
         Subscribe();
     }
@@ -106,7 +106,7 @@ public sealed class SpectatorFeedClient : IDisposable
     /// </summary>
     public void ConnectVia(string serverHost, int serverPort, AnetSession game, AnetAddress? privateOverride = null)
     {
-        if (!_net.IsRunning) _net.Start();
+        if (!_net.IsRunning) NetBind.Start(_net);
         State = SpectatorState.Punching;
         _joiner = new AnetJoiner(new LiteNetAnetTransport(_net, _layer), serverHost, serverPort, game, (ep, d) => _net.SendUnconnectedMessage(d, ep),
             privateOverride: privateOverride);

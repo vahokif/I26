@@ -25,7 +25,7 @@ namespace I76.Sim
                 .Structural("the session's cut-scene test, set by the session", nameof(VehicleStep.ScriptDrives))
                 .Transient("a per-tick output (sounds, the views), cleared at the next tick", nameof(VehicleStep.ObjectHits), nameof(VehicleStep.Impacts),
                     nameof(VehicleStep.CarHits), nameof(VehicleStep.Landings), nameof(VehicleStep.DriveOns), nameof(VehicleStep.Honks))
-                .Transient("scratch for one car's object pass, filled and answered within it", "contacts");
+                .Transient("scratch for one car's object pass, filled and answered within it", "contacts", "_near");
         }
 
         internal void Save(SaveWriter w)
@@ -77,6 +77,7 @@ namespace I76.Sim.Collision
                 // the bounds too: a Refresh that leaves no geometry keeps the last ones (they still place the root for a splash)
                 .Saved(nameof(Centre), nameof(Radius), nameof(BoundRadius))
                 .Derived(geometry, nameof(_intact), nameof(_uncollapsed), nameof(Polys), nameof(Surfaces), nameof(Boxes), nameof(Spheres), nameof(MeshBounds))
+                .Transient("a cache of whether every node is a sign (from the node types), found again when asked", nameof(_sign), nameof(_signNodes))
                 .Structural("the placement's, from the install", nameof(Name), nameof(Type), nameof(Origin), nameof(Owner), nameof(Vehicle), nameof(Marker), nameof(SphereRadius),
                     nameof(Explosion), nameof(Sound), nameof(Remains), nameof(Deck), nameof(GateRoot));
             a.For<StructureNode>()
@@ -88,7 +89,8 @@ namespace I76.Sim.Collision
                 .Structural("the gate's record and placement", nameof(GateMotion.Offset), nameof(GateMotion.Delta), nameof(GateMotion.World), nameof(GateMotion.Rate));
             a.For<StaticWorld>()
                 .Saved(nameof(StaticWorld.Objects))
-                .Derived("the placements with a gate, found when first asked for", "_gated");
+                .Derived("the placements with a gate, found when first asked for", "_gated")
+                .Transient("the object pass's grid over the placements' bounds, a cache built again when they change", "_index");
         }
 
         /// <summary>As the mission build left it: nothing hit, destroyed, swapped or slid.</summary>
@@ -117,6 +119,7 @@ namespace I76.Sim.Collision
             }
             _intact = null; _uncollapsed = null; _gates = false;
             Collapsed = false; Revision = 0;
+            BoundsChanged();
         }
 
         internal void Save(SaveWriter w)
@@ -151,6 +154,7 @@ namespace I76.Sim.Collision
             Collapsed = collapsed;
             Revision = revision;
             (Centre, Radius, BoundRadius) = (centre, radius, bound);
+            BoundsChanged();
         }
     }
 }

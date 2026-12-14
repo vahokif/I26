@@ -167,6 +167,8 @@ public partial class DevPanel : Control
         _scale.ItemSelected += i => { Host.DevScale = Scales[i]; Say($"time scale x{Scales[i]:0.##} (the ticks are the same; only their pace changes)"); };
         col.AddChild(Row(_freeze, Button("Step 1 tick", () => Say(Host.DevStep(1))), Button("Step 10", () => Say(Host.DevStep(10))), new Label { Text = "speed" }, _scale));
 
+        // Heat Shimmer's numbers, live and never saved (DevHeat)
+        DevHeat.Build(col2, Say);
         // the devices' signals over the last seconds before the panel opened, and the settings without a row (docs/playing.md)
         col2.AddChild(Heading($"Signals (the last {DevSignals.Window:0} s)"));
         var shown = new CheckBox { Text = "show over the game when this panel is closed", ButtonPressed = Host.DevSignalsShown };

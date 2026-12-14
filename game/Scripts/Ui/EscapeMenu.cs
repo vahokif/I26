@@ -509,6 +509,9 @@ public sealed partial class EscapeMenu : Control
             case GraphicsRow.CrashBlur: return Setting(Cycle, "Crash Blur", 0, 2, I76.Sim.Views.CrashBlurMode.Names, s => Math.Clamp(s.CrashBlur, 0, 1), (s, v) => s.CrashBlur = v, apply: live);
             // the modern look's motion blur (Forward+ only), live
             case GraphicsRow.MotionBlur: return Setting(Cycle, "Motion Blur", 0, 2, offOn, s => s.MotionBlur ? 1 : 0, (s, v) => s.MotionBlur = v != 0, apply: live);
+            // [port] heat_shimmer and heat_strength (HeatRows): the modern look's, live
+            case GraphicsRow.HeatShimmer: return Setting(Cycle, HeatShimmerRow.Label, 0, HeatShimmerRow.Names.Length, HeatShimmerRow.Names, HeatShimmerRow.Index, HeatShimmerRow.Put, apply: live);
+            case GraphicsRow.HeatStrength: return Setting(Cycle, HeatStrengthRow.Label, 0, HeatStrengthRow.Names.Length, HeatStrengthRow.Names, HeatStrengthRow.Index, HeatStrengthRow.Put, apply: live);
             // Renderer, Log, HD Menu Art, HD Textures, Car Interiors, 3D Garage: the shell's alone
             default: return null;
         }

@@ -1233,6 +1233,10 @@ public sealed class ShellSettings
     public int CrashBlur { get; set; }
     /// <summary>The port's own: Graphic Detail's Motion Blur, the modern look's (Forward+ only; the 1997 look has none). Off by default ([port] motion_blur).</summary>
     public bool MotionBlur { get; set; }
+    /// <summary>The port's own: Graphic Detail's Heat Shimmer (HeatShimmerRow: 0 Off, 1 Fires, 2 Fires + Road); [port] heat_shimmer, written only when not Off. Off unless the player chose.</summary>
+    public int HeatShimmer { get; set; }
+    /// <summary>The port's own: Graphic Detail's Shimmer Strength (HeatStrengthRow: 0 Low, 1 Medium, 2 High, 3 Extreme); [port] heat_strength, written only when not Medium. Medium unless the player chose.</summary>
+    public int HeatStrength { get; set; } = HeatStrengthRow.Default;
     /// <summary>The port's own: Graphic Detail's Clouds, the modern look's sky (<see cref="I76.Formats.Imaging.CloudNoise"/>: Volumetric, the default, or Flat; Volumetric on Forward+ and Mobile only, the Compatibility renderer draws Flat and the 1997 look keeps its dome). [port] clouds, always written; a file without it gets Volumetric.</summary>
     public int Clouds { get; set; } = I76.Formats.Imaging.CloudNoise.Volumetric;
     /// <summary>The port's own: the mouse orbits the chase view (Mouse Options' Mouse Camera; <see cref="I76.Sim.Views.MouseLook"/>: 0 Off, 1 Slow, 2 Normal, 3 Fast). Normal unless the player chose; a file without the key gets it.</summary>
@@ -1463,6 +1467,9 @@ public sealed class ShellSettings
         s.CrashBlur = I76.Sim.Views.CrashBlurMode.Parse((string)c.GetValue("port", "crash_blur", "on"));
         // no version step: a file without the key has it on, the default
         s.MotionBlur = I76.Sim.Views.MotionBlurRules.From(c.HasSectionKey("port", "motion_blur") ? (bool)c.GetValue("port", "motion_blur") : null);
+        // no version step: a file without the keys has no shimmer, at Medium
+        s.HeatShimmer = HeatShimmerRow.FromFile(c.HasSectionKey("port", "heat_shimmer") ? c.GetValue("port", "heat_shimmer").ToString() : null);
+        s.HeatStrength = HeatStrengthRow.FromFile(c.HasSectionKey("port", "heat_strength") ? c.GetValue("port", "heat_strength").ToString() : null);
         // no version step: a file without the key has the flat clouds, which is all there was before it existed
         s.Clouds = I76.Formats.Imaging.CloudNoise.Parse(c.HasSectionKey("port", "clouds") ? c.GetValue("port", "clouds").AsString() : null);
         // no version step: absent, the mouse camera is on at Normal, and mouse_sensitivity migrates from mouse_camera
@@ -1573,6 +1580,8 @@ public sealed class ShellSettings
         if (PaletteGrade) c.SetValue("port", "palette_grade", true);
         if (CrashBlur != I76.Sim.Views.CrashBlurMode.On) c.SetValue("port", "crash_blur", I76.Sim.Views.CrashBlurMode.Word(CrashBlur));
         c.SetValue("port", "motion_blur", MotionBlur);
+        if (HeatShimmer != HeatShimmerRow.Off) c.SetValue("port", "heat_shimmer", HeatShimmerRow.Word(HeatShimmer));
+        if (HeatStrength != HeatStrengthRow.Default) c.SetValue("port", "heat_strength", HeatStrengthRow.Word(HeatStrength));
         c.SetValue("port", "clouds", I76.Formats.Imaging.CloudNoise.Word(Clouds));
         c.SetValue("port", "mouse_camera", MouseCamera);
         c.SetValue("port", "mouse_sensitivity", I76.Sim.Views.MouseLook.ClampSensitivity(MouseSensitivity));

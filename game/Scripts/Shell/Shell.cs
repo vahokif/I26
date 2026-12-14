@@ -1300,6 +1300,8 @@ public sealed class ShellSettings
     public bool KeepMouseInWindow { get; set; }
     /// <summary>The port's own: the modern look's procedural plants (Graphic Detail; 0 Off, 1 Low, 2 High; docs/modern-vegetation.md). Low unless the player chose.</summary>
     public int Vegetation { get; set; } = 1;
+    /// <summary>The port's own: Graphic Detail's Plant Density, the scattered plants as a percentage of the Vegetation level's cover ([port] vegetation_density; 10 to 150, written only when not 100).</summary>
+    public int VegetationDensity { get; set; } = I76.Formats.Vegetation.VegetationDensity.Default;
     /// <summary>The port's own: the modern sky's clouds shade what hangs under them (Graphic Detail; World/CloudShadow.cs, docs/cloud-shadows.md; shell.cfg [port] cloud_shadows, written only when off). On unless the player chose.</summary>
     public bool CloudShadows { get; set; } = true;
     /// <summary>The port's own: the modern look's tyre dust (Graphic Detail; Sim/TyreDust.cs; shell.cfg [port] tyre_dust, written only when off). On unless the player chose.</summary>
@@ -1450,6 +1452,8 @@ public sealed class ShellSettings
         // version 10 added Vegetation: older files have none, so it is Low (the default)
         // as 0.2.0 left it, so they are Off (High, chosen, stays)
         s.Vegetation = version < 10 ? 1 : Math.Clamp((int)c.GetValue("port", "vegetation", 1), 0, 2);
+        // no version step: absent, 100 (the level's own cover)
+        s.VegetationDensity = I76.Formats.Vegetation.VegetationDensity.Parse(c.HasSectionKey("port", "vegetation_density") ? c.GetValue("port", "vegetation_density").ToString() : null);
         s.Dash3D = (bool)c.GetValue("port", "dash_3d", true);
         // no version step: a file without the key draws far, as before it existed
         s.DrawDistance = I76.Formats.Imaging.DrawDistance.Parse(c.HasSectionKey("port", "draw_distance") ? (int)c.GetValue("port", "draw_distance") : null);
@@ -1559,6 +1563,7 @@ public sealed class ShellSettings
         var c = new ConfigFile();
         c.SetValue("shell", "version", Version);
         c.SetValue("port", "vegetation", Vegetation);
+        if (VegetationDensity != I76.Formats.Vegetation.VegetationDensity.Default) c.SetValue("port", "vegetation_density", VegetationDensity);
         c.SetValue("port", "draw_distance", DrawDistance);
         c.SetValue("port", "checkpoints", Checkpoints);
         c.SetValue("port", "force_feedback", ForceFeedback);

@@ -191,7 +191,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
         // A dying (0x8000) or dead (0x20) car brakes, every substep
         if (((uint)v.Flags & 0x8020) != 0) v.Throttle = -1;
         float speed0 = v.Speed;
-        foreach (var w in v.Wheels) w.Spin += speed0 * dt;
+        foreach (var w in (ReadOnlySpan<Wheel>)[v.FrontRight, v.FrontLeft, v.RearRight, v.RearLeft]) w.Spin += speed0 * dt;   // (Wheels' order, on the stack: Wheels makes an array a call)
         v.FrontRight.SteerAngle = v.FrontLeft.SteerAngle = v.Steer * -MathF.PI / 4;
 
         var oldFlags = v.Flags;
@@ -236,7 +236,8 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
             v.Flags = flags & ~VehicleFlags.Sliding;
             Skid(v.RearLeft, false);
             Skid(v.RearRight, false);
-            foreach (var w in v.Wheels.Concat(v.MiddleWheels)) Suspension(v, w, true, 0, 0);   // locked, surface 0 in flight; the middle pair too
+            foreach (var w in (ReadOnlySpan<Wheel>)[v.FrontRight, v.FrontLeft, v.RearRight, v.RearLeft]) Suspension(v, w, true, 0, 0);   // locked, surface 0 in flight; the middle pair too
+            if (v.MiddleRight is { } mr && v.MiddleLeft is { } ml) { Suspension(v, mr, true, 0, 0); Suspension(v, ml, true, 0, 0); }
         }
         // With the step's flags and signed speed
         v.Engine.Update(v.Throttle, signedSpeed, v.Flags, v.Gear < 0, v.GearLever, FrameDelta);
@@ -363,7 +364,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
             slope = gSlope;
             bool locked = tipped || v.Throttle < -0.5f || v.Handbrake != 0;
             if ((v.Flags & VehicleFlags.CommandedYaw) == 0)
-                foreach (var w in v.Wheels) WheelForce(v, w, gripLoad, locked, ref resist, ref torque);
+                foreach (var w in (ReadOnlySpan<Wheel>)[v.FrontRight, v.FrontLeft, v.RearRight, v.RearLeft]) WheelForce(v, w, gripLoad, locked, ref resist, ref torque);
             else
             {
                 // Sideways friction, -(right·v)/|v| · maxFriction, along right
@@ -575,12 +576,17 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
         float minX = MathF.Min(c.X, c2.X) - r, maxX = MathF.Max(c.X, c2.X) + r;
         float minZ = MathF.Min(c.Z, c2.Z) - r, maxZ = MathF.Max(c.Z, c2.Z) + r;
         float ym = (v.BoxY[1] + v.BoxY[3]) * 0.5f;
-        var corners = new[] { new Vector3(v.BoxX[0], ym, v.BoxZ[0]), new Vector3(v.BoxX[3], ym, v.BoxZ[0]),
-                              new Vector3(v.BoxX[3], ym, v.BoxZ[3]), new Vector3(v.BoxX[0], ym, v.BoxZ[3]) };
+        Span<Vector3> corners = [new Vector3(v.BoxX[0], ym, v.BoxZ[0]), new Vector3(v.BoxX[3], ym, v.BoxZ[0]),
+                                 new Vector3(v.BoxX[3], ym, v.BoxZ[3]), new Vector3(v.BoxX[0], ym, v.BoxZ[3])];
         bool driveOn = false;
         contacts.Clear();
-        foreach (var o in wg.World.Objects)
+        // the objects whose bounds (a sign's part spheres' reach besides) meet the swept box, in the list's order: the tests
+        // below rule out every other one, and nothing in the loop moves any bounds (a unit's margin for the rounding)
+        var objects = wg.World.Objects;
+        int found = wg.World.Near(minX - 1f, maxX + 1f, minZ - 1f, maxZ + 1f, ref _near);
+        for (int ni = 0; ni < found; ni++)
         {
+            var o = objects[_near[ni]];
             if (!o.Solid) continue;
             if (o.SignPlacement)
             {
@@ -618,7 +624,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
                 mine = sh with { Other = o, Node = sn };
                 partFirst = false;
             }
-            var polys = signsOnly ? o.Polys.FindAll(q => o.SignNode(q.Node)) : o.Polys.Exists(q => o.Unfelt(q.Node)) ? o.Polys.FindAll(q => !o.Unfelt(q.Node)) : o.Polys;
+            var polys = signsOnly ? SignPolys(o) : FeltPolys(o);
             // each mesh node's pre-test: a sphere about the node's origin (its 'A' geometry, once destroyed, may lie
             // outside it: the original never meets a fallen water tank lying off its pivot)
             List<int>? beyond = null;
@@ -631,7 +637,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
             }
             bool rootReached = !rootParts || rootPassed;
             if (beyond is not null || !rootReached)
-                polys = polys.FindAll(q => q.Node >= 0 ? beyond is null || !beyond.Contains(q.Node) : rootReached);
+                polys = Reached(polys, beyond, rootReached);
             foreach (var corner in corners)
             {
                 if (polys.Count == 0) break;
@@ -657,6 +663,23 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
     }
 
     private readonly List<(Contact Rec, bool PartFirst)> contacts = [];
+    private int[] _near = new int[64];
+
+    /// <summary>A structure's polygons on its sign nodes (a lambda of its own: one inline in the pass would make a closure for every object, every tick).</summary>
+    private static List<Collision.Poly> SignPolys(Collision.StaticObject o) => o.Polys.FindAll(q => o.SignNode(q.Node));
+
+    /// <summary>A structure's polygons without its unfelt nodes' (static for the same reason as <see cref="SignPolys"/>).</summary>
+    private static List<Collision.Poly> FeltPolys(Collision.StaticObject o)
+    {
+        foreach (var q in o.Polys) if (o.Unfelt(q.Node)) return Felt(o);
+        return o.Polys;
+    }
+
+    private static List<Collision.Poly> Felt(Collision.StaticObject o) => o.Polys.FindAll(q => !o.Unfelt(q.Node));
+
+    /// <summary>The polygons of the nodes the pre-test reached (out of the pass for the same reason).</summary>
+    private static List<Collision.Poly> Reached(List<Collision.Poly> polys, List<int>? beyond, bool rootReached) =>
+        polys.FindAll(q => q.Node >= 0 ? beyond is null || !beyond.Contains(q.Node) : rootReached);
 
     /// <summary>
     /// Both collide callbacks for one object's contact, in the original's order. Found by the car's own probes (the usual
@@ -1182,7 +1205,7 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
         Suspension(v, v.FrontRight, false, f8 + fc, v.Surface);
         Suspension(v, v.RearLeft, false, -fc - f8, v.Surface);
         Suspension(v, v.RearRight, false, f8 - fc, v.Surface);
-        foreach (var w in v.MiddleWheels) Suspension(v, w, false, 0, v.Surface);   // the middle pair (if any): no weight transfer
+        if (v.MiddleRight is { } mr && v.MiddleLeft is { } ml) { Suspension(v, mr, false, 0, v.Surface); Suspension(v, ml, false, 0, v.Surface); }   // the middle pair (if any): no weight transfer
 
         var pos = v.Pos.ToVector3();
         bool inverted = v.Rot.Up.Y <= 0.1f;

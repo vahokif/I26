@@ -12,6 +12,7 @@ the rules of the project are in [../CHARTER.md](../CHARTER.md).
 | [architecture.md](architecture.md) | Projects, coordinates, time, randomness. |
 | [deviations.md](deviations.md) | Intentional differences from the original, with the option that switches each. |
 | [dev-hooks.md](dev-hooks.md) | Every `I76_*` environment variable: capture, test and debug hooks. |
+| [tick-bench.md](tick-bench.md) | `i76 tick-bench`: the simulation's tick timed headless, and the StateHash check that a speed change leaves the sim alone. |
 | [map-editor.md](map-editor.md) | The in-game map editor: terrain brushes, undo, playtest, saving to `addon\`. |
 | [map-format-writing.md](map-format-writing.md) | Writing missions and terrain back in the original formats. |
 | [mission-scripts.md](mission-scripts.md) | Mission scripts as YAML source: the bytecode, the source form, the names sidecar, the CLI. |

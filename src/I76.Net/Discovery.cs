@@ -352,7 +352,7 @@ public sealed class SessionBrowser : IDisposable
                 _found[i] = _found[i] with { Info = info, Seen = now, Ping = ping >= 0 ? ping : _found[i].Ping };
             }
         };
-        _net.Start();
+        NetBind.Start(_net);
     }
 
     private static bool SameInfo(SessionInfo a, SessionInfo b) =>
@@ -364,6 +364,7 @@ public sealed class SessionBrowser : IDisposable
     {
         for (int p = basePort; p < basePort + Discovery.PortsSearched; p++)
         {
+            if (p > IPEndPoint.MaxPort) break;   // a base near the top (an ephemeral test port) searches fewer
             _net.SendBroadcast(_query, p);
             _net.SendUnconnectedMessage(_query, new IPEndPoint(IPAddress.Loopback, p));
         }

@@ -402,6 +402,10 @@ public sealed partial class EscapeMenu : Control
                 apply: () => Live?.Invoke(Settings)));
         }
 
+        // the port's own: Loudness, the EQ for quiet listening (the shell's Audio Control row), live, on the first row over the levels
+        _audio.Items.Insert(0, Setting(Cycle, AudioScreen.LoudnessRow, 1, I76.Formats.Audio.LoudnessEq.Names.Length, I76.Formats.Audio.LoudnessEq.Names,
+            s => I76.Formats.Audio.LoudnessEq.Clamp(s.Loudness), (s, v) => s.Loudness = v, apply: () => Live?.Invoke(Settings)));
+
         if (End is { } netEnd && Net)
         {
             // a network co-op mission's end: nothing to replay or reconfigure here, the host's game is over for everyone
@@ -501,6 +505,9 @@ public sealed partial class EscapeMenu : Control
             case GraphicsRow.TyreDust: return Setting(Cycle, "Tyre Dust", 0, 2, offOn, s => s.TyreDust ? 1 : 0, (s, v) => { s.TyreDust = v != 0; I76.Game.Sim.TyreDust.Enabled = s.TyreDust; }, apply: live);
             // the modern sky's cloud shadows, live
             case GraphicsRow.CloudShadows: return Setting(Cycle, "Cloud Shadows", 0, 2, offOn, s => s.CloudShadows ? 1 : 0, (s, v) => { s.CloudShadows = v != 0; I76.Game.World.CloudShadow.SetEnabled(s.CloudShadows); }, apply: live);
+            // the modern look's drawn gunsight ring and dash lamps (off: the original's sprite and needles), live
+            case GraphicsRow.Gunsight: return Setting(Cycle, "Gunsight", 0, 2, ["Sprite", "Drawn"], s => s.CrosshairDrawn ? 1 : 0, (s, v) => s.CrosshairDrawn = v != 0, apply: live);
+            case GraphicsRow.DashLamps: return Setting(Cycle, "Dash Lamps", 0, I76.Game.Sim.DashLight.Steps.Length, I76.Game.Sim.DashLight.Names, s => I76.Game.Sim.DashLight.StepOf(s.DashLight), (s, v) => s.DashLight = I76.Game.Sim.DashLight.Steps[v], apply: live);
             // the main 3D views' field of view (the original's 90 across 4:3, or 80, 100, 110), live
             case GraphicsRow.FieldOfView: return Setting(Cycle, "Field of View", 0, I76.Sim.Views.ViewFov.Names.Length, I76.Sim.Views.ViewFov.Names, s => Math.Clamp(s.FieldOfView, 0, I76.Sim.Views.ViewFov.Names.Length - 1), (s, v) => s.FieldOfView = v, apply: live);
             // the modern look's palette grade (SoftwareLook), live

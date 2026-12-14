@@ -342,6 +342,8 @@ public partial class Shell : CanvasLayer
         I76.Game.MouseCamera.Confine = Settings.KeepMouseInWindow;
         // the cloud shadows the player chose are a global, so they are due before the first sky
         I76.Game.World.CloudShadow.SetEnabled(Settings.CloudShadows);
+        // Audio Control's Loudness is on Master, which the front end's sounds play on too
+        I76.Game.Boot.Main.ApplyLoudness(Settings.Loudness);
         AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1, MouseFilter = Control.MouseFilterEnum.Ignore });
         _view = new TextureRect
         {
@@ -1185,6 +1187,8 @@ public sealed class ShellSettings
     public bool HdMenuArt { get; set; } = true;
     /// <summary>The port's own: HiFi Audio's sounds and movie tracks in place of the original's (Audio Control, shown only when a pack is installed); on unless the player turned it off. Stored as [port] hd_sounds, its first name.</summary>
     public bool HiFiAudio { get; set; } = true;
+    /// <summary>The port's own: Audio Control's Loudness, the EQ for quiet listening, 0 Off (the default, the original's sound) to 3 High (LoudnessEq; [port] loudness, written when not off).</summary>
+    public int Loudness { get; set; } = I76.Formats.Audio.LoudnessEq.Off;
     /// <summary>The port's own: Play Options' Keyboard Steering Assist (I76.Sim.Session.KeyStick), on unless the player turned it off ([port] assisted_steering, written when off; the older keyboard_steering key's "original" reads as off).</summary>
     public bool AssistedSteering { get; set; } = true;
     /// <summary>The port's own: a texture pack's upscaled world, car and cockpit textures in the modern look (HdTextures); on unless the player turned it off.</summary>
@@ -1370,6 +1374,19 @@ public sealed class ShellSettings
     public int CoopScale { get; set; }
     /// <summary>The port's own: a hosted co-op game's Rolling Start (the host form's; shell.cfg [port] coop_rolling_start, written only when on).</summary>
     public bool CoopRollingStart { get; set; }
+    /// <summary>The port's own: the modern look draws the cockpit's gunsight ring as vector geometry at the window's resolution, in the light where it stands (Graphic Detail's Gunsight Ring; shell.cfg [port] crosshair_drawn, written only when on). Off: the original's sprite.</summary>
+    public bool CrosshairDrawn { get; set; }
+    /// <summary>The port's own: the modern look's dash lamps on the speedometer's and tachometer's needles, in percent (Graphic Detail's Dash Lamps; I76.Game.Sim.DashLight; shell.cfg [port] dash_light, 0 to 200, written only when not 0). 0: the original's needles, lit by the scene alone.</summary>
+    public int DashLight { get; set; } = I76.Game.Sim.DashLight.Default;
+
+    /// <summary>[port] dash_light; <paramref name="value"/> gives the key's text, or null (absent: the default).</summary>
+    public void ReadDashLight(Func<string, string?> value) => DashLight = I76.Game.Sim.DashLight.Parse(value("dash_light"));
+
+    /// <summary>[port] dash_light, only when not the default; <paramref name="set"/> writes a [port] key.</summary>
+    public void WriteDashLight(Action<string, int> set)
+    {
+        if (DashLight != I76.Game.Sim.DashLight.Default) set("dash_light", DashLight);
+    }
     /// <summary>The port's own: CONFIGURE CHASSIS as a 3D garage (Graphic Detail's 3D Garage; shell.cfg [port] garage_3d, written only when off). On unless the player turned it off; off is the original's 2D form.</summary>
     public bool Garage3D { get; set; } = true;
     /// <summary>The port's own, without a row: the modern look's scattered plants answer the fighting (World/BrushImpacts.cs; [port] brush_impacts, written only when off).</summary>
@@ -1526,6 +1543,9 @@ public sealed class ShellSettings
         s.CoopScale = Math.Clamp((int)c.GetValue("port", "coop_scale", 0), 0, I76.Sim.Missions.CoopSetup.MaxExtraEnemies);
         // no version step: absent, off (a fresh car stands still)
         s.CoopRollingStart = (bool)c.GetValue("port", "coop_rolling_start", false);
+        // no version step: absent, the sprite and no dash lamps (the original's)
+        s.CrosshairDrawn = (bool)c.GetValue("port", "crosshair_drawn", false);
+        s.ReadDashLight(k => c.HasSectionKey("port", k) ? c.GetValue("port", k).ToString() : null);
         // no version step: absent, the 3D garage is on
         s.Garage3D = (bool)c.GetValue("port", "garage_3d", true);
         s.BrushImpacts = !string.Equals(c.GetValue("port", "brush_impacts", "on").ToString(), "off", StringComparison.OrdinalIgnoreCase);
@@ -1545,6 +1565,8 @@ public sealed class ShellSettings
         s.Renderer = Enum.TryParse<I76.Game.Boot.RendererChoice>((string)c.GetValue("port", "renderer", "Auto"), true, out var rc) ? rc : I76.Game.Boot.RendererChoice.Auto;
         // no version step: absent, a pack's audio plays
         s.HiFiAudio = (bool)c.GetValue("port", "hd_sounds", true);
+        // no version step: absent, off
+        s.Loudness = I76.Formats.Audio.LoudnessEq.Parse(c.GetValue("port", "loudness", "off").ToString());
         // no version step: absent, a pack's textures are drawn
         s.HdTextures = (bool)c.GetValue("port", "hd_textures", true);
         HdAssets.Enabled = s.HdMenuArt;
@@ -1600,6 +1622,7 @@ public sealed class ShellSettings
         if (LampHalo != I76.Game.Sim.LampHalo.Default) c.SetValue("port", "lamp_halo", LampHalo);
         c.SetValue("port", "hd_menu_art", HdMenuArt);
         if (!HiFiAudio) c.SetValue("port", "hd_sounds", false);
+        if (Loudness != I76.Formats.Audio.LoudnessEq.Off) c.SetValue("port", "loudness", I76.Formats.Audio.LoudnessEq.Key(Loudness));
         if (!HdTextures) c.SetValue("port", "hd_textures", false);
         c.SetValue("shell", "graphics", Graphics);
         c.SetValue("shell", "audio", Audio);
@@ -1637,6 +1660,8 @@ public sealed class ShellSettings
         if (CoopDamage != 1f) c.SetValue("port", "coop_damage", (double)CoopDamage);
         if (CoopScale != 0) c.SetValue("port", "coop_scale", CoopScale);
         if (CoopRollingStart) c.SetValue("port", "coop_rolling_start", true);
+        if (CrosshairDrawn) c.SetValue("port", "crosshair_drawn", true);
+        WriteDashLight((k, v) => c.SetValue("port", k, v));
         if (!Garage3D) c.SetValue("port", "garage_3d", false);
         if (!BrushImpacts) c.SetValue("port", "brush_impacts", "off");
         if (!CloudShadows) c.SetValue("port", "cloud_shadows", "off");

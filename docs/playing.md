@@ -178,6 +178,21 @@ way (a settings file from before, which kept it only when on, comes up on).
 brake on a stopped car and it shifts into reverse and backs up; hold accelerate while backing up and it brakes, then
 shifts to drive. A pad's triggers work the same. Off, reverse is the original's own key (X) and the brake only brakes.
 
+**Driving rules.** Three changes to how the original drives, each off by default (the original's), each `true` under `[port]`
+in shell.cfg or a button in the Developer panel's Settings, from the next mission start; online the host's for everyone
+(i26-server `--solid-cliffs`, `--handbrake-keeps-steering`, `--engine-off-coasts`), and a checkpoint goes on under the rules
+it was made with (docs/deviations.md has each in full):
+`solid_cliffs`: a cliff steeper than 60 degrees is a wall. In the original a car driven into one can be lifted up the face metres
+at a time, glitch up and down it, land on top or end inside it or on its roof; with it your car stops at the foot with the knock a
+wall gives. Slopes of 60 degrees or less climb as before. Computer cars driving freely meet the same walls; one following a
+mission's scripted route keeps the original's rule, so the routes that climb a cliff still work.
+`handbrake_keeps_steering`: in the original the handbrake pressed while the car rolls backwards (after a handbrake turn, rolling
+back down a slope, reversing) turns it the other way for the same steer; with it the steering keeps its sense. Computer cars and a
+forward handbrake turn are as before.
+`engine_off_coasts`: in the original the accelerator still acts on a car whose engine is off (switched off with the ignition key):
+rolling backwards in drive it starts a wheel-spin slide that spins the car; with it the pedal does nothing until the engine runs,
+and Auto Reverse leaves the brake key braking.
+
 | Action | Default |
 |---|---|
 | Drive | W/A/S/D or keypad 8/4/2/6 |

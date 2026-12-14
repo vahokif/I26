@@ -20,6 +20,11 @@ namespace I76.Sim
             // (the craters hang off the ground, which the build makes: they are written in WRLD below, their round trip tested in CraterizerTests)
             a.For<VehicleStep>()
                 .Saved(nameof(VehicleStep.FrameDelta), nameof(VehicleStep.Wrecked))
+                .Saved(nameof(VehicleStep.SolidCliffs), nameof(VehicleStep.HandbrakeKeepsSteering), nameof(VehicleStep.EngineOffCoasts))
+                .Structural("the solid-cliff threshold, a constant but for tests and probes", "_cliffDeg", "CliffCos", "CliffTan")
+                .Structural("the session's scripted-path test, set by the session", nameof(VehicleStep.FollowsScriptPath))
+                .Transient("the solid-cliff rule's car and pose of the substep under way, set at each substep's start", "_solidNow", "_pos0", "_rot0")
+                .Transient("the solid-cliff rule's counter, for tests and probes", nameof(VehicleStep.CliffBlocks))
                 .Structural("the mission build's ground, rand stream and damage model", "ground", "rand", nameof(VehicleStep.Damage), nameof(VehicleStep.ExternalContacts))
                 .Structural("the session's options, set by the build", nameof(VehicleStep.NetSession))
                 .Structural("the session's cut-scene test, set by the session", nameof(VehicleStep.ScriptDrives))
@@ -33,6 +38,8 @@ namespace I76.Sim
             w.F32(Time); w.F32(CameraRange); w.F32(Step.FrameDelta); w.Bool(Step.Wrecked);
             // the ground the cars drive on (Smooth Terrain): a rule of the game, which a restore takes back (format 19)
             w.Bool(SmoothTerrain);
+            // the port's driving rules, Solid Cliffs, Handbrake Keeps Steering and Engine Off Coasts: rules of the game (format 28)
+            w.Bool(SolidCliffs); w.Bool(HandbrakeKeepsSteering); w.Bool(EngineOffCoasts);
             // the craters in the ground (the Craterizer's; format 25)
             w.Bool(Craters is not null);
             Craters?.Save(w);
@@ -46,6 +53,7 @@ namespace I76.Sim
         {
             Time = r.F32(); CameraRange = r.F32(); Step.FrameDelta = r.F32(); Step.Wrecked = r.Bool();
             SmoothTerrain = r.Bool();
+            (SolidCliffs, HandbrakeKeepsSteering, EngineOffCoasts) = (r.Bool(), r.Bool(), r.Bool());
             if (r.Bool())
             {
                 if (Craters is not { } c) throw r.Mismatch("the snapshot's ground has craters, the rebuilt mission's ground takes none");

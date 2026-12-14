@@ -1229,6 +1229,8 @@ public sealed class ShellSettings
     public bool SoftwareRenderer { get; set; }
     /// <summary>The port's own: the modern look's frame matched to the mission's 8-bit palette (Graphic Detail's Palette Grade; SoftwareLook). Off unless set.</summary>
     public bool PaletteGrade { get; set; }
+    /// <summary>The port's own: Graphic Detail's Fire &amp; Smoke (FireSmokeRow: 0 Original, 1 Rebuilt); [port] fire_smoke, written only when Rebuilt. Original unless the player chose.</summary>
+    public int FireSmoke { get; set; }
     /// <summary>The port's own: Graphic Detail's Crash Blur, the software renderer's double image on a big cockpit hit (<see cref="I76.Sim.Views.CrashBlurMode"/>: On by default; the original's blit in the 1997 look, a smooth one in the modern look).</summary>
     public int CrashBlur { get; set; }
     /// <summary>The port's own: Graphic Detail's Motion Blur, the modern look's (Forward+ only; the 1997 look has none). Off by default ([port] motion_blur).</summary>
@@ -1460,6 +1462,8 @@ public sealed class ShellSettings
         // no version step: a file without these keys has them off, which is what they were before they existed
         s.SoftwareRenderer = (bool)c.GetValue("port", "software_renderer", false);
         s.PaletteGrade = (bool)c.GetValue("port", "palette_grade", false);
+        // no version step: a file without the key has the fire and smoke as they were
+        s.FireSmoke = FireSmokeRow.FromFile(c.HasSectionKey("port", "fire_smoke") ? c.GetValue("port", "fire_smoke").ToString() : null);
         s.CrashBlur = I76.Sim.Views.CrashBlurMode.Parse((string)c.GetValue("port", "crash_blur", "on"));
         // no version step: a file without the key has it on, the default
         s.MotionBlur = I76.Sim.Views.MotionBlurRules.From(c.HasSectionKey("port", "motion_blur") ? (bool)c.GetValue("port", "motion_blur") : null);
@@ -1571,6 +1575,7 @@ public sealed class ShellSettings
         if (!Dash3D) c.SetValue("port", "dash_3d", false);
         if (SoftwareRenderer) c.SetValue("port", "software_renderer", true);
         if (PaletteGrade) c.SetValue("port", "palette_grade", true);
+        if (FireSmoke != FireSmokeRow.Original) c.SetValue("port", "fire_smoke", FireSmokeRow.Word(FireSmoke));
         if (CrashBlur != I76.Sim.Views.CrashBlurMode.On) c.SetValue("port", "crash_blur", I76.Sim.Views.CrashBlurMode.Word(CrashBlur));
         c.SetValue("port", "motion_blur", MotionBlur);
         c.SetValue("port", "clouds", I76.Formats.Imaging.CloudNoise.Word(Clouds));

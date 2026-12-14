@@ -129,6 +129,18 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
         return t.Length == a.Frames.Length ? (t, a.Fps) : null;
     }
 
+    /// <summary>
+    /// A damaged face's texture (a .TMT entry past the first) tells the materials which whole texture it stands for: its windows
+    /// are painted broken or burnt and labelled nowhere, so a burning hull's openings come from the whole one's (MaterialLibrary.NoteWhole).
+    /// </summary>
+    private string NoteWhole(string member, string faceTexture, AssembledModel model, Func<string, int>? frameOf)
+    {
+        if (frameOf is not null && frameOf(faceTexture) != 0
+            && resolver.ResolveFace(faceTexture, model.ObjectCode, model.TmtNames, vtfMaps: model.VtfMaps, frame: 0) is { } whole && !string.Equals(whole, member, StringComparison.OrdinalIgnoreCase))
+            materials.NoteWhole(member, whole);
+        return member;
+    }
+
     /// <param name="bothSides">every face drawn from both sides (the modern look's open wreck shape)</param>
     /// <param name="oneSided1997">the cut-out and translucent faces drawn from the front only in the 1997 look (MaterialLibrary.ForTexture)</param>
     /// <param name="frameOf">a face texture's .TMT entry: a damaged car's zones (CarNode.TexFrame, DamageTextures); entry 0 without it</param>
@@ -224,7 +236,7 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
                     mat = materials.ForAnimated(anim.Frames, anim.Fps, mode, partPaint, partFamily, bothSides,
                         unlit: I76.Formats.Geo.FaceLight.Unlit(f), selfLit: shines, retro: sheeting);
                 else if (!untextured && f.Texture.Length > 0 && f.TextureFlags != 0 && resolver.ResolveFace(f.Texture, model.ObjectCode, model.TmtNames, vtfMaps: model.VtfMaps, frame: frameOf?.Invoke(f.Texture) ?? 0) is { } member)
-                    mat = (faceMember = member) is null ? null! : materials.ForTexture(member, mode, partPaint, partFamily, oneSided: plates.Contains((partIndex, f)), bothSides: bothSides,
+                    mat = (faceMember = member) is null ? null! : materials.ForTexture(NoteWhole(member, f.Texture, model, frameOf), mode, partPaint, partFamily, oneSided: plates.Contains((partIndex, f)), bothSides: bothSides,
                         unlit: I76.Formats.Geo.FaceLight.Unlit(f), oneSided1997: oneSided1997,
                         scheme: scheme is { } sc && sc.Members.Contains(member) ? sc.Key : null, selfLit: shines, retro: sheeting);
                 else

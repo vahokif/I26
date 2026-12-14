@@ -38,14 +38,33 @@ public partial class DamageView : Node3D
     private float SceneLight => Mathf.Clamp(Builder.Light.Intensity * 1.5f, 0.25f, 1f);
 
     /// <summary>A wreck starts burning (the modern look; hidden in 1997's): flames, smoke, the charred body's glow.</summary>
-    private void Burn(CarNode car)
+    private void Burn(CarNode car, bool live = false, FireZone zones = FireZone.All)
     {
         if (_fires.Remove(car, out var old)) { old.Detach(); old.QueueFree(); }
         if (!WreckFire.Enabled) return;
-        var f = new WreckFire { Car = car, SceneLight = SceneLight, Name = $"Fire_{car.Name}" };
+        var f = new WreckFire { Car = car, SceneLight = SceneLight, Live = live, Zones = zones, Name = $"Fire_{car.Name}" };
         AddChild(f);
         _fires[car] = f;
-        GD.Print($"wreck fire: {car.Name} burning");
+        GD.Print(live ? $"fire: {car.Name} alight ({zones})" : $"wreck fire: {car.Name} burning");
+    }
+
+    // I76_FIRE_IGNITE (FireStage; docs/dev-hooks.md): cars set alight for a capture, drawing only
+    private readonly List<FireStage> _stages = FireStage.Parse(System.Environment.GetEnvironmentVariable("I76_FIRE_IGNITE"));
+
+    private void StagedFires()
+    {
+        for (int i = _stages.Count - 1; i >= 0; i--)
+        {
+            var st = _stages[i];
+            if (_t < st.Seconds) continue;
+            var player = Voice3D.PlayerCar?.Invoke() as CarNode;
+            var car = st.Car == 0 ? player : Cars.Values.Where(c => c != player && IsInstanceValid(c) && c.IsInsideTree())
+                .OrderBy(c => player is null ? 0f : c.GlobalPosition.DistanceSquaredTo(player.GlobalPosition)).ElementAtOrDefault(st.Car - 1);
+            if (car is null || !IsInstanceValid(car) || !car.IsInsideTree()) continue;
+            _stages.RemoveAt(i);
+            if (st.Wreck) { car.SetWrecked(true); Rebuild(car); }
+            Burn(car, live: !st.Wreck, zones: st.Zones);
+        }
     }
     private double _t;
     private BoxMesh _chunk = null!;
@@ -58,7 +77,8 @@ public partial class DamageView : Node3D
         AddChild(new SkidMarks { Cars = Cars, Origin = Origin, Ground = Ground, Builder = Builder, SceneLight = SceneLight, Name = "SkidMarks" });
         AddChild(new TyreDust { Cars = Cars, Origin = Origin, Ground = Ground, Builder = Builder, SceneLight = SceneLight, Name = "TyreDust" });
         AddChild(new SmokeLayer { Name = "SmokeLayer" });   // the modern look's smoke is drawn and composited there, capped
-        AddChild(new DamageSmoke { Cars = Cars, Builder = Builder, Origin = Origin, SceneLight = SceneLight, Name = "DamageSmoke" });
+        SmokeLight.SetMission(Builder.Light, Builder.SkyAverage);   // the rebuilt smoke's light level by night
+        AddChild(new DamageSmoke { Cars = Cars, Builder = Builder, Origin = Origin, SceneLight = SceneLight, Ground = Ground, Name = "DamageSmoke" });
         if (SmokeAudit.On) AddChild(new SmokeAudit { Origin = Origin, Name = "SmokeAudit" });
     }
 
@@ -548,9 +568,9 @@ public partial class DamageView : Node3D
         copy.Visible = true;
         // a piece off a burning wreck is as charred and as hot as the car it left (the modern look's shader reads it)
         var burn = piece is MeshInstance3D pm ? pm.GetInstanceShaderParameter("wreck") : piece.FindChildren("*", nameof(MeshInstance3D), owned: false).OfType<MeshInstance3D>().FirstOrDefault()?.GetInstanceShaderParameter("wreck");
-        if (burn is { VariantType: Variant.Type.Vector2 } bv)
+        if (burn is { VariantType: Variant.Type.Vector4 } bv)
             foreach (var m in (copy is MeshInstance3D cm ? [cm] : copy.FindChildren("*", nameof(MeshInstance3D), owned: false).OfType<MeshInstance3D>()))
-                m.SetInstanceShaderParameter("wreck", bv.AsVector2() with { Y = bv.AsVector2().Y * 0.6f });
+                m.SetInstanceShaderParameter("wreck", new Vector4(bv.AsVector4().X, bv.AsVector4().Y * 0.6f, 0f, 0f));
         // tumbling, its open side turns to the camera: the modern look draws it from both sides (1997's as the original, culled)
         if (Builder.Materials is { Mode1997: false } mats) mats.ShowBothSides(copy);
         var body = new RigidBody3D { LinearVelocity = Coords.ToGodot(vel), AngularVelocity = new Vector3(3, 5, 2) };
@@ -578,6 +598,7 @@ public partial class DamageView : Node3D
     {
         using var _view = Hitch.Time(Hitch.Phase.Views);
         _t += delta;
+        if (_stages.Count > 0) StagedFires();
         _roads?.Pump();
         foreach (var e in Damage.Events)
             switch (e)

@@ -10,6 +10,7 @@ public enum GraphicsRow
     PaletteGrade, CrashBlur, MotionBlur,
     /// <summary>The preset over the costly rows (QualityPreset): nothing of its own, read back from the rows.</summary>
     Quality,
+    FireSmoke,
 }
 
 /// <summary>
@@ -40,7 +41,7 @@ public static class GraphicsPages
         [GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt],
         [GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.TyreDust, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
         [GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
-        [GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur],
+        [GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur, GraphicsRow.FireSmoke],
     ];
 
     /// <summary>Rows a page shows only with a pack installed (HD Menu Art with the menu art pack, HD Textures with a texture pack).</summary>
@@ -147,6 +148,7 @@ public static class GraphicsPages
             case GraphicsRow.FieldOfView: t.FieldOfView = f.FieldOfView; break;
             case GraphicsRow.CarInteriors: t.CarInteriors = f.CarInteriors; break;
             case GraphicsRow.Garage3D: t.Garage3D = f.Garage3D; break;
+            case GraphicsRow.FireSmoke: t.FireSmoke = f.FireSmoke; break;
             case GraphicsRow.PaletteGrade: t.PaletteGrade = f.PaletteGrade; break;
             case GraphicsRow.CrashBlur: t.CrashBlur = f.CrashBlur; break;
             case GraphicsRow.MotionBlur: t.MotionBlur = f.MotionBlur; break;

@@ -503,6 +503,8 @@ public sealed partial class EscapeMenu : Control
             case GraphicsRow.CloudShadows: return Setting(Cycle, "Cloud Shadows", 0, 2, offOn, s => s.CloudShadows ? 1 : 0, (s, v) => { s.CloudShadows = v != 0; I76.Game.World.CloudShadow.SetEnabled(s.CloudShadows); }, apply: live);
             // the main 3D views' field of view (the original's 90 across 4:3, or 80, 100, 110), live
             case GraphicsRow.FieldOfView: return Setting(Cycle, "Field of View", 0, I76.Sim.Views.ViewFov.Names.Length, I76.Sim.Views.ViewFov.Names, s => Math.Clamp(s.FieldOfView, 0, I76.Sim.Views.ViewFov.Names.Length - 1), (s, v) => s.FieldOfView = v, apply: live);
+            // [port] fire_smoke (FireSmokeRow): the modern look's, live (a wreck already burning keeps its fire)
+            case GraphicsRow.FireSmoke: return Setting(Cycle, FireSmokeRow.Label, 0, FireSmokeRow.Names.Length, FireSmokeRow.Names, FireSmokeRow.Index, FireSmokeRow.Put, apply: live);
             // the modern look's palette grade (SoftwareLook), live
             case GraphicsRow.PaletteGrade: return Setting(Cycle, "Palette Grade", 0, 2, offOn, s => s.PaletteGrade ? 1 : 0, (s, v) => s.PaletteGrade = v != 0, apply: live);
             // the software renderer's double image on a big cockpit hit (the original's in the 1997 look, smooth in the modern look), live

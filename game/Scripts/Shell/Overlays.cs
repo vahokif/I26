@@ -663,6 +663,8 @@ public sealed class GraphicsScreen : OverlayScreen
                 break;
             // CONFIGURE CHASSIS as the 3D garage (on) or the original's 2D form (off)
             case GraphicsRow.Garage3D: Row(line, "3D Garage", () => st.Garage3D ? "On" : "Off", () => st.Garage3D = !st.Garage3D); break;
+            // [port] fire_smoke (FireSmokeRow): the modern look's wreck fire and smoke rebuilt; applies in a mission
+            case GraphicsRow.FireSmoke: Row(line, FireSmokeRow.Label, () => FireSmokeRow.Names[FireSmokeRow.Index(st)], () => FireSmokeRow.Step(st)); break;
             // the modern look's palette grade (SoftwareLook)
             case GraphicsRow.PaletteGrade: Row(line, "Palette Grade", () => st.PaletteGrade ? "On" : "Off", () => st.PaletteGrade = !st.PaletteGrade); break;
             // the software renderer's double image on a big cockpit hit

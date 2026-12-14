@@ -46,6 +46,10 @@ public static class DevSettings
         // the modern look's scattered plants answer the fighting (World/BrushImpacts.cs)
         new("brush_impacts", ["off", "on" + M], s => s.BrushImpacts ? 1 : 0, (s, v) => s.BrushImpacts = v != 0, DevWhen.Live,
             s => I76.Game.World.BrushImpacts.Enabled = s.BrushImpacts),
+        // the port's driving rules (the simulation's, from the next mission start; online the host's)
+        new("solid_cliffs", FalseTrue, s => s.SolidCliffs ? 1 : 0, (s, v) => s.SolidCliffs = v != 0, DevWhen.NextMission),
+        new("handbrake_keeps_steering", FalseTrue, s => s.HandbrakeKeepsSteering ? 1 : 0, (s, v) => s.HandbrakeKeepsSteering = v != 0, DevWhen.NextMission),
+        new("engine_off_coasts", FalseTrue, s => s.EngineOffCoasts ? 1 : 0, (s, v) => s.EngineOffCoasts = v != 0, DevWhen.NextMission),
         new("dev_fps", FalseTrue, s => s.DevFps ? 1 : 0, (s, v) => s.DevFps = v != 0, DevWhen.Live),
         new("developer", FalseTrue, s => s.DeveloperTools ? 1 : 0, (s, v) => s.DeveloperTools = v != 0, DevWhen.NextStart),
         // the modern look's muzzle light: how far a shot's flash lights the ground ahead, in percent (0 the light before the key)

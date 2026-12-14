@@ -78,6 +78,10 @@ public partial class Main
                 AllowCrosshair = _opt.Crosshair ?? I76.Game.Shell.ShellSettings.Load().HostCrosshair,
                 Turrets1997 = _opt.Turrets1997 ?? I76.Game.Shell.ShellSettings.Load().HostTurrets1997,
                 SmoothTerrain = _opt.HostSmoothTerrain ?? I76.Game.Shell.ShellSettings.Load().HostSmoothTerrain,
+                // the port's driving rules: the host's own [port] keys, the game's rules for everyone
+                SolidCliffs = I76.Game.Shell.ShellSettings.Load().SolidCliffs,
+                HandbrakeKeepsSteering = I76.Game.Shell.ShellSettings.Load().HandbrakeKeepsSteering,
+                EngineOffCoasts = I76.Game.Shell.ShellSettings.Load().EngineOffCoasts,
                 IgnitionStaysOn = _opt.IgnitionStaysOn ?? I76.Game.Shell.ShellSettings.Load().IgnitionStaysOn,
             };
             if (_opt.Restrict is { Length: > 0 } spec)

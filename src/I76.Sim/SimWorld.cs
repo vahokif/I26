@@ -53,6 +53,28 @@ public sealed partial class SimWorld(IGround ground, CrtRand rand)
     }
     private bool _smoothTerrain;
 
+    /// <summary>
+    /// Solid Cliffs ([port] solid_cliffs; online the host's; docs/deviations.md "Solid cliffs"): terrain steeper than 60 degrees is a
+    /// wall for the players' cars and for computer cars driving freely, instead of lifting a car that runs into it onto the face
+    /// (<see cref="VehicleStep.SolidCliffs"/>). A car the mission's script has on one of its paths keeps the original's rule. Off by
+    /// default. A rule of the game, so the snapshot carries it and a restore takes it back.
+    /// </summary>
+    public bool SolidCliffs { get => Step.SolidCliffs; set => Step.SolidCliffs = value; }
+
+    /// <summary>
+    /// Handbrake Keeps Steering ([port] handbrake_keeps_steering; online the host's; docs/deviations.md "Handbrake rolling
+    /// backwards"): a human's car keeps the steering's sense when the handbrake goes on while it rolls backwards
+    /// (<see cref="VehicleStep.HandbrakeKeepsSteering"/>). Off by default. A rule of the game, carried by the snapshot.
+    /// </summary>
+    public bool HandbrakeKeepsSteering { get => Step.HandbrakeKeepsSteering; set => Step.HandbrakeKeepsSteering = value; }
+
+    /// <summary>
+    /// Engine Off Coasts ([port] engine_off_coasts; online the host's; docs/deviations.md "Accelerator with the engine off"): a car
+    /// whose engine is off takes no throttle (<see cref="VehicleStep.EngineOffCoasts"/>). Off by default. A rule of the game,
+    /// carried by the snapshot.
+    /// </summary>
+    public bool EngineOffCoasts { get => Step.EngineOffCoasts; set => Step.EngineOffCoasts = value; }
+
     /// <summary>The craters in the mission's ground (<see cref="Terrain.TerrainGround.Craters"/>), or null for a ground without a heightfield.</summary>
     public Terrain.Craters? Craters => TerrainOf(Ground)?.Craters;
 

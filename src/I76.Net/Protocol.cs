@@ -13,7 +13,7 @@ namespace I76.Net;
 public static class Protocol
 {
     /// <summary>Bumped whenever a message's layout changes; a client of another version is turned away.</summary>
-    public const ushort Version = 35;
+    public const ushort Version = 36;
     /// <summary>The first thing in a join request, so that stray packets are refused before they are read.</summary>
     public const string Magic = "I76N";
     public const int DefaultPort = 7676;
@@ -367,7 +367,20 @@ public sealed record JoinAccept(byte Slot, int CarSerial, string Arena, uint Ser
         // protocol 34: the fingerprint of the host's smoothed ground (GroundHash), for the client to check its own against
         w.U8((byte)(GroundHash?.Length ?? 0));
         if (GroundHash is { } g) w.Bytes(g);
+        // protocol 36: the host's driving rules (Solid Cliffs, Handbrake Keeps Steering, Engine Off Coasts), for the client's prediction
+        w.Bool(SolidCliffs);
+        w.Bool(HandbrakeKeepsSteering);
+        w.Bool(EngineOffCoasts);
     }
+
+    /// <summary>The host's Solid Cliffs: terrain steeper than 60 degrees is a wall (protocol 36; [port] solid_cliffs, i26-server's --solid-cliffs; off, the original's).</summary>
+    public bool SolidCliffs { get; init; }
+
+    /// <summary>The host's Handbrake Keeps Steering: the handbrake rolling backwards keeps the steering's sense (protocol 36; [port] handbrake_keeps_steering, i26-server's --handbrake-keeps-steering; off, the original's).</summary>
+    public bool HandbrakeKeepsSteering { get; init; }
+
+    /// <summary>The host's Engine Off Coasts: a car with its engine off takes no throttle (protocol 36; [port] engine_off_coasts, i26-server's --engine-off-coasts; off, the original's).</summary>
+    public bool EngineOffCoasts { get; init; }
 
     /// <summary>
     /// The fingerprint of the ground the host's cars drive on with Smooth Terrain (protocol 34, <see cref="I76.Formats.Assembly.GroundHash"/>):
@@ -432,7 +445,9 @@ public sealed record JoinAccept(byte Slot, int CarSerial, string Arena, uint Ser
         int groundLength = r.U8();
         if (groundLength is not (0 or 32)) throw new WireException($"ground hash of {groundLength} bytes");
         byte[]? ground = groundLength == 0 ? null : r.Bytes(32).ToArray();
-        return new JoinAccept(slot, car, arena, tick, def, team, max, limit, respawn, cars, dead, kind, goal, value, teams, hz, mapSize, mapCrc, terSize, terCrc, mapHash) { Coop = coop, Cb = cb, Crosshair = crosshair, IgnitionStaysOn = ignition, Turrets1997 = turrets1997, SmoothTerrain = smooth, GroundHash = ground };
+        bool cliffs = r.Bool(), handbrake = r.Bool(), coasts = r.Bool();
+        return new JoinAccept(slot, car, arena, tick, def, team, max, limit, respawn, cars, dead, kind, goal, value, teams, hz, mapSize, mapCrc, terSize, terCrc, mapHash) { Coop = coop, Cb = cb, Crosshair = crosshair, IgnitionStaysOn = ignition, Turrets1997 = turrets1997, SmoothTerrain = smooth, GroundHash = ground,
+            SolidCliffs = cliffs, HandbrakeKeepsSteering = handbrake, EngineOffCoasts = coasts };
     }
 
     /// <summary>The server's simulation rate, which every client runs at.</summary>

@@ -1089,6 +1089,10 @@ public partial class Main : Node3D
         MissionBuilder.Trace("spawn: sim world set up");
         yield return null;
         var world = setup.World;
+        // the port's driving rules (docs/deviations.md "Solid cliffs", "Handbrake rolling backwards", "Accelerator with the engine off"):
+        // the player's settings as the mission starts; a checkpoint's retry goes on under its snapshot's (the world's state restores them)
+        var rules = I76.Game.Shell.ShellSettings.Load();
+        (world.SolidCliffs, world.HandbrakeKeepsSteering, world.EngineOffCoasts) = (rules.SolidCliffs, rules.HandbrakeKeepsSteering, rules.EngineOffCoasts);
         _devStart = world.Player is { } startCar ? (startCar.Pos.X, startCar.Pos.Z, I76.Sim.Session.DevTools.HeadingOf(startCar.Rot.Forward)) : null;
         var session = new I76.Sim.Session.SimSession(setup, I76.Sim.Session.SessionOptions.SinglePlayer,
             // the setting applies from this mission start; a checkpoint's retry runs at the checkpoint's rate

@@ -1273,6 +1273,24 @@ public sealed class ShellSettings
     /// (<see cref="HostSmoothTerrain"/>); a savestate keeps its own.
     /// </summary>
     public bool SmoothTerrain { get; set; } = true;
+    /// <summary>
+    /// The port's own, without a row: Solid Cliffs (shell.cfg [port] solid_cliffs, written only when on; the Developer panel's Settings):
+    /// terrain steeper than 60 degrees is a wall for the player's car and computer cars driving freely, rather than lifting a car that
+    /// runs into it onto the face (I76.Sim.SimWorld.SolidCliffs; docs/deviations.md "Solid cliffs"). Off, the original's, in both looks.
+    /// A rule of the simulation, taken at each mission start: offline the player's, in a network game the host's; a savestate keeps its own.
+    /// </summary>
+    public bool SolidCliffs { get; set; }
+    /// <summary>
+    /// The port's own, without a row: Handbrake Keeps Steering ([port] handbrake_keeps_steering, written only when on): the handbrake
+    /// pressed while the car rolls backwards keeps the steering's sense (docs/deviations.md "Handbrake rolling backwards"). Off, the
+    /// original's. A rule of the simulation like <see cref="SolidCliffs"/>.
+    /// </summary>
+    public bool HandbrakeKeepsSteering { get; set; }
+    /// <summary>
+    /// The port's own, without a row: Engine Off Coasts ([port] engine_off_coasts, written only when on): a car whose engine is off takes
+    /// no throttle (docs/deviations.md "Accelerator with the engine off"). Off, the original's. A rule of the simulation like <see cref="SolidCliffs"/>.
+    /// </summary>
+    public bool EngineOffCoasts { get; set; }
     /// <summary>The port's own: a mission's briefing plays while the mission builds, in either look (Play Options' Load During Briefing; [port] briefing_while_loading, on, written only when off). Off: the build behind the loading card, then the briefing, as the original's.</summary>
     public bool BriefingWhileLoading { get; set; } = true;
     /// <summary>
@@ -1512,6 +1530,9 @@ public sealed class ShellSettings
         // no version step: absent, on (the default; files from before wrote the keys only when on, and take the new default)
         s.SmoothTerrain = SmoothTerrainFrom(c.HasSectionKey("port", "smooth_terrain") ? (bool)c.GetValue("port", "smooth_terrain") : null);
         s.HostSmoothTerrain = SmoothTerrainFrom(c.HasSectionKey("port", "host_smooth_terrain") ? (bool)c.GetValue("port", "host_smooth_terrain") : null);
+        s.SolidCliffs = (bool)c.GetValue("port", "solid_cliffs", false);
+        s.HandbrakeKeepsSteering = (bool)c.GetValue("port", "handbrake_keeps_steering", false);
+        s.EngineOffCoasts = (bool)c.GetValue("port", "engine_off_coasts", false);
         s.CbVoice = (bool)c.GetValue("port", "cb_voice", true);
         // no version step: absent (never chosen, or the old implicit default) is none; a saved device stays
         s.CbMic = (string)c.GetValue("port", "cb_mic", "");
@@ -1628,6 +1649,9 @@ public sealed class ShellSettings
         if (Turrets1997) c.SetValue("port", "turret_slew", 1997);
         if (HostTurrets1997) c.SetValue("port", "host_turret_slew", 1997);
         foreach (var (key, on) in SmoothTerrainKeys()) c.SetValue("port", key, on);   // off too: absent reads on
+        if (SolidCliffs) c.SetValue("port", "solid_cliffs", true);
+        if (HandbrakeKeepsSteering) c.SetValue("port", "handbrake_keeps_steering", true);
+        if (EngineOffCoasts) c.SetValue("port", "engine_off_coasts", true);
         if (!CbVoice) c.SetValue("port", "cb_voice", false);
         if (CbMic.Length > 0) c.SetValue("port", "cb_mic", CbMic);
         if (HiddenContent) c.SetValue("port", "hidden_content", true);

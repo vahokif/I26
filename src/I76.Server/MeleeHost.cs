@@ -229,6 +229,17 @@ public sealed record ServerOptions
     /// null: the host builds its own (or reads it back from its cache).
     /// </summary>
     public byte[]? GroundHash { get; init; }
+    /// <summary>
+    /// The port's driving rules, each off unless set (the original's; docs/deviations.md "Solid cliffs", "Handbrake rolling backwards",
+    /// "Accelerator with the engine off"): terrain steeper than 60 degrees is a wall (i26-server's --solid-cliffs), the handbrake rolling
+    /// backwards keeps the steering's sense (--handbrake-keeps-steering), a car with its engine off takes no throttle (--engine-off-coasts).
+    /// Rules of the game for everyone, carried in the join accept (<see cref="JoinAccept.SolidCliffs"/> and the rest) for the clients' prediction.
+    /// </summary>
+    public bool SolidCliffs { get; init; }
+    /// <inheritdoc cref="SolidCliffs"/>
+    public bool HandbrakeKeepsSteering { get; init; }
+    /// <inheritdoc cref="SolidCliffs"/>
+    public bool EngineOffCoasts { get; init; }
     /// <summary>Snapshots as deltas against the one each client acknowledged (protocol 13); off sends each in full (A/B, debugging).</summary>
     public bool DeltaSnapshots { get; init; } = true;
     /// <summary>Far cars sent less often (<see cref="Interest"/>; needs <see cref="DeltaSnapshots"/>); off sends every car every tick.</summary>
@@ -421,6 +432,7 @@ public sealed partial class MeleeHost : IModeHost
         Setup = Mode.Setup;
         Setup.Combat.TurretSlew1997 = o.Turrets1997;
         Setup.World.SmoothTerrain = o.SmoothTerrain;   // (the modes build with it already: a custom mode's setup too)
+        (Setup.World.SolidCliffs, Setup.World.HandbrakeKeepsSteering, Setup.World.EngineOffCoasts) = (o.SolidCliffs, o.HandbrakeKeepsSteering, o.EngineOffCoasts);
         // the fingerprint of the ground the cars drive on, which the joins carry for the clients to check theirs against
         if (o.SmoothTerrain && I76.Sim.SimWorld.TerrainOf(Setup.World.Ground) is { } terrain)
         {
@@ -853,7 +865,8 @@ public sealed partial class MeleeHost : IModeHost
         [.. Setup.World.Vehicles.Select(Info)],
         [.. _structureSerial.Where(kv => kv.Key.Destroyed || kv.Key.Thrown || kv.Key.Nodes.Any(n => n.Destroyed)).Select(kv => new StructureState(kv.Value, kv.Key.DestroyedMask()))],
         Mode.Rules.Kind, Mode.Rules.Goal, Mode.Rules.GoalValue, Mode.Rules.CtfTeams, (byte)Session.Rate.Label,
-        Map?.MissionSize ?? 0, Map?.MissionCrc ?? 0, Map?.TerrainSize ?? 0, Map?.TerrainCrc ?? 0, MapSet?.Hash) { Coop = Mode.JoinState(s), Cb = Options.AllowCb, Crosshair = Options.AllowCrosshair, IgnitionStaysOn = Options.IgnitionStaysOn, Turrets1997 = Options.Turrets1997, SmoothTerrain = Options.SmoothTerrain, GroundHash = GroundHash };
+        Map?.MissionSize ?? 0, Map?.MissionCrc ?? 0, Map?.TerrainSize ?? 0, Map?.TerrainCrc ?? 0, MapSet?.Hash) { Coop = Mode.JoinState(s), Cb = Options.AllowCb, Crosshair = Options.AllowCrosshair, IgnitionStaysOn = Options.IgnitionStaysOn, Turrets1997 = Options.Turrets1997, SmoothTerrain = Options.SmoothTerrain, GroundHash = GroundHash,
+            SolidCliffs = Setup.World.SolidCliffs, HandbrakeKeepsSteering = Setup.World.HandbrakeKeepsSteering, EngineOffCoasts = Setup.World.EngineOffCoasts };
 
     internal CarInfo? CarInfoFor(int serial) =>
         Setup.World.Vehicles.FirstOrDefault(v => v.NetId != 0 && Id(v) == serial) is { } car ? Info(car) : null;

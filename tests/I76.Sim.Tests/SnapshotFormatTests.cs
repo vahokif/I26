@@ -90,6 +90,36 @@ public class SnapshotFormatTests
         Assert.Equal(snap, b.Snapshot());
     }
 
+    /// <summary>
+    /// The port's driving rules (format 28: Solid Cliffs, Handbrake Keeps Steering, Engine Off Coasts) are the game's: a restore takes
+    /// the snapshot's back whatever the session was built with, and they count in the state's hash.
+    /// </summary>
+    [Fact]
+    public void TheDrivingRulesAreSavedAndRestored()
+    {
+        Assert.True(SnapshotHeader.CurrentVersion >= 28, "the driving rules are in format 28 and later");
+        foreach (var (cliffs, handbrake, coasts) in new[] { (true, false, false), (false, true, false), (false, false, true), (true, true, true) })
+        {
+            var a = World(1);
+            (a.World.SolidCliffs, a.World.HandbrakeKeepsSteering, a.World.EngineOffCoasts) = (cliffs, handbrake, coasts);
+            Run(a, 30);
+            var snap = a.Snapshot();
+            var b = World(99);
+            b.Restore(snap);
+            Assert.Equal((cliffs, handbrake, coasts), (b.World.SolidCliffs, b.World.HandbrakeKeepsSteering, b.World.EngineOffCoasts));
+            Assert.Equal(snap, b.Snapshot());
+            Assert.Equal(a.StateHash(), b.StateHash());
+            // and the other way: a snapshot made with them off turns them off in a session that had them on
+            var off = World(3);
+            Run(off, 10);
+            var c = World(4);
+            (c.World.SolidCliffs, c.World.HandbrakeKeepsSteering, c.World.EngineOffCoasts) = (cliffs, handbrake, coasts);
+            Assert.NotEqual(World(4).StateHash(), c.StateHash());
+            c.Restore(off.Snapshot());
+            Assert.Equal((false, false, false), (c.World.SolidCliffs, c.World.HandbrakeKeepsSteering, c.World.EngineOffCoasts));
+        }
+    }
+
     [Fact]
     public void TheHeaderSaysWhatToBuildAndCarriesTheHostsData()
     {

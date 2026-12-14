@@ -540,9 +540,12 @@ public partial class Cockpit : Node
             changed = true;
         }
         if (!changed) return;
+        // every part's cell a row above its label on the sheet and on the panel, as the original draws it (measured on its screen):
+        // the art sits a row above the label, so drawn as labelled the front chevron lost its point and showed the next state's
+        // point as a bar under it, and every plate and bar lost its top edge
         Panels.Clear("zsy_.map");
         foreach (var it in items)
-            if (_parts.TryGetValue(it.Anchor, out int band)) Panels.StampAt(it.Sprite + PartSuffix[band], it.Anchor);
+            if (_parts.TryGetValue(it.Anchor, out int band)) Panels.StampAt(it.Sprite + PartSuffix[band], it.Anchor, up: true);
     }
 
     // ---- weapons panel ----

@@ -202,6 +202,17 @@ public partial class CarNode : Node3D
     }
     public MeshInstance3D? Rtc1 { get; private set; }
     public MeshInstance3D? Rtc6 { get; private set; }
+    /// <summary>The modern look's drawn gunsight ring (ReticleArt, over the view where the hood's ring sits): the hood's two ring meshes stay in the tree, for their place, but no camera renders them.</summary>
+    public bool RingDrawn
+    {
+        get => _ringDrawn;
+        set
+        {
+            _ringDrawn = value;
+            foreach (var r in new[] { Rtc1, Rtc6 }) if (r is not null) r.Layers = value ? 0u : CockpitLayer;
+        }
+    }
+    private bool _ringDrawn;
     /// <summary>The eye in the car's frame (VLOC[0], Godot axes).</summary>
     public Vector3 Eye { get; private set; }
 

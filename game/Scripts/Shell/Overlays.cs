@@ -463,6 +463,9 @@ public sealed class AudioScreen : OverlayScreen
     private bool _savedHiFi;
     // Number Of Channels (+0x53, 347) is gone: it capped the sound hardware's voices, and this port plays every sound
     private static readonly (int Y, string Label, int Boxes)[] Rows = [(140, "Music Level", 10), (209, "Sfx Level", 10), (278, "Voice Level", 10)];
+    /// <summary>The port's Loudness row (LoudnessEq), on the sheet's blank first line, over the Music Level.</summary>
+    public const string LoudnessRow = "Loudness";
+    public const int LoudnessY = 117;
 
     protected override void Build()
     {
@@ -470,6 +473,11 @@ public sealed class AudioScreen : OverlayScreen
         _saved = (byte[])s.Audio.Clone();
         _savedMic = s.CbMic;
         _savedHiFi = s.HiFiAudio;
+        // the port's: Loudness, the EQ for quiet listening (Off, Low, Medium, High), live; Cancel and Esc put it back with the levels
+        // (the Options Menu reads the settings file again and applies its audio)
+        Add(204, LoudnessY, LoudnessRow, null);
+        Add(400, LoudnessY, () => I76.Formats.Audio.LoudnessEq.Names[I76.Formats.Audio.LoudnessEq.Clamp(s.Loudness)],
+            () => { s.Loudness = (I76.Formats.Audio.LoudnessEq.Clamp(s.Loudness) + 1) % I76.Formats.Audio.LoudnessEq.Names.Length; I76.Game.Boot.Main.ApplyLoudness(s.Loudness); });
         for (int r = 0; r < Rows.Length; r++)
         {
             int row = r;
@@ -660,6 +668,13 @@ public sealed class GraphicsScreen : OverlayScreen
             // the modern look's cabin and driver behind a car's windows (off: plain reflective glass), live
             case GraphicsRow.CarInteriors:
                 Row(line, "Car Interiors", () => st.CarInteriors ? "On" : "Off", () => { st.CarInteriors = !st.CarInteriors; I76.Game.Assets.MaterialLibrary.ApplyCarInteriors(st.CarInteriors); });
+                break;
+            // the modern look's gunsight ring drawn at the window's resolution, in the light where it stands (off: the original's sprite)
+            case GraphicsRow.Gunsight: Row(line, "Gunsight", () => st.CrosshairDrawn ? "Drawn" : "Sprite", () => st.CrosshairDrawn = !st.CrosshairDrawn); break;
+            // the modern look's dash lamps on the speedometer's and tachometer's needles (DashLight; Off: the original's)
+            case GraphicsRow.DashLamps:
+                Row(line, "Dash Lamps", () => I76.Game.Sim.DashLight.Names[I76.Game.Sim.DashLight.StepOf(st.DashLight)],
+                    () => st.DashLight = I76.Game.Sim.DashLight.Steps[(I76.Game.Sim.DashLight.StepOf(st.DashLight) + 1) % I76.Game.Sim.DashLight.Steps.Length]);
                 break;
             // CONFIGURE CHASSIS as the 3D garage (on) or the original's 2D form (off)
             case GraphicsRow.Garage3D: Row(line, "3D Garage", () => st.Garage3D ? "On" : "Off", () => st.Garage3D = !st.Garage3D); break;

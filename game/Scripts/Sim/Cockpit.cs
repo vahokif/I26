@@ -301,6 +301,25 @@ public partial class Cockpit : Node
 
     private Texture2D? _reticle;
 
+    private Color[]? _reticleTint;
+    private bool _reticleTintMade;
+
+    /// <summary>
+    /// The drawn gunsight ring's colours (ReticleArt.TintFrom): the ring sprites' greys under the base palette (p01.act) carried to the
+    /// mission's palette, as the sprite shows them on the dash; null (grey) without the sprites or a palette.
+    /// </summary>
+    public Color[]? ReticleTint
+    {
+        get
+        {
+            if (_reticleTintMade) return _reticleTint;
+            _reticleTintMade = true;
+            if (Palette is not { } mission || Resolver.Vfs.TryRead("p01.act") is not { Length: I76.Formats.Imaging.Palette.Size } p01) return null;
+            var sprites = new[] { "zretc_1", "zretc_6" }.Select(Resolver.FindByStem).OfType<string>().Select(Resolver.Load).OfType<I76.Formats.Imaging.IndexedTexture>();
+            return _reticleTint = I76.Game.Ui.ReticleArt.TintFrom(sprites, new I76.Formats.Imaging.Palette(p01), mission);
+        }
+    }
+
     /// <summary>The 32x32 gunsight reticle texture (<c>zretc_1</c>) from the game's archive.</summary>
     public Texture2D? ReticleTexture => _reticle ??= Image("zretc_1") is { } img ? ImageTexture.CreateFromImage(img) : null;
 

@@ -27,7 +27,8 @@ public sealed partial class Combat
             .Transient("the Fuzz-Buster's per-frame output for the driver's warning, rebuilt from the saved radars and rounds every frame", nameof(Fuzz))
             .Transient("a network client's own predicted rounds and their hook: drawn only, never in a server's or a single player's state", nameof(PredictedRounds), nameof(PredictedShot))
             .Transient("set only inside PredictFrame and BuildFlameView, false between ticks", nameof(_cosmetic), nameof(_silent))
-            .Transient("worked out from the rounds at the start of each flight pass", nameof(_bombsOut));
+            .Transient("worked out from the rounds at the start of each flight pass", nameof(_bombsOut))
+            .Transient("the frame's scratch copy of the next-target timers' keys, filled and read within the frame", nameof(_timerKeys));
         a.For<Round>()
             .Transient("a dedicated server's shot counts only; the simulation never reads it", nameof(Round.FiringMount))
             .Saved(nameof(Round.Kind), nameof(Round.Shooter), nameof(Round.Def), nameof(Round.Pos), nameof(Round.Rot), nameof(Round.LocalVel), nameof(Round.Life),

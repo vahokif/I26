@@ -155,7 +155,7 @@ public sealed partial class NetMeleeServer : IDisposable
             catch (Exception ex) { Faulted($"{s.Name}'s message", ex); Turn(p, ServerError); }
         };
         _listener.NetworkLatencyUpdateEvent += (p, latency) => { if (_byPeer.TryGetValue(p.Id, out var s)) { s.Ping.Add(p.RoundTripTime); s.Rtt = s.Ping.Low; } };
-        if (!_net.Start(port ?? o.Port)) throw new IOException($"could not open UDP port {port ?? o.Port}");
+        if (!I76.Net.NetBind.Start(_net, port ?? o.Port)) throw new IOException($"could not open UDP port {port ?? o.Port}");
         Log?.Invoke($"listening on UDP {_net.LocalPort}");
         _lobbyOpen = o.Lobby && o.Coop is not null && port is null;
         if (o.HostMigration) _mig = new MigrationHostSide();

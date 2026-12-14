@@ -37,7 +37,27 @@ public sealed class StateDump
 
     public static string Of(SimSession s) => new StateDump().Dump(s);
 
+    /// <summary>
+    /// The dump, made on a thread of its own with a 256 MB stack: the walk recurses once a level of the object graph, and a
+    /// long mission's graph went deeper than a pool thread's stack (the test host died of a stack overflow on Windows,
+    /// taking the rest of the run with it).
+    /// </summary>
     public string Dump(SimSession s)
+    {
+        string? text = null;
+        Exception? failed = null;
+        var t = new Thread(() =>
+        {
+            try { text = DumpHere(s); }
+            catch (Exception e) { failed = e; }
+        }, 256 << 20) { Name = "state dump" };
+        t.Start();
+        t.Join();
+        if (failed is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failed).Throw();
+        return text!;
+    }
+
+    private string DumpHere(SimSession s)
     {
         if (s.Script is { } sc)
         {

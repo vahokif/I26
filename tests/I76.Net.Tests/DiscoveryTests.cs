@@ -169,6 +169,15 @@ public class DiscoveryTests
     [InlineData("two words")]
     public void BadAddressesDoNot(string text) => Assert.False(Discovery.TryParseAddress(text, out _, out _));
 
+    /// <summary>A base port at the very top (a server on an ephemeral port near 65535) searches the ports that exist and does not throw.</summary>
+    [Fact]
+    public void ASearchFromTheTopPortAsksOnlyThePortsThatExist()
+    {
+        using var browser = new SessionBrowser();
+        browser.SearchLan(65535);
+        browser.SearchLan(65534);
+    }
+
     /// <summary>
     /// A variant saved by CONFIGURE CHASSIS (the player's own file) is played as
     /// its model's first stock variant; a listen server does not take the cars

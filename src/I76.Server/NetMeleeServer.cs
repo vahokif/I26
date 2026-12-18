@@ -1018,7 +1018,7 @@ public sealed partial class NetMeleeServer : IDisposable
                 {
                     // as a failed tick: on this thread an escaping exception ends the whole process
                     Fault = ex;
-                    if (!_stop) Log?.Invoke($"network poll failed: {ex}");
+                    if (!_stop) { Log?.Invoke($"network poll failed: {ex}"); I76.Formats.Diagnostics.CrashLog.Report("the server thread's network poll failed; the server stopped", ex); }
                     break;
                 }
                 Thread.Sleep(Math.Clamp((int)((next - now) / NetClock.Scale * 1000) - 1, 0, 5));
@@ -1032,7 +1032,7 @@ public sealed partial class NetMeleeServer : IDisposable
             {
                 // a bug in the game: logged, and the server stops rather than run on in a broken state
                 Fault = ex;
-                if (!_stop) Log?.Invoke($"tick {Host.Tick} failed: {ex}");
+                if (!_stop) { Log?.Invoke($"tick {Host.Tick} failed: {ex}"); I76.Formats.Diagnostics.CrashLog.Report($"the server's tick {Host.Tick} failed; the server stopped", ex); }
                 break;
             }
             TickMs = clock.Elapsed.TotalMilliseconds - t0;

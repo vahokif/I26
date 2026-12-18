@@ -122,7 +122,7 @@ public partial class TerrainNode
             if (!t.IsCompleted) continue;
             if (!first && System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds > StreamBudgetMs) break;
             _jobs.Remove(k);
-            if (t.IsFaulted) { GD.PrintErr($"terrain chunk {k.Item1},{k.Item2}: {t.Exception?.GetBaseException().Message}"); continue; }
+            if (t.IsFaulted) { GD.PrintErr($"terrain chunk {k.Item1},{k.Item2}: {t.Exception?.GetBaseException().Message}"); I76.Formats.Diagnostics.CrashLog.Report("a terrain chunk's worker", t.Exception!.GetBaseException()); continue; }
             if (BoxDistance(at.X, at.Y, k.Item1, k.Item2) > _keep || _byOrigin.ContainsKey(k)) continue;
             AddStreamed(k.Item1, k.Item2, t.Result);
         }

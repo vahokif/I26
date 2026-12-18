@@ -27,7 +27,41 @@ public partial class NetSession : Node
 
     public override void _Ready() => ProcessMode = ProcessModeEnum.Always;
 
-    public override void _Process(double delta) => Client.Poll();
+    public override void _Process(double delta)
+    {
+        Client.Poll();
+        if ((_stateAt -= delta) <= 0) { _stateAt = 1; I76.Game.Boot.CrashReport.Network = Describe(); }
+        if (Server?.Fault is { } fault && !_faultSaid)
+        {
+            _faultSaid = true;
+            GD.PrintErr($"listen server: stopped on an error: {fault.GetType().Name}: {fault.Message}");
+        }
+    }
+
+    private double _stateAt;
+    private bool _faultSaid;
+    private string _joinedTo = "";
+
+    /// <summary>The session for a crash report: host or client, where, the map, the protocol, the players.</summary>
+    public string Describe()
+    {
+        try
+        {
+            var sb = new System.Text.StringBuilder();
+            string role = TookOver ? "took over as host (host migration)" : Server is not null ? "listen host" : "client";
+            sb.Append($"network: {role}, protocol {Protocol.Version}, client {Client.State}");
+            if (_joinedTo.Length > 0) sb.Append($", joined {_joinedTo}");
+            if (Client.Accept is { } a) sb.Append($", arena {a.Arena} ({a.Kind}, goal {a.Goal}), slot {a.Slot}, {a.RateHz} Hz, rounds {Client.Rounds}");
+            if (Client.GroundDownload is not null) sb.Append(", downloading the host's ground");
+            if (Client.Download is not null) sb.Append(", downloading the map");
+            if (Client.Reason is { } why) sb.Append($", reason \"{why}\"");
+            if (Server is { } srv) sb.Append($"\nserver: arena {srv.Host.Arena}, tick {srv.Host.Tick}, {srv.Players} players{(srv.Fault is { } f ? $", stopped on {f.GetType().Name}" : "")}");
+            if (Client.Scores is { } sc)
+                sb.Append("\nplayers: ").Append(string.Join(", ", sc.Players.Select(p => $"{p.Name} (slot {p.Slot}, team {p.Team}, ping {p.Ping}{(p.Alive ? "" : ", dead")})")));
+            return sb.ToString();
+        }
+        catch (System.Exception e) { return $"network: (not read: {e.GetType().Name})"; }
+    }
 
     /// <summary>Builds and starts the listen server (seconds: it loads the arena), off the main thread.</summary>
     public async System.Threading.Tasks.Task<NetMeleeServer> Host(ServerOptions o)
@@ -59,6 +93,7 @@ public partial class NetSession : Node
             GD.Print($"network: through a lag proxy, {ms} ms ±{jitter} each way, {loss}% lost");
             (host, port) = ("127.0.0.1", _lag.Port);
         }
+        _joinedTo = $"{host}:{port}";
         Client.Connect(host, port, name, car, (byte)team, config, password, paint);
     }
 
@@ -67,6 +102,7 @@ public partial class NetSession : Node
         IReadOnlyList<(string Host, int Port)>? checkServers = null, byte[]? paint = null)
     {
         if (!_logging) { _logging = true; Client.Log += m => GD.Print($"network: {m}"); }
+        _joinedTo = $"{game.Name} via {server}:{serverPort}";
         Client.ConnectVia(server, serverPort, game, name, car, (byte)team, config, password: password, checkServers: checkServers, paint: paint);
     }
 
@@ -94,6 +130,7 @@ public partial class NetSession : Node
     public override void _ExitTree()
     {
         if (Carrying) return;
+        I76.Game.Boot.CrashReport.Network = "";
         Standby?.Dispose();
         I76.Formats.Vfs.GameInstall.SessionMapDir = null;
         Client.Dispose();

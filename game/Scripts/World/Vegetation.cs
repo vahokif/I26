@@ -194,7 +194,7 @@ public partial class VegetationNode : Node3D, ICraterAware
                 RenderingServer.GlobalShaderParameterSet("i76_sward_rect", new Vector4(map.X0, map.Z0, 1f / (map.Width * map.TexelSize), 1f / (map.Height * map.TexelSize)));
                 GD.Print($"vegetation: sward {map.Width} x {map.Height} texels, mean {map.Mean:0.00}");
             }
-            else if (job.IsFaulted) GD.PrintErr($"vegetation sward: {job.Exception?.GetBaseException().Message}");
+            else if (job.IsFaulted) { GD.PrintErr($"vegetation sward: {job.Exception?.GetBaseException().Message}"); I76.Formats.Diagnostics.CrashLog.Report("the vegetation sward's worker", job.Exception!.GetBaseException()); }
         }
         float target = _sward is not null && Visible && _placer is not null && SwardOn ? 1f : 0f;
         float k = now ? target : Mathf.MoveToward(_swardStrength, target, (float)delta * 2f);
@@ -899,7 +899,7 @@ public partial class VegetationNode : Node3D, ICraterAware
         while ((attachAll || attached < MaxAttachPerFrame) && _done.TryDequeue(out var d))
         {
             if (!_chunks.TryGetValue((d.Cx, d.Cz, d.Layer), out var cur) || cur != d || d.Attached) continue;
-            if (d.Job is { IsFaulted: true }) { GD.PrintErr($"vegetation chunk {d.Cx},{d.Cz}: {d.Job.Exception?.GetBaseException().Message}"); continue; }
+            if (d.Job is { IsFaulted: true }) { GD.PrintErr($"vegetation chunk {d.Cx},{d.Cz}: {d.Job.Exception?.GetBaseException().Message}"); I76.Formats.Diagnostics.CrashLog.Report("a vegetation chunk's worker", d.Job.Exception!.GetBaseException()); continue; }
             Attach(d, eye);
             attached++;
         }

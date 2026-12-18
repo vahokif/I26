@@ -1020,7 +1020,7 @@ public sealed class MissionBuilder(AssetVfs vfs)
         }
         yield return null;
         while (mats is { IsCompleted: false } || !surface.IsCompleted) yield return mats is { IsCompleted: false } ? mats : surface;
-        if (mats is { IsFaulted: true }) GD.PrintErr($"ground materials: {mats.Exception?.GetBaseException().Message}");
+        if (mats is { IsFaulted: true }) { GD.PrintErr($"ground materials: {mats.Exception?.GetBaseException().Message}"); I76.Formats.Diagnostics.CrashLog.Report("the ground materials' worker", mats.Exception!.GetBaseException()); }
         if (surface.IsFaulted) throw surface.Exception!.GetBaseException();
         Mark("surface + materials staged");
         TerrainMaterials.Complete();

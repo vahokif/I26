@@ -107,6 +107,7 @@ public partial class ExitWatchdog : Node
     // remains is the engine's own cleanup
     public override void _ExitTree()
     {
+        I76.Formats.Diagnostics.CrashLog.Current?.End();   // a quit: the session ended cleanly, whatever ends the process below
         EngineThreads.DrainAtExit(ExitCode);
         if (!_off) StartWatch();
     }

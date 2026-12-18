@@ -6,8 +6,8 @@ using Godot;
 namespace I76.Game.Boot;
 
 /// <summary>
-/// The log file (user://logs/godot.log, Godot's own). Off unless the player turns on Graphic Detail's Log File or forces it for a
-/// bug report with --log or I76_LOG=1 (docs/dev-hooks.md). Godot reads file logging only at start, from project settings, so the
+/// The log file (user://logs/godot.log, Godot's own, and the last four runs'). On unless the player turns off Graphic Detail's Log File;
+/// --log or I76_LOG=1 forces it for one run (docs/dev-hooks.md). Godot reads file logging only at start, from project settings, so the
 /// setting is written to the override file project.godot names (application/config/project_settings_override; <see cref="StartupSettings"/>) and takes effect on
 /// the next start. A forced run gets the same file from <see cref="ForcedLogger"/>, which needs no restart. Stdout is unaffected.
 /// </summary>
@@ -44,7 +44,7 @@ public static partial class LogFile
                 string cur = System.IO.Path.Combine(dir, "godot.log");
                 // as Godot's own rotation: the last log keeps a timestamp, and only the newest few stay
                 if (File.Exists(cur)) File.Move(cur, System.IO.Path.Combine(dir, $"godot{DateTime.Now:yyyy-MM-ddTHH.mm.ss}.log"), true);
-                foreach (var old in new DirectoryInfo(dir).GetFiles("godot*.log").OrderByDescending(f => f.Name).Skip(2)) old.Delete();
+                foreach (var old in new DirectoryInfo(dir).GetFiles("godot*.log").OrderByDescending(f => f.Name).Skip(4)) old.Delete();
                 _w = new StreamWriter(cur, false) { AutoFlush = true };
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _w = null; }

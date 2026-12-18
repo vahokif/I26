@@ -100,10 +100,25 @@ its weapons and damage and the mission as they were; your current trip is not ch
 bookmark is for this version of I26: after an update the bookmark still loads, and the mission starts from its beginning
 (a note says so).
 
-**Log file.** Off by default, so it cannot grow. For a bug report, start the game once with `--log` (or the environment
-variable `I76_LOG=1`) and attach `logs/godot.log` from the user folder (the last three runs' logs are kept as
-`logs/godot<date>.log`); Graphic Detail's Log (restart) switch keeps it on for every start. Logs from older versions
-stay where they are and can be deleted.
+**Logs and bug reports.** The game keeps a log of every run in the `logs` folder of its user folder:
+
+- Windows: `%APPDATA%\I26\logs` (paste it into Explorer's address bar; usually `C:\Users\<you>\AppData\Roaming\I26\logs`)
+- Linux: `~/.local/share/I26/logs`
+
+`godot.log` is the run going on now (or the last one); the four before it are kept as `godot<date and time>.log`. Each
+log starts with the version, the system, the graphics card and driver, the renderer, the look and Smooth Terrain. When
+the game meets an error it cannot go on from, or one a network game's server or a background job ran into, it also
+writes `crash-<date and time>.txt` beside them: the error, what the game was doing (the mission or arena, host or
+client, the players) and the log's last lines (the newest ten are kept). If the game closed unexpectedly, the main menu
+says so at the next start, with a button that opens the folder.
+
+For a bug report, send the `crash-` file if there is one and the log of the run it happened in (after a restart that is
+the newest `godot<date>.log`, not `godot.log`), and say what you were doing: the mission or arena, single player or
+network (host, joiner or dedicated server), and the look. A log names the folders the game and its data are in, your
+player name and the addresses of the network games you joined or hosted.
+
+Graphic Detail's Log (restart) switch turns the log off from the next start; `--log` (or `I76_LOG=1`) forces it on for one
+run. Older versions kept no log unless it was switched on.
 
 **Custom maps.** Install community maps as for the original game: unzip them into the game's own folders. For the
 Nitro Pack, the map files (`.cbt` combat, `.rac` race, `.cf2`/`.cf3`/`.cf4` capture the flag, with their `.ter`) go

@@ -229,19 +229,20 @@ public partial class Main : Node3D
         GcStress.Install();
         MainThread.Mark();
         if (!I76.Game.Editor.EditorSession.Active) Stash.Drop();   // no editor session: nothing to wait for
+        CrashReport.Install(GetTree());   // crash reports and the last session's marker, before anything else can fail
         LogFile.InstallForced();
         VramWatch.Install(GetTree());   // --log / I76_LOG=1: the log file even where the setting is off
         // the log's first line from us: the build, so a bug report's godot.log says which one it came from
         if (!_buildPrinted)
         {
             _buildPrinted = true;
-            GD.Print(BuildInfo.Line);
-            GD.Print(RenderBackend.Describe());
+            var boot = I76.Game.Shell.ShellSettings.Load();
+            CrashReport.PrintHeader(boot, Array.IndexOf(OS.GetCmdlineUserArgs(), "--1997") >= 0);
+            CrashReport.Test(this);
             if (RenderBackend.Compatibility)
                 GD.Print("renderer: Compatibility (OpenGL): SSAO and some finer effects are off (docs/compatibility-renderer.md)");
-            // Renderer Auto's own pick for this machine (D3D12 on Windows with an AMD card), from the next start
-            var boot = I76.Game.Shell.ShellSettings.Load();
-            StartupSettings.PickAtStart(boot.LogFile, boot.Renderer, I76.Game.Shell.MicNames.OpensInput(boot.CbMic));
+            // the next start's settings as the player's are (Renderer Auto's own pick for this machine: D3D12 on Windows with an AMD card)
+            StartupSettings.SyncAtStart(boot.LogFile, boot.Renderer, I76.Game.Shell.MicNames.OpensInput(boot.CbMic));
             I76.Game.Assets.HiFiAudio.Probe();
             I76.Game.Assets.HdTextures.Probe();
         }
@@ -3745,6 +3746,8 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         FrameLimiter.Pace();
+        string playing = MissionRunning ? MissionName ?? "" : "";   // for a crash report
+        if (playing != CrashReport.Mission) CrashReport.Mission = playing;
         UpdateMouseCapture();
         I76.Formats.Input.CockpitReach.ViewHeight = I76.Sim.Views.ViewFov.Main;   // the free head's reach below (#165)
         if (_sim?.World.Player is { } ptp && OS.GetEnvironment("I76_PLAYTEST_LOG") is { Length: > 0 } && ++_ptFrames % 20 == 0)

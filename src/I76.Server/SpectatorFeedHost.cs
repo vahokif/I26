@@ -208,6 +208,7 @@ internal sealed class SpectatorFeedHost : IDisposable
             {
                 _forceWhole = true;
                 _log($"spectator feed: {e.Message}");
+                I76.Formats.Diagnostics.CrashLog.Report("the spectator feed's thread", e);
             }
         }
     }

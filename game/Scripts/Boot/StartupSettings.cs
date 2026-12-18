@@ -8,10 +8,10 @@ namespace I76.Game.Boot;
 /// The settings Godot reads only at start, which Graphic Detail offers as "(restart)" rows: the log file and the renderer; and the
 /// audio input, on only while a CB Microphone is chosen (the macOS driver creates its input only at start). Godot
 /// reads project settings, then the override file project.godot names (application/config/project_settings_override), so the
-/// rows write that file for the next start; none of them on (Log off, Renderer Auto, no microphone) is no file. A --rendering-driver or
+/// rows write that file for the next start; all of them as by default (Log on, Renderer Auto, no microphone) is no file. A --rendering-driver or
 /// --rendering-method on the command line still wins over it. The file's name is older than the renderer row.
 /// Renderer Auto is Godot's own choice but on Windows with an AMD card, where it is Direct3D 12 (<see cref="AutoPick"/>); the
-/// card is known only once a renderer runs, so the game writes that at start (<see cref="PickAtStart"/>) and it holds from the next.
+/// card is known only once a renderer runs, so the game writes that at start (<see cref="SyncAtStart"/>) and it holds from the next.
 /// </summary>
 public static class StartupSettings
 {
@@ -20,7 +20,7 @@ public static class StartupSettings
     /// <summary>Whether a Direct3D 12 renderer is offered here (Windows only).</summary>
     public static bool D3D12Offered => OS.GetName() == "Windows";
 
-    /// <summary>The next start's settings: the override file, or none when the log is off and the renderer is Auto.</summary>
+    /// <summary>The next start's settings: the override file, or none when the log is on (project.godot's default) and the renderer is Auto.</summary>
     public static void Write(bool log, RendererChoice renderer, bool micInput = false)
     {
         string path = ProjectSettings.GlobalizePath(OverridePath);
@@ -49,20 +49,24 @@ public static class StartupSettings
             || v.Contains("ATI Technologies", StringComparison.OrdinalIgnoreCase) || v.Contains("Advanced Micro Devices", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// At start, with Renderer Auto: the override file made to say Auto's pick for this machine, so the next start runs on it. Written
-    /// only when it says something else, so nothing is rewritten at every start (and a file Godot could not follow, falling back from
-    /// D3D12 to Vulkan, is left alone). True when the file was written.
+    /// At start: the override file made to say what the settings say for this machine, so the next start runs on it: Renderer Auto's
+    /// pick (D3D12 on Windows with an AMD card), and a file an older build wrote (the log's [debug] section, when the log was off by
+    /// default) brought up to date. Written only when it says something else, so nothing is rewritten at every start (and a file Godot
+    /// could not follow, falling back from D3D12 to Vulkan, is left alone). True when the file was written.
     /// </summary>
-    public static bool PickAtStart(bool log, RendererChoice renderer, bool micInput = false)
+    public static bool SyncAtStart(bool log, RendererChoice renderer, bool micInput = false)
     {
-        var pick = AutoPick(OS.GetName(), RenderingServer.GetVideoAdapterVendor());
-        if (renderer != RendererChoice.Auto || pick == RendererChoice.Auto) return false;
+        var pick = renderer == RendererChoice.Auto ? AutoPick(OS.GetName(), RenderingServer.GetVideoAdapterVendor()) : renderer;
         string path = ProjectSettings.GlobalizePath(OverridePath);
         string want = Text(log, pick, D3D12Offered, micInput);
-        try { if (File.Exists(path) && File.ReadAllText(path) == want) return false; }
+        try
+        {
+            bool exists = File.Exists(path);
+            if (exists ? File.ReadAllText(path) == want : want.Length == 0) return false;
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         Write(log, renderer, micInput);
-        GD.Print($"renderer: Auto picks {Label(pick)} on this machine from the next start");
+        if (renderer == RendererChoice.Auto && pick != RendererChoice.Auto) GD.Print($"renderer: Auto picks {Label(pick)} on this machine from the next start");
         return true;
     }
 
@@ -89,7 +93,8 @@ public static class StartupSettings
     public static string Text(bool log, RendererChoice renderer, bool d3d12Offered, bool micInput = false)
     {
         string s = "";
-        if (log) s += "[debug]\n\nfile_logging/enable_file_logging=true\nfile_logging/enable_file_logging.pc=true\nfile_logging/max_log_files=3\n\n";
+        // the log is on by default (project.godot: user://logs/godot.log and the last few, for a bug report); the setting turns it off
+        if (!log) s += "[debug]\n\nfile_logging/enable_file_logging=false\nfile_logging/enable_file_logging.pc=false\n\n";
         if (renderer == RendererChoice.D3D12 && !d3d12Offered) renderer = RendererChoice.Auto;
         switch (renderer)
         {

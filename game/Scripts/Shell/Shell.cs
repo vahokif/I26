@@ -169,6 +169,7 @@ public partial class Shell : CanvasLayer
     public ShellFrame Frame { get; } = new();
     private Label? _build;
     private Control? _updateLink;
+    private Control? _crashNotice;
     public TripState Trip { get; private set; } = null!;
     public ShellSettings Settings { get; private set; } = null!;
     private I76.Formats.Vfs.AssetVfs? _vfs;
@@ -361,6 +362,8 @@ public partial class Shell : CanvasLayer
         AddChild(_build);
         AddChild(_updateLink = I76.Game.Boot.UpdateNotice.Link());
         I76.Game.Boot.UpdateNotice.Start(this);
+        // the last session closed unexpectedly (or left a crash report): where its log is, over the main menu until dismissed
+        if (I76.Game.Boot.CrashReport.Notice() is { } crash) AddChild(_crashNotice = crash);
         AddChild(_sfx = new AudioStreamPlayer { Name = "Click" });
         AddChild(_voice = new AudioStreamPlayer { Name = "Voice" });
         AddChild(_music = new AudioStreamPlayer { Name = "Music", VolumeDb = -8 });
@@ -911,6 +914,7 @@ public partial class Shell : CanvasLayer
         if (Impact is not null) Impact.Visible = _modal is null && _overlay is null;
         if (_build is not null) _build.Visible = _screen is MainMenuScreen && _modal is null && _overlay is null;
         if (_updateLink is not null) _updateLink.Visible = _build?.Visible == true && I76.Game.Boot.UpdateNotice.Line is not null;
+        if (_crashNotice is not null && IsInstanceValid(_crashNotice)) _crashNotice.Visible = _build?.Visible == true && I76.Game.Boot.CrashReport.Previous is not null;
         // a screen over a 3D view of its own (the garage): the frame is see-through where it is still the background, and opaque where the screen says
         bool seeThrough = _screen is { TransparentFrame: true };
         Frame.Transparent = Upscaled || seeThrough;
@@ -1358,8 +1362,8 @@ public sealed class ShellSettings
     public bool UnlimTurrets { get; set; }
     /// <summary>The port's own: Check for Updates (Play Options; shell.cfg [port] update_check, written only when off). On: each start asks GitHub, once, whether a newer release exists and says so under the version in the corner.</summary>
     public bool UpdateCheck { get; set; } = true;
-    /// <summary>The port's own: Graphic Detail's Log File (user://logs/godot.log; off). Godot reads it at start, so a change shows from the next start (<see cref="I76.Game.Boot.LogFile"/>).</summary>
-    public bool LogFile { get; set; }
+    /// <summary>The port's own: Graphic Detail's Log File (user://logs/godot.log; on, so a player has a log for a bug report; shell.cfg [port] log_file, written on and off). Godot reads it at start, so a change shows from the next start (<see cref="I76.Game.Boot.LogFile"/>).</summary>
+    public bool LogFile { get; set; } = true;
     /// <summary>The port's own: Graphic Detail's Renderer (Auto, Vulkan, D3D12, OpenGL; shell.cfg [port] renderer, written only when not Auto). Godot reads it at start, so a change shows from the next start (<see cref="I76.Game.Boot.StartupSettings"/>).</summary>
     public I76.Game.Boot.RendererChoice Renderer { get; set; }
     /// <summary>A co-op seat is in the mission's own car (the default) rather than the player's pick on the melee forms' car panel.</summary>
@@ -1535,7 +1539,8 @@ public sealed class ShellSettings
         s.NetNames = (bool)c.GetValue("port", "net_names", true);
         s.EditorMusic = (bool)c.GetValue("port", "editor_music", true);
         // no version step: absent, it is off. The override file is what Godot reads; the setting is the player's word for it
-        s.LogFile = (bool)c.GetValue("port", "log_file", false);
+        // on unless the player turned it off since it is on by default (an older build wrote only "on"; off was no key)
+        s.LogFile = (bool)c.GetValue("port", "log_file", true);
         // no version step: absent, it is off (players never see the panel); developer_tools is the key's older name, still read
         s.DeveloperTools = DeveloperWord(c.GetValue("port", "developer", false).ToString()) || DeveloperWord(c.GetValue("port", "developer_tools", false).ToString());
         s.DevFps = (bool)c.GetValue("port", "dev_fps", false);
@@ -1646,7 +1651,7 @@ public sealed class ShellSettings
         if (!ZoomReset) c.SetValue("port", "zoom_reset", false);
         if (!NetNames) c.SetValue("port", "net_names", false);
         if (!EditorMusic) c.SetValue("port", "editor_music", false);
-        if (LogFile) c.SetValue("port", "log_file", true);
+        c.SetValue("port", "log_file", LogFile);
         if (Renderer != I76.Game.Boot.RendererChoice.Auto) c.SetValue("port", "renderer", Renderer.ToString());
         c.Save(Path);
         I76.Game.Boot.StartupSettings.Write(LogFile, Renderer, MicNames.OpensInput(CbMic));

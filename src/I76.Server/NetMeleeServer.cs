@@ -98,24 +98,27 @@ public sealed partial class NetMeleeServer : IDisposable
         };
         _listener.NetworkReceiveUnconnectedEvent += (ep, reader, type) =>
         {
-            // (GetRemainingBytesSpan consumes the reader: taken once)
-            var data = reader.GetRemainingBytesSpan();
-            if (Anet?.HandleUnconnected(ep, data) == true || MigrationProbe(ep, data)) return;
-            // the spectator feed's (docs/spectator-feed.md): answered when it is on, and with it off ignored as any stray datagram
-            if (_spectators?.Handle(ep, data, type == UnconnectedMessageType.Broadcast) == true) return;
-            if (!Discovery.IsQuery(data)) return;
-            // a few bytes asking for up to a datagram: limited per source and in all, or a forged source has us flood whoever it names
-            if (!QueryLimit.TakeSource(ep.Address)) { QueryRefused(); return; }
-            _msg.Clear();
-            Info().Write(_msg);
-            if (!QueryLimit.TakeBytes(ep.Address, _msg.Length + 1)) { QueryRefused(); return; }
-            _net.SendUnconnectedMessage(_msg.Span, ep);
+            // a stray datagram must never stop the server: whatever goes wrong with one is logged and it is dropped
+            try { Unconnected(ep, reader, type); }
+            catch (Exception ex) { Faulted($"a datagram from {ep}", ex); }
         };
         if (o.SpectatorFeed)
             _spectators = new SpectatorFeedHost(this, (ep, d) => _net.SendUnconnectedMessage(d, ep),
                 batch => { lock (_lock) foreach (var (ep, d) in batch) _net.SendUnconnectedMessage(d, ep); }, m => Log?.Invoke(m));
-        _listener.ConnectionRequestEvent += OnRequest;
-        _listener.PeerConnectedEvent += OnConnected;
+        _listener.ConnectionRequestEvent += req =>
+        {
+            try { OnRequest(req); }
+            catch (Exception ex)
+            {
+                Faulted($"{req.RemoteEndPoint}'s join request", ex);
+                try { req.RejectForce(); } catch (Exception) { }   // (answered already)
+            }
+        };
+        _listener.PeerConnectedEvent += peer =>
+        {
+            try { OnConnected(peer); }
+            catch (Exception ex) { Faulted($"{peer}'s connection", ex); Turn(peer, ServerError); }
+        };
         _listener.PeerDisconnectedEvent += (p, info) =>
         {
             _joined.Remove(p.Id);
@@ -129,21 +132,27 @@ public sealed partial class NetMeleeServer : IDisposable
         };
         _listener.NetworkReceiveEvent += (p, reader, ch, how) =>
         {
+            if (Tap is { } tap) tap(reader.RawData.AsSpan(reader.Position, reader.AvailableBytes).ToArray());
+            // anything else a message runs into is the server's bug or a peer's garbage: that peer goes, the game goes on (on this
+            // thread an escaping exception would stop the server for everyone)
             if (_waiting.TryGetValue(p.Id, out var w))
             {
                 try { ReceiveWaiting(w, reader.GetRemainingBytesSpan()); }
                 catch (WireException ex) { Log?.Invoke($"{w.Request.Name}: malformed message before joining ({ex.Message})"); Refuse(w, "malformed map message"); }
+                catch (Exception ex) { Faulted($"{w.Request.Name}'s message before joining", ex); Refuse(w, ServerError); }
                 return;
             }
             if (_lobby.Find(x => x.Peer.Id == p.Id) is { } lobbyer)
             {
                 try { ReceiveLobby(lobbyer, reader.GetRemainingBytesSpan()); }
                 catch (WireException ex) { Log?.Invoke($"{lobbyer.Request.Name}: malformed message ({ex.Message})"); }
+                catch (Exception ex) { Faulted($"{lobbyer.Request.Name}'s message in the lobby", ex); Turn(p, ServerError); }
                 return;
             }
             if (!_byPeer.TryGetValue(p.Id, out var s)) return;
             try { Receive(p, s, reader.GetRemainingBytesSpan()); }
             catch (WireException ex) { Log?.Invoke($"{s.Name}: malformed message ({ex.Message})"); }
+            catch (Exception ex) { Faulted($"{s.Name}'s message", ex); Turn(p, ServerError); }
         };
         _listener.NetworkLatencyUpdateEvent += (p, latency) => { if (_byPeer.TryGetValue(p.Id, out var s)) { s.Ping.Add(p.RoundTripTime); s.Rtt = s.Ping.Low; } };
         if (!_net.Start(port ?? o.Port)) throw new IOException($"could not open UDP port {port ?? o.Port}");
@@ -161,6 +170,38 @@ public sealed partial class NetMeleeServer : IDisposable
     public string? GroundNote => Host.Ground is { } g ? $"ground grid {g.ShortHash}: {g.Chunks} chunks, sent to players who lack it" : null;
 
     private readonly Dictionary<int, JoinRequest> _requests = [];
+
+    /// <summary>What a player hears when the server drops them over its own error (the server goes on).</summary>
+    public const string ServerError = "the server ran into an error with your connection (its log says more)";
+
+    /// <summary>A peer's message or datagram ran into an exception: logged and reported; the caller drops that peer only.</summary>
+    private void Faulted(string what, Exception ex)
+    {
+        Faults++;
+        Log?.Invoke($"{what} failed: {ex}");
+        I76.Formats.Diagnostics.CrashLog.Report($"the server: {what} failed; that peer was dropped", ex);
+    }
+
+    /// <summary>Messages that ran into an exception the server caught (each dropped its peer).</summary>
+    public int Faults { get; private set; }
+    /// <summary>Every message from a client as it came (the tests record a session's).</summary>
+    internal Action<byte[]>? Tap;
+
+    private void Unconnected(System.Net.IPEndPoint ep, NetPacketReader reader, UnconnectedMessageType type)
+    {
+        // (GetRemainingBytesSpan consumes the reader: taken once)
+        var data = reader.GetRemainingBytesSpan();
+        if (Anet?.HandleUnconnected(ep, data) == true || MigrationProbe(ep, data)) return;
+        // the spectator feed's (docs/spectator-feed.md): answered when it is on, and with it off ignored as any stray datagram
+        if (_spectators?.Handle(ep, data, type == UnconnectedMessageType.Broadcast) == true) return;
+        if (!Discovery.IsQuery(data)) return;
+        // a few bytes asking for up to a datagram: limited per source and in all, or a forged source has us flood whoever it names
+        if (!QueryLimit.TakeSource(ep.Address)) { QueryRefused(); return; }
+        _msg.Clear();
+        Info().Write(_msg);
+        if (!QueryLimit.TakeBytes(ep.Address, _msg.Length + 1)) { QueryRefused(); return; }
+        _net.SendUnconnectedMessage(_msg.Span, ep);
+    }
 
     private void OnRequest(ConnectionRequest req)
     {
@@ -471,7 +512,22 @@ public sealed partial class NetMeleeServer : IDisposable
         if (_lobbyOpen) name = LobbyJoin(peer, j);
         else
         {
-            var s = SeatIn(peer, j);
+            // the join was checked when it asked; a custom map's or the ground's download later the game may be another: a co-op
+            // team all dead meanwhile (nobody to come in beside), its seats taken, its mission over
+            if (Host.Mode.CanJoin() is { } why)
+            {
+                Log?.Invoke($"refused {j.Name} at the seat: {why}");
+                Turn(peer, why);
+                return;
+            }
+            Seat s;
+            try { s = SeatIn(peer, j); }
+            catch (Exception ex)
+            {
+                Faulted($"seating {j.Name}", ex);
+                Turn(peer, "the server could not seat you: " + ex.Message);
+                return;
+            }
             SendAccept(peer, s);
             name = s.Name;
         }
@@ -654,8 +710,19 @@ public sealed partial class NetMeleeServer : IDisposable
     /// <summary>The ground grid's pieces to one client, within the same rates and queue limit as a map's.</summary>
     private void PumpGround(Waiting w, double dt)
     {
-        if (w.GroundFrom < 0 || Host.Ground!.Packed() is not { IsCompletedSuccessfully: true } t) return;
+        if (w.GroundFrom < 0) return;
+        var t = Host.Ground!.Packed();
+        if (t.IsFaulted || t.IsCanceled)
+        {
+            // nothing would ever be sent: the joiner would wait on its loading screen for good
+            Log?.Invoke($"{w.Request.Name}: the ground could not be packed ({t.Exception?.GetBaseException().Message})");
+            Refuse(w, "the host could not send its ground");
+            return;
+        }
+        if (!t.IsCompletedSuccessfully) return;
         var packed = t.Result;
+        // (a client asks from 0; one from past the end would be sent nothing and wait for good)
+        if (w.GroundFrom > packed.Length || w.GroundFrom == packed.Length && w.Sent == 0) { Refuse(w, "malformed ground request"); return; }
         w.Credit = Math.Min(w.Credit + Options.MapBytesPerSecond * dt, Options.MapBytesPerSecond * 0.25);
         while (w.GroundFrom < packed.Length && w.Credit > 0 && _mapCredit > 0 && w.Peer.GetPacketsCountInReliableQueue(MapTransferLimits.Channel, true) < MapTransferLimits.MaxQueuedPackets)
         {
@@ -705,7 +772,14 @@ public sealed partial class NetMeleeServer : IDisposable
                 var q = Reconfigure.Read(ref r);
                 double now = Now;
                 string? file = null;
-                string? why = now - s.ReconfiguredAt < 0.5 ? "too many changes - wait a moment" : Host.Reconfigure(s, q.Car, q.Config.Length > 0 ? q.Config : null, out file, q.Paint);
+                string? why;
+                try { why = now - s.ReconfiguredAt < 0.5 ? "too many changes - wait a moment" : Host.Reconfigure(s, q.Car, q.Config.Length > 0 ? q.Config : null, out file, q.Paint); }
+                catch (Exception ex)
+                {
+                    // as a join's check (OnRequest): a car that trips the check is refused, not the server's end
+                    Log?.Invoke($"checking {s.Name}'s new car {q.Car} failed: {ex}");
+                    why = "the server could not check that car";
+                }
                 s.ReconfiguredAt = now;
                 if (why is null && _joined.TryGetValue(peer.Id, out var jr)) _joined[peer.Id] = jr with { Car = q.Car, Config = q.Config };
                 else if (why is not null) Log?.Invoke($"{s.Name}'s new car {q.Car} refused: {why}");
@@ -1018,7 +1092,7 @@ public sealed partial class NetMeleeServer : IDisposable
                 {
                     // as a failed tick: on this thread an escaping exception ends the whole process
                     Fault = ex;
-                    if (!_stop) { Log?.Invoke($"network poll failed: {ex}"); I76.Formats.Diagnostics.CrashLog.Report("the server thread's network poll failed; the server stopped", ex); }
+                    if (!_stop) { Log?.Invoke($"network poll failed: {ex}"); I76.Formats.Diagnostics.CrashLog.Report("the server thread's network poll failed; the server stopped", ex); TellStopped(); }
                     break;
                 }
                 Thread.Sleep(Math.Clamp((int)((next - now) / NetClock.Scale * 1000) - 1, 0, 5));
@@ -1032,7 +1106,7 @@ public sealed partial class NetMeleeServer : IDisposable
             {
                 // a bug in the game: logged, and the server stops rather than run on in a broken state
                 Fault = ex;
-                if (!_stop) { Log?.Invoke($"tick {Host.Tick} failed: {ex}"); I76.Formats.Diagnostics.CrashLog.Report($"the server's tick {Host.Tick} failed; the server stopped", ex); }
+                if (!_stop) { Log?.Invoke($"tick {Host.Tick} failed: {ex}"); I76.Formats.Diagnostics.CrashLog.Report($"the server's tick {Host.Tick} failed; the server stopped", ex); TellStopped(); }
                 break;
             }
             TickMs = clock.Elapsed.TotalMilliseconds - t0;
@@ -1040,6 +1114,22 @@ public sealed partial class NetMeleeServer : IDisposable
             Summarize(NetClock.Seconds(clock));
             next += Host.Session.TickSeconds;
         }
+    }
+
+    /// <summary>What the players hear when the server stops on an error.</summary>
+    public const string StoppedReason = "the server stopped on an error (its log says more)";
+
+    /// <summary>The server stopped on an error: everyone is told at once, rather than waiting out the connection's timeout.</summary>
+    private void TellStopped()
+    {
+        try
+        {
+            var d = new NetDataWriter();
+            d.Put(StoppedReason);
+            lock (_lock) _net.DisconnectAll(d.Data, 0, d.Length);
+            _net.TriggerUpdate();
+        }
+        catch (Exception) { }   // (on the way out already)
     }
 
     /// <summary>Seconds between the load lines in the log (players, the tick's time, the upload, the snapshots).</summary>

@@ -174,7 +174,14 @@ public sealed partial class NetMeleeServer
                 var q = LobbySet.Read(ref r);
                 if (q.Car.Length == 0) { m.Ready = q.Ready; SendLobby(); break; }
                 double now = Now;
-                string? why = now - m.SetAt < 0.25 ? "too many changes - wait a moment" : Host.CheckJoin(q.Car, q.Config.Length > 0 ? q.Config : null);
+                string? why;
+                try { why = now - m.SetAt < 0.25 ? "too many changes - wait a moment" : Host.CheckJoin(q.Car, q.Config.Length > 0 ? q.Config : null); }
+                catch (Exception ex)
+                {
+                    // as a join's check (OnRequest): a car that trips the check is refused, not the server's end
+                    Log?.Invoke($"lobby: checking {m.Request.Name}'s car {q.Car} failed: {ex}");
+                    why = "the server could not check that car";
+                }
                 m.SetAt = now;
                 _msg.Clear();
                 new ReconfigureAnswer(why is null, why ?? q.Car).Write(_msg);

@@ -56,8 +56,10 @@ public sealed class BakeCache(string dir, long cap = BakeCache.DefaultCap)
             try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (IOException) { } catch (UnauthorizedAccessException) { }   // most recently used
             return blobs;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception)
         {
+            // IO, access, a damaged stream, and damage the format's checks do not name (a bad string length: FormatException; a blob
+            // claiming gigabytes: an AggregateException of the allocation): a miss, and the file goes, never a throw into the game
             TryDelete(path);
             return null;
         }

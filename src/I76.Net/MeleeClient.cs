@@ -183,37 +183,68 @@ public sealed partial class MeleeClient : IDisposable
         _listener.NetworkLatencyUpdateEvent += (p, _) => { if (p == _peer) _ping.Add(p.RoundTripTime); };
         _listener.PeerDisconnectedEvent += (p, info) =>
         {
-            // we left (Leave, Fail): the reason is ours
-            if (State == ClientState.Disconnected && Reason is not null) { _peer = null; return; }
-            // the host left a game that hands over (or a peer of a migration gone by): the successor is sought instead
-            if (MigrationDisconnect(p, info)) return;
-            if (State == ClientState.Connecting && info.Reason == DisconnectReason.ConnectionRejected)
-            {
-                State = ClientState.Rejected;
-                Reason = info.AdditionalData.AvailableBytes > 0 ? info.AdditionalData.GetString() : "refused";
-            }
-            else
-            {
-                State = ClientState.Disconnected;
-                Reason = info.AdditionalData.AvailableBytes > 0 ? info.AdditionalData.GetString() : info.Reason.ToString();
-            }
-            _peer = null;
-            Disconnected?.Invoke(Reason);
+            try { PeerGone(p, info); }
+            catch (Exception ex) { Faulted("the disconnect", ex); }
         };
         _listener.NetworkReceiveUnconnectedEvent += (ep, reader, type) =>
         {
-            var d = reader.GetRemainingBytesSpan();
-            if (!MigrationProbe(ep, d)) _joiner?.HandleUnconnected(ep, d);
+            try
+            {
+                var d = reader.GetRemainingBytesSpan();
+                if (!MigrationProbe(ep, d)) _joiner?.HandleUnconnected(ep, d);
+            }
+            catch (Exception ex) { Faulted($"a datagram from {ep}", ex); }
         };
         _listener.NetworkReceiveEvent += (p, reader, channel, method) =>
         {
             // a host left behind in a migration says nothing more that counts
             if (IgnoreFrom(p)) return;
             _lastHeard = Now;
-            var data = reader.GetRemainingBytesSpan();
-            try { Receive(data); }
-            catch (WireException) { Malformed++; }
+            Received(reader.GetRemainingBytesSpan());
         };
+    }
+
+    /// <summary>A message from the host: malformed ones are counted, and nothing it runs into escapes (the tests feed it too).</summary>
+    internal void Received(ReadOnlySpan<byte> data)
+    {
+        Tap?.Invoke(data.ToArray());
+        try { Receive(data); }
+        catch (WireException) { Malformed++; }
+        // anything else is a bug of ours: logged, and the messages after it are still taken (an exception out of the poll left
+        // LiteNetLib's queue to hand the rest of that poll's messages over after the next poll's, out of order)
+        catch (Exception ex) { Faulted($"a message from the host ({(data.Length > 0 ? ((MsgType)data[0]).ToString() : "empty")})", ex); }
+    }
+
+    /// <summary>Exceptions a message or event ran into that were not malformed input (bugs; each is logged and reported).</summary>
+    public int Faults;
+    /// <summary>Every message from the host as it came (the tests record a session's).</summary>
+    internal Action<byte[]>? Tap;
+
+    private void Faulted(string what, Exception ex)
+    {
+        Faults++;
+        Log?.Invoke($"{what} failed: {ex}");
+        I76.Formats.Diagnostics.CrashLog.Report($"the network client: {what} failed", ex);
+    }
+
+    private void PeerGone(NetPeer p, DisconnectInfo info)
+    {
+        // we left (Leave, Fail): the reason is ours
+        if (State == ClientState.Disconnected && Reason is not null) { _peer = null; return; }
+        // the host left a game that hands over (or a peer of a migration gone by): the successor is sought instead
+        if (MigrationDisconnect(p, info)) return;
+        if (State == ClientState.Connecting && info.Reason == DisconnectReason.ConnectionRejected)
+        {
+            State = ClientState.Rejected;
+            Reason = info.AdditionalData.AvailableBytes > 0 ? info.AdditionalData.GetString() : "refused";
+        }
+        else
+        {
+            State = ClientState.Disconnected;
+            Reason = info.AdditionalData.AvailableBytes > 0 ? info.AdditionalData.GetString() : info.Reason.ToString();
+        }
+        _peer = null;
+        Disconnected?.Invoke(Reason);
     }
 
     /// <summary>Starts connecting to host:port with the join request (name, car, team).</summary>
@@ -470,6 +501,11 @@ public sealed partial class MeleeClient : IDisposable
     public GroundDownload? GroundDownload { get; private set; }
     /// <summary>Whether this machine has a grid (memory or the cache); the tests make a client without it.</summary>
     internal Func<byte[], bool> HasGround = I76.Formats.Assembly.GroundStore.Has;
+    /// <summary>How long a ground download may go without a new piece before the join gives up (a host packing a big map's grid takes seconds).</summary>
+    internal double GroundStallSeconds = 90;
+    private long _groundSeen;
+    private GroundDownload? _groundSeenOf;
+    private double _groundSeenAt;
     /// <summary>The ground grids this client downloaded (the tests).</summary>
     public int GroundDownloads { get; private set; }
 
@@ -495,6 +531,18 @@ public sealed partial class MeleeClient : IDisposable
     /// <summary>A download whose check is done: ready if it checked out, else the join ends.</summary>
     private void PollGround()
     {
+        // a host that stops sending (a server that could not pack its grid, or answered a request with nothing) left the loading
+        // screen waiting for good: the download is not timed, but a long while with nothing new ends it
+        if (GroundDownload is { Check: null } live)
+        {
+            if (live.Received != _groundSeen || !ReferenceEquals(live, _groundSeenOf)) (_groundSeen, _groundSeenOf, _groundSeenAt) = (live.Received, live, Now);
+            else if (Now - _groundSeenAt > GroundStallSeconds)
+            {
+                Log?.Invoke($"the host sent nothing of its ground for {GroundStallSeconds:0} s ({live.Received / 1024} of {live.Total / 1024} KiB)");
+                Fail("the host stopped sending its ground");
+                return;
+            }
+        }
         if (GroundDownload is not { Check: { IsCompleted: true } check } d) return;
         GroundDownload = null;
         string? why = check.IsCompletedSuccessfully ? check.Result : check.Exception?.InnerException?.Message ?? "the check failed";
@@ -553,6 +601,7 @@ public sealed partial class MeleeClient : IDisposable
     public void Fail(string why)
     {
         Reason = why;
+        GroundDownload = null;   // (a check still running is not taken again: PollGround would fail the join a second time)
         Download?.Dispose();
         Leave();
         Disconnected?.Invoke(why);

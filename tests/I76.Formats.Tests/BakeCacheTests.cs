@@ -59,6 +59,33 @@ public sealed class BakeCacheTests : IDisposable
         Assert.NotEqual(a.Finish(), b.Finish());
     }
 
+    /// <summary>
+    /// Damage that the format's own checks do not name (a bad string length, a blob claiming gigabytes) misses and goes too, rather than
+    /// throwing: a joiner whose cached ground grid was damaged never answered the host's offer.
+    /// </summary>
+    [Fact]
+    public void DamagedHeadersMissAndGoWithoutThrowing()
+    {
+        var c = new BakeCache(_dir);
+        string key = KeyOf(6);
+        c.Write("groundgrid", key, Blobs(6));
+        var path = Directory.GetFiles(_dir, "*.bake", SearchOption.AllDirectories).Single();
+        var good = File.ReadAllBytes(path);
+        // the key's length prefix (after the magic and the format): a 7-bit integer that never ends (FormatException)
+        var bytes = (byte[])good.Clone();
+        for (int i = 8; i < 13; i++) bytes[i] = 0xff;
+        File.WriteAllBytes(path, bytes);
+        Assert.Null(c.Read("groundgrid", key));
+        Assert.False(File.Exists(path));
+        // the first blob's raw size (after the key and the count): 2 GB
+        bytes = (byte[])good.Clone();
+        int raw = 8 + 1 + key.Length + 4 + 8 + 4;
+        BitConverter.GetBytes(int.MaxValue).CopyTo(bytes, raw);
+        File.WriteAllBytes(path, bytes);
+        Assert.Null(c.Read("groundgrid", key));
+        Assert.False(File.Exists(path));
+    }
+
     [Fact]
     public void DamagedOrTruncatedFilesMissAndGo()
     {

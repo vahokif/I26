@@ -458,7 +458,10 @@ public static class SnapshotCodec
         Span<int> steps = stackalloc int[3];
         for (int k = 0; k < count; k++)
         {
-            serial += r.VarU();
+            uint step = r.VarU();
+            // each entry once, in order (an entry twice, fresh and removed at once, broke the decoder's reading of the frame)
+            if (step == 0 && k > 0) throw new WireException("an entry twice");
+            serial += step;
             if (serial > 0xffffff) throw new WireException($"serial {serial}");
             int s = (int)serial;
             uint ctl = r.VarU();
@@ -572,7 +575,7 @@ public sealed class SnapshotDecoder(I76.Sim.Session.SimRate rate)
         foreach (var s in d.FreshCars)
         {
             if (_removedAt.TryGetValue(s, out var gone) && gone >= f.Tick) continue;
-            if (!_latest.TryGetValue(s, out var was) || was.SampleTick < f.Tick) _latest[s] = CarState.FromRec(s, f.Cars[s]);
+            if ((!_latest.TryGetValue(s, out var was) || was.SampleTick < f.Tick) && f.Cars.TryGetValue(s, out var rec)) _latest[s] = CarState.FromRec(s, rec);
         }
         return View(d, s => _latest.GetValueOrDefault(s));
     }

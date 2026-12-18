@@ -100,6 +100,51 @@ public class GroundTransferTests(ITestOutputHelper output)
         Assert.Equal(0, predictor.Inexact);
     }
 
+    /// <summary>
+    /// A co-op joiner is checked when it asks, and seated only once it has the ground (seconds of download on a big map): if its whole team
+    /// died meanwhile there is nobody to come in beside. It is turned away with the reason, and the server goes on (the seat's exception
+    /// used to escape the poll and stop the server for everyone).
+    /// </summary>
+    [Fact]
+    public void ACoopJoinerWhoseTeamDiedDuringItsDownloadIsTurnedAwayAndTheServerGoesOn()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var server = new NetMeleeServer(new ServerOptions
+        {
+            Install = install, Arena = "t01", Coop = "t01", MaxPlayers = 4, Port = 0, Seed = 7, Name = "co-op", SmoothTerrain = true, RespawnDelay = 120,
+        });
+        server.Log += m => output.WriteLine($"[server] {m}");
+        server.Start();
+        using var first = new MeleeClient();
+        first.Connect("127.0.0.1", server.Port, "First", Protocol.MissionCar);
+        Pump(() => first.State == ClientState.Joined, 3000, first);
+        Assert.Equal(ClientState.Joined, first.State);
+        // the mission starts once its first player has sent an input
+        for (int i = 0; i < 100 && !server.Invoke(h => h.Mode.CanJoin() is null && h.Tick > 10); i++) { first.SendInput(new CarInput()); Pump(() => false, 2, first); }
+        using var late = new MeleeClient { HasGround = _ => false };
+        late.Log += m => output.WriteLine($"[late] {m}");
+        late.Connect("127.0.0.1", server.Port, "Late", Protocol.MissionCar);
+        Pump(() => late.GroundDownload is not null, 3000, late, first);
+        Assert.NotNull(late.GroundDownload);
+        // a movie stands the game still (its script too, which would otherwise fail the mission at once): the team dead, no end yet
+        server.Invoke(h => h.Setup.Script!.Host.PlayMovie("t05mov.smk"));
+        Pump(() => first.MovieName is not null, 1000, first, late);
+        server.Invoke(h => h.Setup.Damage.Destroy(h.Seats[0].Actor.Car));
+        Assert.Equal("nobody to join beside right now: try again in a few seconds", server.Invoke(h => h.Mode.CanJoin()));
+        Pump(() => late.State is not (ClientState.Connecting or ClientState.Downloading or ClientState.MapOffered), 3000, late, first);
+        Assert.Null(server.Fault);
+        Assert.NotEqual(ClientState.Joined, late.State);
+        output.WriteLine($"late: {late.State}, {late.Reason}");
+        Assert.Contains("nobody to join beside", late.Reason);
+        // the server still runs: the first player is still in, and the game goes on after the movie
+        first.SendMovieDone("t05mov.smk");
+        uint t = server.Invoke(h => h.Tick);
+        Pump(() => server.Invoke(h => h.Tick) > t + 20, 1000, first);
+        Assert.True(server.Invoke(h => h.Tick) > t + 20, "the server's tick stopped");
+        Assert.Null(server.Fault);
+        Assert.Equal(ClientState.Joined, first.State);
+    }
+
     private static void Pump(Func<bool> until, int steps, params MeleeClient[] clients)
     {
         for (int t = 0; t < steps && !until(); t++) { foreach (var c in clients) c.Poll(); Thread.Sleep(10); }

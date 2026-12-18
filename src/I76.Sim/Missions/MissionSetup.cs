@@ -348,10 +348,20 @@ public sealed partial class MissionSetup
     {
         if (w.Terrain.Huge || GroundStore.Off) return null;
         if (hash is not null && GroundStore.Open(hash, w.Terrain) is { } host) return host;
-        // the game's surface (the drawing's, with its bake key), else the inputs' key and the surface made from them only if needed
-        if (w.ModernSurfaceSource?.Invoke() is { } drawn) return GroundStore.Local((drawn as IMapSurface)?.Key, w.Terrain, () => drawn);
-        var inputs = ModernTerrain.Of(w, smooth: true);
-        return GroundStore.Local(inputs.CacheKey(), w.Terrain, inputs.Surface);
+        try
+        {
+            // the game's surface (the drawing's, with its bake key), else the inputs' key and the surface made from them only if needed
+            if (w.ModernSurfaceSource?.Invoke() is { } drawn) return GroundStore.Local((drawn as IMapSurface)?.Key, w.Terrain, () => drawn);
+            var inputs = ModernTerrain.Of(w, smooth: true);
+            return GroundStore.Local(inputs.CacheKey(), w.Terrain, inputs.Surface);
+        }
+        catch (Exception e) when (e is InvalidOperationException or AggregateException { InnerException: InvalidOperationException })
+        {
+            // a map the grid cannot be made of (no tiles, a surface that moves points in plan): its cars drive on the float drawn
+            // ground, as a map too big for one's
+            GroundStore.Log?.Invoke($"ground grid: none for this map ({e.GetBaseException().Message})");
+            return null;
+        }
     }
 
     public static MissionSetup Build(AssetVfs vfs, MissionWorld w, ModelAssembler asm, string? requested = null,

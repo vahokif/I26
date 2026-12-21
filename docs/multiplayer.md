@@ -1443,7 +1443,8 @@ lowest remaining player id became the host ("*** %s is now the host!"; docs/devi
   game, `TheSuccessorsReplayIsTheHostsGameExactly`), holds each driver's last keys up to 0.3 s past the newest tick it had
   seen (no client sees a tick twice), and listens on that same port, so the address the host and the others knew, and its
   NAT mapping, still lead there. A join or leave after the last complete savestate is a barrier the replay stops at
-  (a rollback to that savestate, up to 1.5 s).
+  (a rollback to that savestate, up to 1.5 s). A mine whose layer has come back in a car without mines is not in the state:
+  the takeover costs it.
 - **The others** probe the successor's addresses (`I26M` unconnected messages with the game's token) and the new server
   probes theirs (the addresses the old host saw), so an endpoint-independent NAT on either side opens as in the hole
   punch; whoever answers first is joined with the seat's token (`JoinRequest.Rejoin`). They come back to their seat, car,

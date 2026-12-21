@@ -337,4 +337,29 @@ public class FuzzTests(ITestOutputHelper output)
         Assert.Equal("malformed ground request", c.Reason);
         Assert.Null(server.Fault);
     }
+
+    /// <summary>
+    /// A server that stops on an error of its own tells its players at once: they sat in a frozen game until the connection timed out
+    /// (15 s), and a listen host's game never said why.
+    /// </summary>
+    [Fact]
+    public void AServerThatStopsOnAnErrorTellsItsPlayers()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m05", Port = 0 });
+        server.Start();
+        using var c = new MeleeClient();
+        c.Connect("127.0.0.1", server.Port, "Cid", "vppirna1.vcf");
+        var t = Stopwatch.StartNew();
+        while (c.State != ClientState.Joined && t.ElapsedMilliseconds < 10000) { c.Poll(); Thread.Sleep(10); }
+        Assert.Equal(ClientState.Joined, c.State);
+        server.Tap = _ => throw new InvalidOperationException("a test's fault in the server's own code");
+        c.SendInput(new CarInput());
+        t.Restart();
+        while (c.State == ClientState.Joined && t.ElapsedMilliseconds < 14000) { c.Poll(); Thread.Sleep(10); }
+        Assert.Equal((ClientState.Disconnected, NetMeleeServer.StoppedReason), (c.State, c.Reason));
+        Assert.InRange(t.Elapsed.TotalSeconds, 0, 5);
+        Assert.IsType<InvalidOperationException>(server.Fault);
+        Assert.False(server.Running);
+    }
 }

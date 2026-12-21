@@ -68,9 +68,9 @@ public class ConnectFiledTests
         using var secondIn = new ManualResetEventSlim();
         using var firstGo = new ManualResetEventSlim();
         using var secondGo = new ManualResetEventSlim();
-        var first = Task.Run(() => layer.ConnectFiled(() => { firstIn.Set(); return firstGo.Wait(5000); }));
+        var first = Task.Factory.StartNew(() => layer.ConnectFiled(() => { firstIn.Set(); return firstGo.Wait(5000); }), TaskCreationOptions.LongRunning);   // (its own thread: the pool may be busy)
         Assert.True(firstIn.Wait(5000));
-        var second = Task.Run(() => layer.ConnectFiled(() => { secondIn.Set(); return secondGo.Wait(5000); }));
+        var second = Task.Factory.StartNew(() => layer.ConnectFiled(() => { secondIn.Set(); return secondGo.Wait(5000); }), TaskCreationOptions.LongRunning);   // (its own thread: the pool may be busy)
         Assert.True(secondIn.Wait(5000));
         Assert.True(layer.InboundHeld);
         // the second connect is filed first: the first is still under way, so the reading stays held

@@ -10,3 +10,10 @@ namespace I76.Net.Tests;
 /// </summary>
 [CollectionDefinition("AddonOverlay", DisableParallelization = true)]
 public class AddonOverlayCollection;
+
+/// <summary>
+/// The tests that work out Smooth Terrain ground grids (every core for seconds each): run by themselves after the others, whose games
+/// over real sockets time out when they are starved.
+/// </summary>
+[CollectionDefinition("GroundGrids", DisableParallelization = true)]
+public class GroundGridsCollection;

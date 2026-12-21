@@ -15,6 +15,7 @@ namespace I76.Net.Tests;
 /// which the receivers count as malformed), never another exception. On the server an exception out of a message ended its thread, the
 /// game for everyone; on a client it escaped the poll (and LiteNetLib then handed the poll's other messages over out of order).
 /// </summary>
+[Collection("GroundGrids")]
 public class FuzzTests(ITestOutputHelper output)
 {
     private static NetReader R(byte[] d, NameTable? names = null) => new(d.AsSpan(1)) { Names = names };

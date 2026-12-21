@@ -12,6 +12,7 @@ namespace I76.Net.Tests;
 /// before its seat, one with it is seated after one round trip; the mirror then drives on the host's grid, and the client's prediction
 /// of its own car on that ground is the server's car bit for bit.
 /// </summary>
+[Collection("GroundGrids")]
 public class GroundTransferTests(ITestOutputHelper output)
 {
     /// <summary>

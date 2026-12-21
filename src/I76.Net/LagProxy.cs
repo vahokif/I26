@@ -39,36 +39,43 @@ public sealed class LagProxy : IDisposable
         LossPercent = lossPercent;
         _rng = new Random(seed);
         _listen = new UdpClient(new IPEndPoint(IPAddress.Loopback, listenPort));
-        _ = Pump(_listen, null);
+        Pump(_listen, null);
         _sender = new Thread(Send) { IsBackground = true, Name = "lag proxy" };
         _sender.Start();
     }
 
-    /// <summary>Reads one socket: from a client (forwarded to the server) or from the server (back to that client).</summary>
-    private async Task Pump(UdpClient sock, IPEndPoint? client)
-    {
-        while (!_stop.IsCancellationRequested)
+    /// <summary>
+    /// Reads one socket: from a client (forwarded to the server) or from the server (back to that client). On a thread of its own: on the
+    /// pool's, a process that keeps the pool busy for seconds (a test run) left the client unanswered until it gave its connect up.
+    /// </summary>
+    private void Pump(UdpClient sock, IPEndPoint? client) =>
+        new Thread(() =>
         {
-            UdpReceiveResult r;
-            try { r = await sock.ReceiveAsync(_stop.Token); }
-            catch (OperationCanceledException) { return; }
-            catch (ObjectDisposedException) { return; }
-            catch (SocketException) { continue; }
-            if (client is null)
+            while (!_stop.IsCancellationRequested)
             {
-                UdpClient up;
-                lock (_lock)
-                    if (!_upstream.TryGetValue(r.RemoteEndPoint, out up!))
+                var from = new IPEndPoint(IPAddress.Any, 0);
+                byte[] data;
+                try { data = sock.Receive(ref from); }
+                catch (ObjectDisposedException) { return; }
+                catch (SocketException) { continue; }   // (closed: stopped)
+                if (client is null)
+                {
+                    UdpClient up;
+                    lock (_lock)
                     {
-                        up = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-                        _upstream[r.RemoteEndPoint] = up;
-                        _ = Pump(up, r.RemoteEndPoint);
+                        if (_stop.IsCancellationRequested) return;
+                        if (!_upstream.TryGetValue(from, out up!))
+                        {
+                            up = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+                            _upstream[from] = up;
+                            Pump(up, from);
+                        }
                     }
-                Queue(up, r.Buffer, _server);
+                    Queue(up, data, _server);
+                }
+                else Queue(_listen, data, client);
             }
-            else Queue(_listen, r.Buffer, client);
-        }
-    }
+        }) { IsBackground = true, Name = "lag proxy reader" }.Start();
 
     private void Queue(UdpClient via, byte[] data, IPEndPoint to)
     {

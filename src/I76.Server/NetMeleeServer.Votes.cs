@@ -189,6 +189,7 @@ public sealed partial class NetMeleeServer
         var vote = _mapVote = new MapVote(peer, minutes, target, proposal, Now, [peer], [], retry);
         reply($"Requested {vote.Proposal}. Your YES is counted.");
         Log?.Invoke($"vote: {name} proposes {vote.Proposal}");
+        if (target is not null && !retry) WarmNextRound(target);
         if (!CheckMapVote()) Announce($"{name} proposes {vote.Proposal}. Vote /yes or /no within {VoteSeconds:0}s.");
     }
 

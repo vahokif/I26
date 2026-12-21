@@ -1828,7 +1828,10 @@ ground: 45% (1100 of 2470 KiB). Esc cancels." (or "Waiting for the host's ground
 none of it counts against the join's time. The pieces share the map download's rates and queue limit (`--map-rate`, 256 KiB/s a
 client: M05's grid in under 2 s, T01's in 12 s, T02's in 26 s, once; after that the client has it). A grid that fails its check ends the join ("the host's ground failed its check"), and so does a download that gets nothing new
 for 90 s ("the host stopped sending its ground"); a server whose grid could not be packed, or asked for it from past its end, turns
-the joiner away rather than send nothing. The seat that follows the download checks the game again: a co-op team that all died
+the joiner away rather than send nothing. The next round's arena gets a grid of its own, made ahead on the
+pool where the server can know it (the standings, a timed rotation's last minute, a map just proposed), so that the round's build
+does not hold the game for the seconds it takes; a co-op campaign's next mission waits for the carried players still downloading
+theirs, as for those still loading. The seat that follows the download checks the game again: a co-op team that all died
 meanwhile turns the joiner away with the reason ("nobody to join beside right now"). A round on the same grid (the same arena
 again) offers nothing to the players carried into it; another arena offers its own. `JoinAccept.GroundHash` is the grid's hash, and
 the client's mirror stands its prediction on that grid (`TerrainGround.GridHash`, from the accept); `ClientWorld.GroundMismatch`

@@ -386,6 +386,14 @@ public sealed partial class MeleeHost : IModeHost
     private readonly Dictionary<StaticObject, int> _structureSerial = [];
     private readonly HashSet<(Vehicle, Vehicle)> _pairs = [];
 
+    /// <summary>Makes the arena's Smooth Terrain ground grid ahead of a round on it (seconds), for <see cref="GroundStore"/> to hand to the round. Any thread.</summary>
+    internal static void WarmGround(ServerOptions o)
+    {
+        var install = new GameInstall(o.Install) { MapDir = o.MapDir };
+        var vfs = new AssetVfs(install);
+        if (install.FindMission(o.Coop ?? o.Arena) is { } msn) MissionSetup.GroundGridFor(new MissionWorld(vfs, new ModelAssembler(vfs), msn));
+    }
+
     /// <summary>The game as the options describe it: a network melee.</summary>
     public MeleeHost(ServerOptions o) : this(o, null) { }
 

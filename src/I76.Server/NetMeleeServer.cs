@@ -831,6 +831,7 @@ public sealed partial class NetMeleeServer : IDisposable
             bool due = MapClockTick();
             if (due) StartNextRound();
             else if (Host.Over && CarriesOn && OverAt is { } over && (_skipPause || Now - over >= Options.RoundPause)) StartNextRound(again: MapTimed);
+            WarmNextRound();
             PumpMaps();
             _net.TriggerUpdate();
         }
@@ -849,14 +850,44 @@ public sealed partial class NetMeleeServer : IDisposable
     /// </summary>
     private void StartNextRound(string? to = null, bool again = false)
     {
+        var o = NextOptions(to, again);
+        // a vote's map cuts the round short: the drivers' first inputs on it are checked as a control channel's change
+        StartRound(o, fallback: to is null, midRound: to is not null && !Host.Over, again: again, announce: to is null);
+    }
+
+    private ServerOptions NextOptions(string? to, bool again)
+    {
         var old = Host.Options;
         int seed = unchecked(old.Seed + 1);
-        var o = to is null ? again ? old with { Seed = seed } : old.Coop is null ? RoundPlan.Next(old) : NextCoop()!
+        return to is null ? again ? old with { Seed = seed } : old.Coop is null ? RoundPlan.Next(old) : NextCoop()!
             : old.Coop is not null ? old with { Coop = to, Arena = to, Seed = seed }
             // the voted arena as the rotation's next (its kind, its goal), the rotation itself kept
             : RoundPlan.Next(old with { Rotation = [to] }) with { Rotation = old.Rotation };
-        // a vote's map cuts the round short: the drivers' first inputs on it are checked as a control channel's change
-        StartRound(o, fallback: to is null, midRound: to is not null && !Host.Over, again: again, announce: to is null);
+    }
+
+    private string? _warmArena;
+    private Task? _warm;
+
+    /// <summary>
+    /// Another arena's ground grid takes seconds to work out (T02's over ten, on a small server far longer), and the round is built on
+    /// the tick's thread with the game standing still: it is made ahead on the pool, once the next arena is known (the standings, the
+    /// last minute of a timed rotation; <paramref name="to"/>: a map just proposed), and kept for the round (GroundStore).
+    /// </summary>
+    private void WarmNextRound(string? to = null)
+    {
+        if (!Options.SmoothTerrain) return;
+        if (to is null && !(CarriesOn && (MapTimed ? MapLeft < TimeSpan.FromMinutes(1) : Host.Over))) return;
+        var next = NextOptions(to, again: false);
+        string arena = next.Coop ?? next.Arena;
+        if (arena.Equals(_warmArena, StringComparison.OrdinalIgnoreCase) || RoundPlan.Normalize(arena).Equals(RoundPlan.Normalize(Host.Arena), StringComparison.OrdinalIgnoreCase)) return;
+        _warmArena = arena;
+        var before = _warm;
+        _warm = Task.Run(async () =>
+        {
+            if (before is not null) await before;   // one at a time
+            try { MeleeHost.WarmGround(next); }
+            catch (Exception ex) { Log?.Invoke($"the ground of {arena} could not be made ahead ({ex.Message})"); }   // the round's own build says why
+        });
     }
 
     /// <summary>
@@ -873,6 +904,9 @@ public sealed partial class NetMeleeServer : IDisposable
         // the options carry the ground grid the last round played on (a successor's must play on the very grid, host migration); another
         // arena's round must not stand on it: the held m01 grid was handed to an m05 round, every machine driving m05 on m01's heights
         if (!string.Equals(o.Coop ?? o.Arena, old.Options.Coop ?? old.Options.Arena, StringComparison.OrdinalIgnoreCase)) o = o with { GroundHash = null };
+        // its ground being made ahead right now: waited for rather than made twice
+        if ((o.Coop ?? o.Arena).Equals(_warmArena, StringComparison.OrdinalIgnoreCase)) _warm?.Wait();
+        _warmArena = null;
         foreach (var attempt in fallback ? new[] { o, old.Options with { Seed = o.Seed } } : [o])
         {
             try { next = new MeleeHost(attempt); break; }
@@ -910,7 +944,11 @@ public sealed partial class NetMeleeServer : IDisposable
         if (changed || !again) MapChanged();
         Log?.Invoke($"round {Round + 1}: {next.Arena}, {carried.Count} players carry on");
         // a co-op campaign's next mission (or a vote's) waits for its carried players to load, then plays its briefing
-        if (next.Mode is CoopMode coop && carried.Count > 0) coop.CarriedOver();
+        if (next.Mode is CoopMode coop && carried.Count > 0)
+        {
+            var crew = carried.Select(s => ((NetPeer)s.Connection!).Id).ToHashSet();
+            coop.CarriedOver(() => [.. _waiting.Values.Where(w => crew.Contains(w.Peer.Id)).Select(w => w.Request.Name)]);
+        }
         // a co-op game nobody is left in gathers its players in the lobby again
         if (next.Mode is CoopMode && carried.Count == 0 && Options.Lobby) _lobbyOpen = true;
         // every seat is dealt before any accept is written (each accept names every seat's car), as the co-op lobby's start

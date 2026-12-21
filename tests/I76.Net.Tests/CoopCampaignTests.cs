@@ -69,6 +69,8 @@ public class CoopCampaignTests(ITestOutputHelper output)
         public NetMeleeServer Server { get; } = server;
         public readonly List<(MeleeClient Client, List<NetEvent> News)> Players = [];
         public bool AnswerMovies = true, Drive = true;
+        /// <summary>A player whose game stands still: not polled, nothing sent.</summary>
+        public MeleeClient? Asleep;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private double _input;
 
@@ -91,6 +93,7 @@ public class CoopCampaignTests(ITestOutputHelper output)
             {
                 foreach (var (c, news) in Players)
                 {
+                    if (c == Asleep) continue;
                     c.Poll();
                     while (c.Events.Count > 0) news.AddRange(c.Events.Dequeue().Events);
                     if (AnswerMovies && c.MovieName is { } movie) c.SendMovieDone(movie);
@@ -100,7 +103,7 @@ public class CoopCampaignTests(ITestOutputHelper output)
                 {
                     _input = now;
                     foreach (var (c, _) in Players)
-                        if (c.State == ClientState.Joined && c.MovieName is null) c.SendInput(new CarInput());
+                        if (c != Asleep && c.State == ClientState.Joined && c.MovieName is null) c.SendInput(new CarInput());
                 }
                 Thread.Sleep(5);
             }
@@ -114,12 +117,12 @@ public class CoopCampaignTests(ITestOutputHelper output)
         }
     }
 
-    private Crew Start(string install, string mission, string[] campaign, bool loop = false, bool lobby = false)
+    private Crew Start(string install, string mission, string[] campaign, bool loop = false, bool lobby = false, bool smooth = false)
     {
         var server = new NetMeleeServer(new ServerOptions
         {
             Install = install, Arena = mission, Coop = mission, Rotation = campaign, Rounds = true, Loop = loop, RoundPause = 1,
-            MaxPlayers = 4, Port = 0, Seed = 7, Name = "co-op", Lobby = lobby,
+            MaxPlayers = 4, Port = 0, Seed = 7, Name = "co-op", Lobby = lobby, SmoothTerrain = smooth,
         });
         server.Log += m => output.WriteLine($"[server] {m}");
         server.Start();
@@ -172,6 +175,35 @@ public class CoopCampaignTests(ITestOutputHelper output)
         Assert.True(g.Wait(() => g.Server.Invoke(h => h.Tick) > 5), "T02 did not start");
         Assert.True(g.Players.All(p => p.Client.MovieName is null));
         Assert.False(new SessionInfoProbe(g.Server.Port).Ask()!.Lobby, "the carried mission is listed as in its lobby");
+    }
+
+    /// <summary>
+    /// With Smooth Terrain the next mission has a ground grid of its own, which a carried game may have to download before its seat: the
+    /// start waits for that player too (the first to be seated and loaded used to start the mission alone), both are seated, and nobody
+    /// leaving their seat meanwhile ends the game for the one still downloading.
+    /// </summary>
+    [Fact]
+    public void ACarriedMissionWaitsForAPlayerStillDownloadingItsGround()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var g = Start(install, "s03", ["s03", "a01"], smooth: true);
+        var ann = g.Join("Ann");
+        var bob = g.Join("Bob");
+        Assert.True(g.Wait(() => g.Server.Invoke(h => h.Tick) > 5));
+        var ground = g.Server.Invoke(h => h.Ground!.Hash);
+        bob.HasGround = _ => false;
+        g.Server.Invoke(h => h.Setup.Script!.Host.EndMission(true, 0, 0));
+        Assert.True(g.Wait(() => bob.GroundDownload is not null, 40000), "the next mission's ground was not offered");
+        g.Asleep = bob;   // his download stands still (nothing of it is taken, so he does not say ready)
+        Assert.True(g.Wait(() => ann.Accept?.Arena == "a01"));
+        Assert.False(g.Wait(() => g.Server.Invoke(h => h.Tick) > 0 || ann.MovieName is not null, 3000), "the mission started without Bob");
+        Assert.NotEqual(ground, g.Server.Invoke(h => h.Ground!.Hash));
+        g.Asleep = null;
+        Assert.True(g.Wait(() => bob.Accept?.Arena == "a01"), $"Bob was not seated: {bob.State} {bob.Reason}");
+        Assert.True(g.Wait(() => g.Server.Invoke(h => h.Tick) > 5), "A01 did not start");
+        Assert.Equal(2, g.Server.Invoke(h => h.Seats.Count));
+        Assert.Equal(1, bob.GroundDownloads);
+        Assert.Null(g.Server.Fault);
     }
 
     /// <summary>

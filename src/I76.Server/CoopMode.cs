@@ -195,7 +195,7 @@ public sealed class CoopMode : IHostMode
         _held[a.Seat.Index] = false;
         Script.CoopLeave(a.Seat.Index);
         // (a carried mission's players all leaving while it waits for them to load is a game everyone left too: its lobby opens again)
-        if (!_held.Any(h => h) && (_started || _carried))
+        if (!_held.Any(h => h) && (_started || _carried) && Coming.Count == 0)
         {
             _deserted = true;
             _host.Log("co-op: everyone has left: the game ends");
@@ -227,13 +227,19 @@ public sealed class CoopMode : IHostMode
 
     /// <summary>
     /// The players come from the campaign's last mission (<see cref="NetMeleeServer"/>'s next round), every seat dealt at once: the start
-    /// waits for every game to load as a lobby's does, then the mission's briefing plays for everyone.
+    /// waits for every game to load as a lobby's does, then the mission's briefing plays for everyone. <paramref name="coming"/> names the
+    /// carried players not seated yet: a game that lacks the next mission's ground grid (or a custom map) downloads it first, so the
+    /// seats come one after the other, and the start waits for those too.
     /// </summary>
-    public void CarriedOver()
+    public void CarriedOver(Func<IReadOnlyList<string>>? coming = null)
     {
         _carried = true;
+        _coming = coming;
         _briefing = _ownBriefing;
     }
+
+    private Func<IReadOnlyList<string>>? _coming;
+    private IReadOnlyList<string> Coming => _started ? [] : _coming?.Invoke() ?? [];
 
     private double _loadAt = double.NaN;
     /// <summary>The load wait's clock, in seconds (tests stand it still or move it on).</summary>
@@ -248,11 +254,12 @@ public sealed class CoopMode : IHostMode
     {
         if (seats.Count == 0) return false;
         if (double.IsNaN(_loadAt)) _loadAt = LoadClock();
-        if (seats.All(s => s.Inputs.LastReceived > 0)) { _host.Log("co-op: every player has loaded: the mission starts"); return true; }
-        string waits = string.Join(", ", Loading(seats).Select(s => s.Name));
+        var coming = Coming;
+        if (coming.Count == 0 && seats.All(s => s.Inputs.LastReceived > 0)) { _host.Log("co-op: every player has loaded: the mission starts"); return true; }
+        string waits = string.Join(", ", Loading(seats).Select(s => s.Name).Concat(coming));
         if (waits != _waitsFor) { _waitsFor = waits; _host.Log($"co-op: the start waits for {waits}"); }
         if (LoadClock() - _loadAt < _o.LoadSeconds) return false;
-        _host.Log($"co-op: {string.Join(", ", seats.Where(s => s.Inputs.LastReceived == 0).Select(s => s.Name))} did not load in {_o.LoadSeconds:0} s: the mission starts without them");
+        _host.Log($"co-op: {waits} did not load in {_o.LoadSeconds:0} s: the mission starts without them");
         return true;
     }
 

@@ -3,16 +3,21 @@ using Xunit;
 
 namespace I76.Game.Tests;
 
-/// <summary>Graphic Detail's Log and Renderer rows write one override file for Godot's next start; Auto with the log off is no file.</summary>
+/// <summary>Graphic Detail's Log and Renderer rows write one override file for Godot's next start; Auto with the log on (the default) is no file.</summary>
 public class StartupSettingsTests
 {
     [Fact]
-    public void AutoAndLogOffIsNoFile() => Assert.Equal("", StartupSettings.Text(false, RendererChoice.Auto, true));
+    public void AutoAndLogOnIsNoFile() => Assert.Equal("", StartupSettings.Text(true, RendererChoice.Auto, true));
+
+    [Fact]
+    public void TheLogTurnedOffIsWritten() =>
+        Assert.Equal("[debug]\n\nfile_logging/enable_file_logging=false\nfile_logging/enable_file_logging.pc=false\n\n",
+            StartupSettings.Text(false, RendererChoice.Auto, true));
 
     [Fact]
     public void OpenGLAsksForTheCompatibilityRenderer()
     {
-        string t = StartupSettings.Text(false, RendererChoice.OpenGL, false);
+        string t = StartupSettings.Text(true, RendererChoice.OpenGL, false);
         Assert.Contains("rendering_method=\"gl_compatibility\"", t);
         Assert.DoesNotContain("file_logging", t);
     }
@@ -20,7 +25,7 @@ public class StartupSettingsTests
     [Fact]
     public void VulkanNamesTheDriverOnBothDesktops()
     {
-        string t = StartupSettings.Text(false, RendererChoice.Vulkan, true);
+        string t = StartupSettings.Text(true, RendererChoice.Vulkan, true);
         Assert.Contains("driver.windows=\"vulkan\"", t);
         Assert.Contains("driver.linuxbsd=\"vulkan\"", t);
     }
@@ -28,14 +33,14 @@ public class StartupSettingsTests
     [Fact]
     public void D3D12IsOnlyWrittenWhereItIsOffered()
     {
-        Assert.Contains("driver.windows=\"d3d12\"", StartupSettings.Text(false, RendererChoice.D3D12, true));
-        Assert.Equal("", StartupSettings.Text(false, RendererChoice.D3D12, false));
+        Assert.Contains("driver.windows=\"d3d12\"", StartupSettings.Text(true, RendererChoice.D3D12, true));
+        Assert.Equal("", StartupSettings.Text(true, RendererChoice.D3D12, false));
     }
 
     [Fact]
     public void LogAndRendererShareTheFile()
     {
-        string t = StartupSettings.Text(true, RendererChoice.OpenGL, false);
+        string t = StartupSettings.Text(false, RendererChoice.OpenGL, false);
         Assert.Contains("[debug]", t);
         Assert.Contains("[rendering]", t);
     }
@@ -43,9 +48,9 @@ public class StartupSettingsTests
     [Fact]
     public void AChosenMicrophoneTurnsTheAudioInputOnAtTheNextStart()
     {
-        Assert.Equal("", StartupSettings.Text(false, RendererChoice.Auto, true, micInput: false));
-        Assert.Equal("[audio]\n\ndriver/enable_input=true\n", StartupSettings.Text(false, RendererChoice.Auto, true, micInput: true));
-        Assert.Contains("[audio]", StartupSettings.Text(true, RendererChoice.OpenGL, false, micInput: true));
+        Assert.Equal("", StartupSettings.Text(true, RendererChoice.Auto, true, micInput: false));
+        Assert.Equal("[audio]\n\ndriver/enable_input=true\n", StartupSettings.Text(true, RendererChoice.Auto, true, micInput: true));
+        Assert.Contains("[audio]", StartupSettings.Text(false, RendererChoice.OpenGL, false, micInput: true));
     }
 
     // #133: AMD's Windows Vulkan driver draws the 1997 look's ground black; D3D12 draws it right
@@ -63,8 +68,8 @@ public class StartupSettingsTests
 
     [Fact]
     public void AutosPickWritesTheD3D12File() =>
-        Assert.Equal(StartupSettings.Text(false, RendererChoice.D3D12, true),
-            StartupSettings.Text(false, StartupSettings.AutoPick("Windows", "AMD"), true));
+        Assert.Equal(StartupSettings.Text(true, RendererChoice.D3D12, true),
+            StartupSettings.Text(true, StartupSettings.AutoPick("Windows", "AMD"), true));
 
     // #198: the row says what Auto runs on
     [Theory]

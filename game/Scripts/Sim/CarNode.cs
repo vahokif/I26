@@ -14,7 +14,9 @@ namespace I76.Game.Sim;
 public partial class CarNode : Node3D
 {
     public Vehicle Sim { get; private set; } = null!;
-    private Rows _prevRot, _rot;
+    // level until the first pose: a network car is placed (hidden) before its first snapshot, and an all-zero attitude normalised to a
+    // transform of NaNs, which its sounds and lights then took
+    private Rows _prevRot = Rows.Identity, _rot = Rows.Identity;
     private Double3 _prevPos, _pos;
     private readonly List<(Node3D Node, Wheel Wheel, bool Front, System.Numerics.Vector3 Centre)> _wheels = [];
     /// <summary>Each strip-drawn wheel's texture-strip state, made when first drawn; its clock and the speed it reads.</summary>

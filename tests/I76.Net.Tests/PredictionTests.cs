@@ -42,6 +42,19 @@ public class PredictionTests(Xunit.Abstractions.ITestOutputHelper output)
         return i;
     }
 
+    /// <summary>Every car of a mirror has an attitude to be drawn in from the start, before the first snapshot of it (it was all zeros, which the drawing turned into NaNs).</summary>
+    [Fact]
+    public void AMirrorsCarsStandLevelBeforeTheirFirstSnapshot()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        var host = new MeleeHost(new ServerOptions { Install = install, Arena = "m05", Seed = 7 });
+        host.Join("a", "vppirna1.vcf", 0);
+        var seat = host.Join("b", "vppirna1.vcf", 0);
+        var mirror = new ClientWorld(HostTests.Mirror("m05"), host.AcceptFor(seat));
+        Assert.True(mirror.Cars.Count >= 2);
+        Assert.All(mirror.Cars.Values, m => Assert.Equal((I76.Sim.Math.Rows.Identity, I76.Sim.Math.Rows.Identity), (m.PrevRot, m.Rot)));
+    }
+
     /// <summary>
     /// A predicted tick that goes wrong (a pose of NaNs) is gone with the next snapshot: it stayed in the drawn correction, whose
     /// comparisons a NaN passes, and the own car and the camera on it were drawn at NaN until the next respawn.

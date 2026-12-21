@@ -16,7 +16,8 @@ public sealed class MirrorCar
     public required CarInfo Info { get; set; }
     public required Vehicle Vehicle { get; init; }
     /// <summary>The two states the car is drawn between (its own, <see cref="Track"/>): the game's wheels and roll follow them.</summary>
-    public Rows PrevRot, Rot;
+    /// <remarks>Level until its first state comes: the game places it (and hangs the player's camera on it) before that, and an all-zero attitude came out as NaNs.</remarks>
+    public Rows PrevRot = Rows.Identity, Rot = Rows.Identity;
     public Double3 PrevPos, Pos;
     /// <summary>The car has a state to draw (a car the server has sent nothing of yet is not drawn).</summary>
     public bool Present;

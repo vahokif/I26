@@ -199,7 +199,13 @@ public static class SpectatorWire
         return $"{new IPAddress(b)}/48";
     }
 
-    /// <summary>A frame's payload as the host compresses it (Brotli, quality <paramref name="quality"/>).</summary>
+    /// <summary>
+    /// A frame's payload as the host compresses it (Brotli, quality <paramref name="quality"/>). Safe inside the game's process, where the
+    /// ground grid had to give Brotli up (docs/multiplayer.md "The ground"): what crashed is the one-shot decoder
+    /// (BrotliDecoder.TryDecompress) on an engine that links the system's Brotli library, which takes the place of .NET's own decoder.
+    /// The library the engine links has no encoder, and the released engine links none at all. The game never reads the feed; a reader in
+    /// an engine must keep to the stream (<see cref="Decompress"/>).
+    /// </summary>
     public static byte[] Compress(ReadOnlySpan<byte> data, int quality = 5)
     {
         var buffer = new byte[BrotliEncoder.GetMaxCompressedLength(data.Length)];

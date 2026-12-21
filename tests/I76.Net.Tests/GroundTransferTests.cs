@@ -173,6 +173,42 @@ public class GroundTransferTests(ITestOutputHelper output)
         Assert.Same(m01, GroundStore.Open(m01.Hash, I76.Sim.SimWorld.TerrainOf(HostTests.Mirror("m01").World.Ground)!.Tiles));
     }
 
+    /// <summary>
+    /// A map voted in while its ground is still being made: the game goes on until it is ready and then changes, on that map's own
+    /// ground. The round was built at the vote, with the game standing still for as long as the ground took.
+    /// </summary>
+    [Fact]
+    public void AVotedMapWaitsForItsGroundWhileTheGameGoesOn()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var server = new NetMeleeServer(new ServerOptions
+        {
+            Install = install, Arena = "m05", Port = 0, Seed = 1, SmoothTerrain = true, Rounds = true, Rotation = ["m05", "m13"],
+        });
+        var log = new List<string>();
+        server.Log += m => { output.WriteLine($"[server] {m}"); lock (log) log.Add(m); };
+        server.Start();
+        using var a = new MeleeClient();
+        a.Connect("127.0.0.1", server.Port, "Ann", "vppirna1.vcf");
+        Pump(() => a.State == ClientState.Joined, 3000, a);
+        uint tick = server.Invoke(h => h.Tick);
+        a.SendChat("/next");   // alone, her own yes passes it
+        bool Said(string what) { lock (log) return log.Any(l => l.Contains(what)); }
+        Pump(() => Said("passed (1/1)"), 1000, a);
+        // (another test may have made this map's ground already: then it changes at once)
+        if (server.Round == 0)
+        {
+            Pump(() => server.Invoke(h => h.Arena == "m05" && h.Tick > tick + 10) || server.Round > 0, 2000, a);
+            Assert.True(Said("is next, in a moment"));
+        }
+        Pump(() => server.Round == 1, 12000, a);
+        Assert.Equal((1, "m13"), (server.Round, server.Invoke(h => h.Arena)));
+        Assert.NotEqual(server.Invoke(h => h.Ground!.Hash), GroundStore.Open(a.Accept!.GroundHash!, I76.Sim.SimWorld.TerrainOf(HostTests.Mirror("m05").World.Ground)!.Tiles)?.Hash);
+        Pump(() => a.Accept?.Arena == "m13", 3000, a);
+        Assert.Equal("m13", a.Accept?.Arena);
+        Assert.Null(server.Fault);
+    }
+
     private static void Pump(Func<bool> until, int steps, params MeleeClient[] clients)
     {
         for (int t = 0; t < steps && !until(); t++) { foreach (var c in clients) c.Poll(); Thread.Sleep(10); }

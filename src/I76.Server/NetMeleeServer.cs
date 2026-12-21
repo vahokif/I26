@@ -829,9 +829,11 @@ public sealed partial class NetMeleeServer : IDisposable
             MigrationTick();
             // a timed rotation (--map-minutes) moves on when its time is up; till then a round that ends is played again
             bool due = MapClockTick();
-            if (due) StartNextRound();
-            else if (Host.Over && CarriesOn && OverAt is { } over && (_skipPause || Now - over >= Options.RoundPause)) StartNextRound(again: MapTimed);
             WarmNextRound();
+            // a round on another arena waits for its ground (the clients are told nothing yet, and wait half a minute past the pause)
+            if (_agreed is { } voted) { if (GroundReady) PlayAgreed(voted.Target, voted.Passed); }
+            else if (due) { if (GroundReady) StartNextRound(); }
+            else if (Host.Over && CarriesOn && OverAt is { } over && (_skipPause || Now - over >= Options.RoundPause) && (GroundReady || Now - over >= Options.RoundPause + 20)) StartNextRound(again: MapTimed);
             PumpMaps();
             _net.TriggerUpdate();
         }
@@ -867,6 +869,7 @@ public sealed partial class NetMeleeServer : IDisposable
 
     private string? _warmArena;
     private Task? _warm;
+    private bool GroundReady => _warm is null or { IsCompleted: true };
 
     /// <summary>
     /// Another arena's ground grid takes seconds to work out (T02's over ten, on a small server far longer), and the round is built on
@@ -876,6 +879,7 @@ public sealed partial class NetMeleeServer : IDisposable
     private void WarmNextRound(string? to = null)
     {
         if (!Options.SmoothTerrain) return;
+        if (to is null && _agreed is not null) return;   // a voted map comes first
         if (to is null && !(CarriesOn && (MapTimed ? MapLeft < TimeSpan.FromMinutes(1) : Host.Over))) return;
         var next = NextOptions(to, again: false);
         string arena = next.Coop ?? next.Arena;
@@ -907,6 +911,7 @@ public sealed partial class NetMeleeServer : IDisposable
         // its ground being made ahead right now: waited for rather than made twice
         if ((o.Coop ?? o.Arena).Equals(_warmArena, StringComparison.OrdinalIgnoreCase)) _warm?.Wait();
         _warmArena = null;
+        _agreed = null;
         foreach (var attempt in fallback ? new[] { o, old.Options with { Seed = o.Seed } } : [o])
         {
             try { next = new MeleeHost(attempt); break; }

@@ -182,6 +182,7 @@ public sealed partial class NetMeleeServer
         if (!Options.Votes) { reply(VotesOff); return; }
         ExpireMapVote();
         if (MapIsEnding()) { reply(retry ? "The mission is over." : "This map is ending. Try again on the next map."); return; }
+        if (_agreed is { } coming) { reply($"{Host.MapLabel(coming.Target)} is next."); return; }
         if (_mapVote is { } open) { reply($"A vote for {open.Proposal} is open. Vote /yes or /no."); return; }
         foreach (var (p, until) in _proposeAfter.ToList()) if (Now >= until) _proposeAfter.Remove(p);
         if (_proposeAfter.TryGetValue(peer, out double after))
@@ -228,10 +229,15 @@ public sealed partial class NetMeleeServer
         Log?.Invoke($"vote: {vote.Proposal} passed ({yes}/{players})");
         if (vote.Target is { } target)
         {
-            int round = Round;
-            StartNextRound(target);
-            if (Round == round) Announce($"Vote passed, but {Host.MapLabel(target)} could not be built.");
-            else Announce($"Vote passed ({yes}/{players}). {(vote.Retry ? "Restarting" : "Now playing")} {Host.MapLabel(Host.Arena)}.");
+            string passed = $"Vote passed ({yes}/{players}).";
+            if (!vote.Retry) WarmNextRound(target);
+            if (GroundReady) PlayAgreed(target, passed, vote.Retry);
+            else
+            {
+                // the game goes on meanwhile, rather than stand still for the seconds (a small server's minute) the map's ground takes
+                _agreed = (target, passed);
+                Announce($"{passed} {Host.MapLabel(target)} is next, in a moment.");
+            }
         }
         else
         {
@@ -242,6 +248,18 @@ public sealed partial class NetMeleeServer
             Announce($"Vote passed ({yes}/{players}). Added {vote.Minutes} min; {seconds / 60}m {seconds % 60:00}s until the next map.");
         }
         return true;
+    }
+
+    /// <summary>A map voted in whose ground is still being made (<see cref="WarmNextRound"/>), and what the vote's announcement says.</summary>
+    private (string Target, string Passed)? _agreed;
+
+    private void PlayAgreed(string target, string passed, bool retry = false)
+    {
+        _agreed = null;
+        int round = Round;
+        StartNextRound(target);
+        if (Round == round) Announce($"Vote passed, but {Host.MapLabel(target)} could not be built.");
+        else Announce($"{passed} {(retry ? "Restarting" : "Now playing")} {Host.MapLabel(Host.Arena)}.");
     }
 
     /// <summary>

@@ -215,6 +215,43 @@ public class NetRulesTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.NotEqual(before!.WeightLb, after!.WeightLb);
     }
 
+    /// <summary>
+    /// A mine a player laid lies on after they come back in another car, one without mines: the game's savestate leaves it out. It
+    /// was refused as long as the mine lay there, four times a second, so a host migration's successor had no state to go on from.
+    /// </summary>
+    [Fact]
+    public void ASavestateIsWrittenWithAMineOfACarThePlayerNoLongerHas()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        var host = new MeleeHost(new ServerOptions { Install = install, Arena = "m01", Seed = 3 });
+        var a = host.Join("a", "vppirna1.vcf", 0);
+        var b = host.Join("b", "vppirna1.vcf", 0);
+        var rig = new Rig(host);
+        rig.Add(a);
+        var cb = rig.Add(b);
+        rig.Run(1);
+        var car = b.Player.Car;
+        var mines = car.Armory!.LoadOrder.Single(w => w.Def.File.Equals("glandmin.gdf", StringComparison.OrdinalIgnoreCase));
+        var mine = new I76.Sim.Weapons.Round
+        {
+            Kind = mines.Def.Kind, Shooter = car, Def = mines.Def, Ord = mines.Def.Ordnance!, Life = 1000, Settled = true, Launched = true,
+            Pos = a.Player.Car.Pos.ToVector3() + new System.Numerics.Vector3(300, 0, 300), Rot = I76.Sim.Math.Rows.Identity,
+        };
+        mine.PrevPos = mine.Pos;
+        host.Setup.Combat.Rounds.Add(mine);
+        Kill(host, car, a.Player.Car);
+        rig.Run(1);
+        Assert.Null(host.Reconfigure(b, "vcgcour1.vcf", null, out _));
+        rig.Run(5);
+        rig.Tick(c => c == cb ? new CarInput { Commands = CarCommands.RaiseDead } : default);
+        rig.Run(1);
+        Assert.Equal("vcgcour1.vcf", car.Definition, ignoreCase: true);
+        Assert.Contains(mine, host.Setup.Combat.Rounds);
+        var state = host.Session.Snapshot();
+        Assert.NotEmpty(state);
+        Assert.Contains(mine, host.Setup.Combat.Rounds);   // the game's own mine lies on
+    }
+
     [Fact]
     public void AReconfiguredCarIsCheckedAndTheRespawnBringsIt()
     {

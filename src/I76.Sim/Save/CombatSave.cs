@@ -61,26 +61,31 @@ public sealed partial class Combat
         w.VarU((ulong)_nextTimer.Count); foreach (var (k, v) in ById(_nextTimer)) { w.Car(k); w.F32(v); }
         w.VarU((ulong)_arcs.Count); foreach (var (k, v) in ById(_arcs)) { w.Car(k); foreach (var t in v) w.Car(t); }
 
-        w.VarU((ulong)Rounds.Count);
-        foreach (var r in Rounds)
+        // a round whose weapon its shooter no longer has is left out: a mine still lying where a player laid it who has come back in another
+        // car (a melee's reconfigured respawn). The state costs that mine; refused, a host migration's successor got none while it lay there
+        var rounds = Rounds.Where(r => DefOwner(r) is not null).ToList();
+        w.VarU((ulong)rounds.Count);
+        foreach (var r in rounds)
         {
             w.Int(r.NetId); w.U32(r.Kind); w.Car(r.Shooter);
-            w.Refs.WriteWeapon(w, r.Shooter, DefOwner(r));
+            w.Refs.WriteWeapon(w, r.Shooter, DefOwner(r)!);
             w.V3(r.Pos); w.Rows(r.Rot); w.V3(r.LocalVel); w.F32(r.Life); w.F32(r.Age); w.F32(r.Travelled); w.Int(r.Count); w.Int(r.Damage);
             w.Obj(r.Target); w.V3(r.PrevPos); w.V3(r.Vel); w.Bool(r.Launched); w.Bool(r.Settled);
         }
-        w.VarU((ulong)Flames.Count);
-        foreach (var f in Flames)
+        var flames = Flames.Where(f => f.Owner.Armory?.LoadOrder.Any(x => x.Def.File == f.Weapon.Def.File) == true).ToList();
+        w.VarU((ulong)flames.Count);
+        foreach (var f in flames)
         {
             w.Car(f.Owner); w.Refs.WriteWeapon(w, f.Owner, f.Weapon); w.Int(f.Style); w.Int(f.Damage); w.Int(f.Count); w.Bool(f.Fired); w.Bool(f.Built);
             w.V3(f.PrevEnd); foreach (var p in f.Cross) w.V3(p); w.V3(f.OwnerPos); w.Rows(f.OwnerRot); w.Int(f.FirstHit); w.F32(f.Puddle);
         }
         // the bomblets' round has left the round list: its shooter, weapon, damage and count, its pose as it landed
-        w.VarU((ulong)Clusters.Count);
-        foreach (var b in Clusters)
+        var clusters = Clusters.Where(b => DefOwner(b.Round) is not null).ToList();
+        w.VarU((ulong)clusters.Count);
+        foreach (var b in clusters)
         {
             var r = b.Round;
-            w.Int(r.NetId); w.U32(r.Kind); w.Car(r.Shooter); w.Refs.WriteWeapon(w, r.Shooter, DefOwner(r));
+            w.Int(r.NetId); w.U32(r.Kind); w.Car(r.Shooter); w.Refs.WriteWeapon(w, r.Shooter, DefOwner(r)!);
             w.V3(r.Pos); w.Rows(r.Rot); w.Int(r.Count); w.Int(r.Damage); w.Obj(r.Target);
             w.Int(b.Left);
             for (int i = 0; i < Bomblets.Slots; i++) { w.Bool(b.Live[i]); w.V3(b.At[i]); w.F32(b.Due[i]); }
@@ -97,14 +102,13 @@ public sealed partial class Combat
         if (events) foreach (var e in Events) WriteEvent(w, e);
     }
 
-    /// <summary>The weapon whose definition a round carries: its shooter's (the one with that very definition).</summary>
-    private static Weapon DefOwner(Round r)
+    /// <summary>The weapon whose definition a round carries: its shooter's (the one with that very definition); null when the shooter has none such now.</summary>
+    private static Weapon? DefOwner(Round r)
     {
         var a = r.Shooter.Armory;
         var all = (a?.LoadOrder ?? []).Concat(a?.Handguns.OfType<Weapon>() ?? []);
         return all.FirstOrDefault(w => ReferenceEquals(w.Def, r.Def))
-            ?? all.FirstOrDefault(w => w.Def.File == r.Def.File && w.Def.Class == r.Def.Class && w.Def.Tier == r.Def.Tier)
-            ?? throw new InvalidOperationException($"snapshot: a round of {r.Def.File} whose shooter has no such weapon");
+            ?? all.FirstOrDefault(w => w.Def.File == r.Def.File && w.Def.Class == r.Def.Class && w.Def.Tier == r.Def.Tier);
     }
 
     internal void Load(SaveReader r)

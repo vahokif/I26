@@ -870,6 +870,9 @@ public sealed partial class NetMeleeServer : IDisposable
     {
         var old = Host;
         MeleeHost? next = null;
+        // the options carry the ground grid the last round played on (a successor's must play on the very grid, host migration); another
+        // arena's round must not stand on it: the held m01 grid was handed to an m05 round, every machine driving m05 on m01's heights
+        if (!string.Equals(o.Coop ?? o.Arena, old.Options.Coop ?? old.Options.Arena, StringComparison.OrdinalIgnoreCase)) o = o with { GroundHash = null };
         foreach (var attempt in fallback ? new[] { o, old.Options with { Seed = o.Seed } } : [o])
         {
             try { next = new MeleeHost(attempt); break; }

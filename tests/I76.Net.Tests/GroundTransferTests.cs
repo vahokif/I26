@@ -145,6 +145,34 @@ public class GroundTransferTests(ITestOutputHelper output)
         Assert.Equal(ClientState.Joined, first.State);
     }
 
+    /// <summary>
+    /// A round on another arena stands on that arena's own grid. The options carried the last round's grid (for host migration) into the
+    /// next round's, and the grid held in memory under that hash was handed over whatever map it was of: after a rotation from M01 to
+    /// M05 the server and every client drove M05 on M01's heights. A grid held for another map's tiles is not opened for these either.
+    /// </summary>
+    [Fact]
+    public void ARoundOnAnotherArenaStandsOnItsOwnGround()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        var m05 = new MeleeHost(new ServerOptions { Install = install, Arena = "m05", Seed = 1, SmoothTerrain = true }).Ground!;
+        using var server = new NetMeleeServer(new ServerOptions { Install = install, Arena = "m01", Port = 0, Seed = 1, SmoothTerrain = true, Rounds = true });
+        server.Log += m => output.WriteLine($"[server] {m}");
+        var m01 = server.Host.Ground!;
+        Assert.NotEqual(m01.Hash, m05.Hash);
+        server.Start();
+        Assert.True(server.ResetPlaylist("m05") > 0);
+        Assert.Equal("m05", server.Invoke(h => h.Arena));
+        Assert.Equal(m05.Hash, server.Invoke(h => h.Ground!.Hash));
+        Assert.Equal(m05.Hash, server.Invoke(h => h.Options.GroundHash));
+        // and back: the same arena again keeps its grid
+        Assert.True(server.ResetPlaylist("m05", sameArena: true) > 0);
+        Assert.Equal(m05.Hash, server.Invoke(h => h.Ground!.Hash));
+        // the store: M01's grid, asked for by its hash for M05's tiles, is not M05's ground
+        var tiles05 = I76.Sim.SimWorld.TerrainOf(server.Invoke(h => h.Setup.World.Ground))!.Tiles;
+        Assert.Null(GroundStore.Open(m01.Hash, tiles05));
+        Assert.Same(m01, GroundStore.Open(m01.Hash, I76.Sim.SimWorld.TerrainOf(HostTests.Mirror("m01").World.Ground)!.Tiles));
+    }
+
     private static void Pump(Func<bool> until, int steps, params MeleeClient[] clients)
     {
         for (int t = 0; t < steps && !until(); t++) { foreach (var c in clients) c.Poll(); Thread.Sleep(10); }

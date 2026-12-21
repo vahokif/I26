@@ -67,6 +67,9 @@ public sealed class GroundGrid
     /// <summary>Whether chunk (cx, cz) is in the grid.</summary>
     public bool Covers(int cx, int cz) => Chunk(cx, cz) >= 0;
 
+    /// <summary>Whether this grid is of the map of <paramref name="tiles"/> (the same tiles object, or the same terrain).</summary>
+    public bool Fits(TerrainTiles tiles) => ReferenceEquals(tiles, _tiles) || tiles.ContentHash() == _tiles.ContentHash();
+
     private int Chunk(int cx, int cz)
     {
         int ci = cx - Cx0, cj = cz - Cz0;

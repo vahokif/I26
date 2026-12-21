@@ -87,7 +87,8 @@ public static class GroundStore
     /// <summary>The grid of this hash for the map of <paramref name="tiles"/>: held, or opened from its packed bytes; null if this machine lacks it or they do not fit.</summary>
     public static GroundGrid? Open(byte[] hash, TerrainTiles tiles)
     {
-        if (Held(hash) is { } g) return g;
+        // a grid held for another map is not this one's, whatever hash it is asked by (its heights are that map's)
+        if (Held(hash) is { } g) return g.Fits(tiles) ? g : null;
         if (FindPacked(hash) is not { } packed) return null;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var opened = GroundGrid.Open(packed, tiles, hash);

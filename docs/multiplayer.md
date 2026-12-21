@@ -1826,7 +1826,10 @@ A client that has the grid (in memory or its cache) says ready at once; one that
 and its payload hashes to the offer's hash), keeps it in its cache and says ready. The loading screen shows "Downloading the host's
 ground: 45% (1100 of 2470 KiB). Esc cancels." (or "Waiting for the host's ground" while a host that has just built it packs it);
 none of it counts against the join's time. The pieces share the map download's rates and queue limit (`--map-rate`, 256 KiB/s a
-client: M05's grid in under 2 s, T01's in 12 s, T02's in 26 s, once; after that the client has it). A grid that fails its check ends the join ("the host's ground failed its check"). A round on the same grid (the same arena
+client: M05's grid in under 2 s, T01's in 12 s, T02's in 26 s, once; after that the client has it). A grid that fails its check ends the join ("the host's ground failed its check"), and so does a download that gets nothing new
+for 90 s ("the host stopped sending its ground"); a server whose grid could not be packed, or asked for it from past its end, turns
+the joiner away rather than send nothing. The seat that follows the download checks the game again: a co-op team that all died
+meanwhile turns the joiner away with the reason ("nobody to join beside right now"). A round on the same grid (the same arena
 again) offers nothing to the players carried into it; another arena offers its own. `JoinAccept.GroundHash` is the grid's hash, and
 the client's mirror stands its prediction on that grid (`TerrainGround.GridHash`, from the accept); `ClientWorld.GroundMismatch`
 still compares it with the grid the mirror got and says so in the log and the console if they differ (a map too big for a grid: the
@@ -2004,7 +2007,11 @@ these are 6, 8, 6 (was 3), 64 and 10. Snapshots go one a tick, so bandwidth foll
     are carried forward.
   - Each tick's `Slack` (the inputs still waiting after it took one, −1 when
     it found none and held the last) goes into that client's snapshot.
-  - Malformed messages are logged and ignored.
+  - Malformed messages are logged and ignored. Anything else a message (or a stray datagram, a connection, a join request) runs
+    into is the server's bug: logged, written to a crash report, and only that peer is dropped (`NetMeleeServer.Faults`); the game
+    goes on. A server that stops on an error all the same (its tick) tells every player so at once (`StoppedReason`). The client
+    likewise logs and reports a message it cannot handle and goes on with the next (`MeleeClient.Faults`). `FuzzTests` hold every
+    message type to it.
 - **Players.**
   - Leaving frees the slot (`SimSession.RemoveDriver`) and takes the car out
     of the world (`MeleeGame.RemovePlayer`).

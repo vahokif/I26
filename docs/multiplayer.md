@@ -1832,7 +1832,8 @@ for 90 s ("the host stopped sending its ground"); a server whose grid could not 
 the joiner away rather than send nothing. The next round's arena gets a grid of its own, made ahead on the
 pool where the server can know it (the standings, a timed rotation's last minute, a map just proposed), so that the round's build
 does not hold the game for the seconds it takes; a co-op campaign's next mission waits for the carried players still downloading
-theirs, as for those still loading. The seat that follows the download checks the game again: a co-op team that all died
+theirs, as for those still loading. A player still downloading when the map changes again, or when that
+round ends, stays in the game and goes on into the next with the others. The seat that follows the download checks the game again: a co-op team that all died
 meanwhile turns the joiner away with the reason ("nobody to join beside right now"). A round on the same grid (the same arena
 again) offers nothing to the players carried into it; another arena offers its own. `JoinAccept.GroundHash` is the grid's hash, and
 the client's mirror stands its prediction on that grid (`TerrainGround.GridHash`, from the accept); `ClientWorld.GroundMismatch`

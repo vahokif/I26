@@ -209,6 +209,38 @@ public class GroundTransferTests(ITestOutputHelper output)
         Assert.Null(server.Fault);
     }
 
+    /// <summary>
+    /// A player in the game who is still downloading the next arena's ground when the map changes again goes on into that one; it was
+    /// turned away with the strangers joining ("the map changed: join again").
+    /// </summary>
+    [Fact]
+    public void APlayerStillDownloadingIsCarriedOnWhenTheMapChangesAgain()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        using var server = new NetMeleeServer(new ServerOptions
+        {
+            Install = install, Arena = "m05", Port = 0, Seed = 1, SmoothTerrain = true, Rounds = true, Rotation = ["m05", "m01", "m09"], MapBytesPerSecond = 64 * 1024,
+        });
+        server.Log += m => output.WriteLine($"[server] {m}");
+        server.Start();
+        using var a = new MeleeClient();
+        a.Log += m => output.WriteLine($"[a] {m}");
+        a.Connect("127.0.0.1", server.Port, "Ann", "vppirna1.vcf");
+        Pump(() => a.State == ClientState.Joined, 3000, a);
+        Assert.Equal(ClientState.Joined, a.State);
+        a.HasGround = _ => false;
+        Assert.True(server.ResetPlaylist("m01") > 0);
+        Pump(() => a.GroundDownload is { Received: > 0 }, 3000, a);
+        Assert.NotNull(a.GroundDownload);
+        // (the control channel does not cut a join short; a passed vote does)
+        server.Invoke(_ => server.PlayAgreedForTests("m09"));
+        a.HasGround = GroundStore.Has;
+        Pump(() => a.State == ClientState.Joined || a.State == ClientState.Disconnected, 3000, a);
+        Assert.Equal((ClientState.Joined, "m09"), (a.State, a.Accept?.Arena));
+        Assert.Equal(1, server.Players);
+        Assert.Null(server.Fault);
+    }
+
     private static void Pump(Func<bool> until, int steps, params MeleeClient[] clients)
     {
         for (int t = 0; t < steps && !until(); t++) { foreach (var c in clients) c.Poll(); Thread.Sleep(10); }

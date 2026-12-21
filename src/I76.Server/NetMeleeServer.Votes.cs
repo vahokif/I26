@@ -262,6 +262,8 @@ public sealed partial class NetMeleeServer
         else Announce($"{passed} {(retry ? "Restarting" : "Now playing")} {Host.MapLabel(Host.Arena)}.");
     }
 
+    internal void PlayAgreedForTests(string target) => PlayAgreed(target, "Vote passed.");
+
     /// <summary>
     /// Each tick: the open vote's count and expiry, the time left announced (<see cref="RoundPlan.Countdown"/>: a time limit's,
     /// and a timed rotation's), and the next map when that runs out. True when the rotation's time is up.

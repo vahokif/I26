@@ -594,6 +594,9 @@ public sealed partial class NetMeleeServer : IDisposable
         _net.DisconnectPeer(w.Peer, d);
     }
 
+    /// <summary>A player of this game on the way into a round that ended meanwhile: the next one takes it along (<see cref="StartRound"/>).</summary>
+    private bool KeepsForNext(Waiting w) => CarriesOn && _joined.ContainsKey(w.Peer.Id);
+
     /// <summary>A client before its seat: asks for the map's files, says it has the map, or leaves.</summary>
     private void ReceiveWaiting(Waiting w, ReadOnlySpan<byte> data)
     {
@@ -621,7 +624,12 @@ public sealed partial class NetMeleeServer : IDisposable
             {
                 var hash = r.Bytes(32);
                 if (!hash.SequenceEqual(offer.Hash)) { Refuse(w, "the map does not match the host's"); return; }
-                if (Host.Over) { Refuse(w, "the melee is over"); return; }
+                if (Host.Over)
+                {
+                    if (KeepsForNext(w)) w.Requested = true;   // (answered: it waits for the round)
+                    else Refuse(w, "the melee is over");
+                    return;
+                }
                 _waiting.Remove(w.Peer.Id);
                 if (w.Requested) { MapDownloads++; Log?.Invoke($"{w.Request.Name} has the map ({w.Sent / 1024} KiB sent)"); }
                 // the ground grid next, if the game has one
@@ -657,7 +665,12 @@ public sealed partial class NetMeleeServer : IDisposable
             {
                 var hash = r.Bytes(32);
                 if (!hash.SequenceEqual(ground.Hash)) { Refuse(w, "the ground does not match the host's"); return; }
-                if (Host.Over) { Refuse(w, "the melee is over"); return; }
+                if (Host.Over)
+                {
+                    if (KeepsForNext(w)) w.Requested = true;   // (answered: it waits for the round)
+                    else Refuse(w, "the melee is over");
+                    return;
+                }
                 _waiting.Remove(w.Peer.Id);
                 if (w.Requested) { GroundDownloads++; Log?.Invoke($"{w.Request.Name} has the ground ({w.Sent / 1024} KiB sent)"); }
                 Seat(w.Peer, w.Request);
@@ -929,6 +942,9 @@ public sealed partial class NetMeleeServer : IDisposable
         ReleaseRaceChat();
         // a round changed before its end (a vote, a timed rotation): a join still fetching the old map is turned away, as
         // at a round's end, before its requests are served from the new map's files
+        // (a player of this game still fetching the last change's ground or map is carried on with the seated, not turned away)
+        var between = _waiting.Values.Where(w => _joined.ContainsKey(w.Peer.Id)).ToList();
+        foreach (var w in between) _waiting.Remove(w.Peer.Id);
         foreach (var w in _waiting.Values.ToList()) Refuse(w, "the map changed: join again");
         var carried = _byPeer.Values.OrderBy(s => s.Slot).ToList();
         old.Log -= _hostLog;
@@ -947,30 +963,33 @@ public sealed partial class NetMeleeServer : IDisposable
         _previousMatchLeft = TimeSpan.MaxValue;
         bool changed = !RoundPlan.Normalize(next.Arena).Equals(RoundPlan.Normalize(old.Arena), StringComparison.OrdinalIgnoreCase);
         if (changed || !again) MapChanged();
-        Log?.Invoke($"round {Round + 1}: {next.Arena}, {carried.Count} players carry on");
+        Log?.Invoke($"round {Round + 1}: {next.Arena}, {carried.Count + between.Count} players carry on");
         // a co-op campaign's next mission (or a vote's) waits for its carried players to load, then plays its briefing
-        if (next.Mode is CoopMode coop && carried.Count > 0)
+        if (next.Mode is CoopMode coop && carried.Count + between.Count > 0)
         {
-            var crew = carried.Select(s => ((NetPeer)s.Connection!).Id).ToHashSet();
+            var crew = carried.Select(s => ((NetPeer)s.Connection!).Id).Concat(between.Select(w => w.Peer.Id)).ToHashSet();
             coop.CarriedOver(() => [.. _waiting.Values.Where(w => crew.Contains(w.Peer.Id)).Select(w => w.Request.Name)]);
         }
         // a co-op game nobody is left in gathers its players in the lobby again
-        if (next.Mode is CoopMode && carried.Count == 0 && Options.Lobby) _lobbyOpen = true;
+        if (next.Mode is CoopMode && carried.Count + between.Count == 0 && Options.Lobby) _lobbyOpen = true;
         // every seat is dealt before any accept is written (each accept names every seat's car), as the co-op lobby's start
         var seated = new List<(NetPeer Peer, Seat Seat)>();
         bool sameGround = next.Ground is { } ng && old.Ground is { } og && ng.Hash.AsSpan().SequenceEqual(og.Hash);
-        foreach (var s in carried)
+        var crossing = carried.Select(s =>
         {
             var peer = (NetPeer)s.Connection!;
             var j = _joined.GetValueOrDefault(peer.Id) ?? new JoinRequest(Protocol.Version, s.Name, s.Actor.CarFile, (byte)s.Actor.Team, []);
             // the team it had (CTF may have dealt it one), not the one it first asked for
-            j = j with { Team = (byte)s.Actor.Team, Paint = s.Actor.Car.Paint?.ToBytes() };
+            return (Peer: peer, Join: j with { Team = (byte)s.Actor.Team, Paint = s.Actor.Car.Paint?.ToBytes() }, Seated: true);
+        }).Concat(between.Select(w => (Peer: w.Peer, Join: w.Request, Seated: false))).ToList();
+        foreach (var (peer, j, wasSeated) in crossing)
+        {
             _msg.Clear();
             _msg.U8((byte)MsgType.NextRound);
             _msg.Str(next.Arena);
             peer.Send(_msg.Span, DeliveryMethod.ReliableOrdered);
             // a custom map's files, or the ground grid unless it is the round before's (a client that has it is seated after one round trip)
-            if (!Offer(peer, j, sameGround))
+            if (!Offer(peer, j, sameGround && wasSeated))
             {
                 var seat = SeatIn(peer, j);
                 seat.CarriedAcceptAt = Now;
@@ -1036,7 +1055,7 @@ public sealed partial class NetMeleeServer : IDisposable
         if (events.OfType<GameOverEvent>().Any())
         {
             OverAt = Now;
-            foreach (var w in _waiting.Values.ToList()) Refuse(w, "the melee is over");
+            foreach (var w in _waiting.Values.ToList()) if (!KeepsForNext(w)) Refuse(w, "the melee is over");
             foreach (var i in _invites) Turn(i.Peer, "the melee is over");
             _invites.Clear();
         }

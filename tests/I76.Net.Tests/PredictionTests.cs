@@ -43,6 +43,45 @@ public class PredictionTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     /// <summary>
+    /// A predicted tick that goes wrong (a pose of NaNs) is gone with the next snapshot: it stayed in the drawn correction, whose
+    /// comparisons a NaN passes, and the own car and the camera on it were drawn at NaN until the next respawn.
+    /// </summary>
+    [Fact]
+    public void APredictedTickGoneWrongIsPutRightByTheNextSnapshot()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        var host = new MeleeHost(new ServerOptions { Install = install, Arena = "m01", Seed = 7 });
+        var seat = host.Join("a", "vppirna1.vcf", 0);
+        var mirror = new ClientWorld(HostTests.Mirror("m01"), host.AcceptFor(seat));
+        var client = new MeleeClient();
+        var predictor = new OwnCarPredictor(mirror, client);
+        bool Drawn()
+        {
+            predictor.Smooth(0.02);
+            var (rot, pos) = predictor.Pose(0.5f);
+            return float.IsFinite(rot.Forward.X + rot.Up.Y + rot.Right.Z) && double.IsFinite(pos.X + pos.Y + pos.Z);
+        }
+        for (uint t = 1; t <= 40; t++)
+        {
+            var input = Script(t);
+            seat.Inputs.Add(new InputMessage(t, [input]));
+            host.Step();
+            host.TakeEvents();
+            if (t is 20 or 30)
+            {
+                var car = mirror.Own!.Vehicle;
+                if (t == 20) car.Rot = new I76.Sim.Math.Rows(new Vector3(float.NaN), new Vector3(float.NaN), new Vector3(float.NaN));
+                else car.Pos = new I76.Sim.Math.Double3(double.NaN, 0, 0);
+            }
+            predictor.Step(t, input);
+            client.Inject(Through(host, seat));
+            predictor.Reconcile();
+            Assert.True(Drawn(), $"tick {t}: the car is drawn at NaN");
+        }
+        Assert.InRange(predictor.Offset, 0, 0.5f);
+    }
+
+    /// <summary>
     /// The server's car and the client's prediction of it, stepped with the same inputs, are the same car bit for
     /// bit at every acked tick: with the snapshots coming at once, and coming 6 ticks late (each one restored and the
     /// six inputs since stepped again), over a minute of the scripted drive.

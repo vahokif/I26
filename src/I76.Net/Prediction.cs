@@ -233,7 +233,9 @@ public sealed class OwnCarPredictor
         var qa = ToQuat(Rot);
         float angle = 2 * DetMath.Acos(Math.Clamp(MathF.Abs(Quaternion.Dot(qb, qa)), 0f, 1f));
         LastCorrection = wasReady ? d.Length() : 0;
-        if (!wasReady || gen != car.NetGeneration || d.Length() > SnapDistance || angle > SnapRadians)
+        // (asked so that a NaN snaps: a predicted tick that went wrong, taken into the drawn correction, never decayed, and the player's
+        // car, camera and the cars near it were drawn at NaN until the next respawn though the server had put the car right)
+        if (!wasReady || gen != car.NetGeneration || !(d.Length() <= SnapDistance) || !(angle <= SnapRadians))
         {
             if (wasReady) Snaps++;
             _posOffset = Vector3.Zero;

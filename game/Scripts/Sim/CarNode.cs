@@ -1079,6 +1079,8 @@ public partial class CarNode : Node3D
         return new Rows(Turn(rows.Right), Turn(rows.Up), Turn(rows.Forward));
     }
 
+    private bool _badPoseSaid;
+
     /// <summary>Draw at alpha between the previous and current step, relative to the floating origin.</summary>
     public void Place(float alpha, System.Numerics.Vector3 origin)
     {
@@ -1089,6 +1091,16 @@ public partial class CarNode : Node3D
             System.Numerics.Vector3.Lerp(_prevRot.Right, _rot.Right, alpha),
             System.Numerics.Vector3.Lerp(_prevRot.Up, _rot.Up, alpha),
             System.Numerics.Vector3.Lerp(_prevRot.Forward, _rot.Forward, alpha)).Orthonormalized();
+        // a pose that is no pose never reaches the engine (the camera follows the car: its culling and sound worked on NaNs): the last one stands
+        var (ax, ay, az) = live is { } at ? (at.Pos.X, at.Pos.Y, at.Pos.Z) : (Lerp(_prevPos.X, _pos.X), Lerp(_prevPos.Y, _pos.Y), Lerp(_prevPos.Z, _pos.Z));
+        var sum = rows.Right + rows.Up + rows.Forward;
+        if (!double.IsFinite(ax + ay + az + sum.X + sum.Y + sum.Z + origin.X + origin.Y + origin.Z))
+        {
+            if (!_badPoseSaid)
+                GD.PrintErr($"car {Name}: no pose to draw it in ({(live is null ? "between ticks" : "live")}, alpha {alpha}, {ax:0.0}, {ay:0.0}, {az:0.0}, {rows}, from {_prevRot} to {_rot}, origin {origin}, sim at {Sim.Pos} {Sim.Rot} velocity {Sim.Vel}, turning {Sim.AngVel})");
+            _badPoseSaid = true;
+            return;
+        }
         if (far && live is null) rows = FarRows(rows);
         else _farHeading = null;
         for (int ti = 0; ti < _turrets.Count && ti < _aimCur.Length; ti++)

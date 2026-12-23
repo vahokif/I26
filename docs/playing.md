@@ -111,7 +111,10 @@ log starts with the version, the system, the graphics card and driver, the rende
 the game meets an error it cannot go on from, or one a network game's server or a background job ran into, it also
 writes `crash-<date and time>.txt` beside them: the error, what the game was doing (the mission or arena, host or
 client, the players) and the log's last lines (the newest ten are kept). If the game closed unexpectedly, the main menu
-says so at the next start, with a button that opens the folder.
+says so at the next start, with a button that opens the folder and one, Report on GitHub, that opens a new issue in your
+browser with the error filled in and puts the full report on the clipboard, to paste into it. Nothing is sent until you
+submit the page (it needs a GitHub account). Your home folder's name and network addresses are taken out of it (not out of a file you attach
+yourself); player names stay.
 
 For a bug report, send the `crash-` file if there is one and the log of the run it happened in (after a restart that is
 the newest `godot<date>.log`, not `godot.log`), and say what you were doing: the mission or arena, single player or

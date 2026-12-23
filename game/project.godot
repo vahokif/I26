@@ -24,6 +24,7 @@ driver/enable_input=false
 
 [debug]
 
+settings/crash_handler/message="Please report this I26 crash at https://github.com/vahokif/I26/issues with this log (docs/playing.md, Logs and bug reports)."
 file_logging/enable_file_logging=false
 file_logging/enable_file_logging.pc=true
 file_logging/max_log_files=20

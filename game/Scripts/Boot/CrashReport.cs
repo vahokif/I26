@@ -95,9 +95,9 @@ public static partial class CrashReport
     public static string? NoticeText => Previous is not { } p ? null
         : (p.Crashed ? "I26 closed unexpectedly last time." : "I26 recorded an error last time.")
           + $" The log is in {Folder}" + (p.Report is { } r ? $" (crash report {System.IO.Path.GetFileName(r)})" : p.Log is { } l ? $" ({System.IO.Path.GetFileName(l)})" : "")
-          + ". Please send it with a bug report.";
+          + ".";
 
-    /// <summary>The notice for the main menu's corner: the line, a button that opens the folder and one that dismisses it.</summary>
+    /// <summary>The notice for the main menu's corner: the line, a button that starts a GitHub issue from the report (<see cref="IssueReport"/>), one that opens the folder and one that dismisses it.</summary>
     public static Control? Notice()
     {
         if (NoticeText is not { } text) return null;
@@ -109,6 +109,22 @@ public static partial class CrashReport
         var label = new Label { Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         label.AddThemeFontSizeOverride("font_size", 13);
         row.AddChild(label);
+        if (Previous is { } p && IssueReport.From(p) is { } issue)
+        {
+            var send = new Button { Text = "Report on GitHub", FocusMode = Control.FocusModeEnum.None };
+            send.Pressed += () =>
+            {
+                DisplayServer.ClipboardSet(issue.Full);
+                bool copied = DisplayServer.ClipboardGet().StartsWith("<details>", StringComparison.Ordinal);   // a system may refuse it (Wayland, without a click of the player's)
+                string how = copied ? "paste the full report into it (Ctrl+V, it is on your clipboard)"
+                    : $"drag {System.IO.Path.GetFileName(p.Report ?? p.Log)} into it from the logs folder (Open folder)";
+                var err = OS.ShellOpen(issue.Url());
+                label.Text = err == Error.Ok
+                    ? $"A new issue is open in your browser: {how}, check it and submit it. The issue is public; player names in the log are left in."
+                    : $"The browser could not be opened ({err}). Start an issue at {IssueReport.NewIssue}, then {how}.";
+            };
+            row.AddChild(send);
+        }
         var open = new Button { Text = "Open folder", FocusMode = Control.FocusModeEnum.None };
         open.Pressed += () => OS.ShellOpen(Folder);
         row.AddChild(open);

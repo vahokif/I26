@@ -3,6 +3,7 @@ using I76.Formats.Assembly;
 using I76.Formats.Bwd2;
 using I76.Formats.Festive;
 using I76.Formats.Geo;
+using I76.Formats.Mission;
 using I76.Formats.Vfs;
 using I76.Sim.Math;
 using I76.Sim.Rng;
@@ -44,6 +45,30 @@ public class ChristmasTests
         Assert.True(Christmas.Unlocked(Christmas.ForcedBy("1"), typed: false, d));
         Assert.False(Christmas.Unlocked(Christmas.ForcedBy("0"), typed: true, d));
         Assert.Null(Christmas.ForcedBy(""));
+    }
+
+    [Theory]
+    [InlineData("tp181sw6.MAP", true)]
+    [InlineData("tp191sr6.map", true)]
+    [InlineData("tt081sd_.map", true)]
+    [InlineData("tp041db6.map", false)]
+    [InlineData("tt031sd_.map", false)]
+    [InlineData("tm151as_.map", false)]
+    [InlineData("mine.map", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void ASnowMapIsKnownByItsGround(string? ground, bool snow) => Assert.Equal(snow, Christmas.IsSnowGround(ground));
+
+    [Fact]
+    public void TheShippedSnowMaps()
+    {
+        foreach (var vfs in Installs())
+        {
+            var install = vfs.Install;
+            var snow = MissionTitles.Stock(install).Select(m => m.Stem.ToLowerInvariant()).Distinct()
+                .Where(m => install.FindMission(m) is { } path && Christmas.IsSnowGround(WorldSettings.Read(new MissionFile(path))?.Ground)).Order().ToList();
+            Assert.Equal(install.IsNitro ? ["n02", "n05", "n14", "n24", "n31", "n40", "n44", "n46", "n64", "p10", "p18"] : ["m14"], snow);
+        }
     }
 
     [Fact]

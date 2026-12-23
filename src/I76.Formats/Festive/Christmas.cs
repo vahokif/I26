@@ -68,6 +68,13 @@ public static partial class Christmas
 
     public static bool? ForcedBy(string? value) => value switch { "1" => true, "0" => false, _ => null };
 
+    /// <summary>
+    /// Whether a map's ground is snow, by its own data: WDEF's ground texture, whose name says its kind (letters 6-7: sw snow, sr snow on
+    /// rock), or the 8-bit data's twin of the snow, tt08. A community map on the game's snow is one too.
+    /// </summary>
+    public static bool IsSnowGround(string? ground) =>
+        Vegetation.Biomes.FamilyKind(ground) is "sw" or "sr" || (ground?.Trim().StartsWith("tt08", StringComparison.OrdinalIgnoreCase) ?? false);
+
     /// <summary>What a player types on the main menu to bring them out at any other time.</summary>
     public const string Password = "HOHOHO";
 }

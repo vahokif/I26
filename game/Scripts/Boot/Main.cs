@@ -1169,6 +1169,9 @@ public partial class Main : Node3D
         var damageView = new DamageView { Damage = setup.Damage, Origin = () => _origin, Builder = _builder, Cars = carNodes, PlacementOf = setup.PlacementOf, LinksOf = setup.LinksOf, Audio = audio, Ground = setup.Ground, Name = "Damage", Wrecks = _ahead?.Wrecks };
         AddChild(damageView);
         _damageView = damageView;
+        // the Christmas extras' falling snow, where the ground is snow (docs/hidden-content.md §7)
+        if (I76.Game.Shell.ChristmasUnlock.On && I76.Formats.Festive.Christmas.IsSnowGround(_builder!.Settings?.Ground))
+            AddChild(new Snowfall { Name = "Snowfall", Origin = () => _origin, Modern = () => !_mode1997, Statics = setup.Statics, SceneLight = Mathf.Clamp(_builder.Light.Intensity * 1.5f, 0.25f, 1f) });
         MissionBuilder.Trace("spawn: damage view");
         if (_car is { } warm) damageView.Prewarm(warm);
         MissionBuilder.Trace("spawn: car prewarmed");

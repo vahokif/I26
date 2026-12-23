@@ -21,8 +21,8 @@ public class WeaponTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.All(mg.GunPoints, g => Assert.NotNull(g));
         Assert.Contains(mg.Geometry, n => n.Name == "GMLP11GN");
         int n = 0;
-        // the shipped ones (the port's restored cut weapons are made in memory: CutWeapons)
-        foreach (var name in TestInstall.Vfs.Names.Where(x => x.EndsWith(".gdf", StringComparison.OrdinalIgnoreCase) && !CutWeapons.Is(x)).Order())
+        // the shipped ones (the port's restored cut weapons and Christmas ones are made in memory: CutWeapons, Festive.Christmas)
+        foreach (var name in TestInstall.Vfs.Names.Where(x => x.EndsWith(".gdf", StringComparison.OrdinalIgnoreCase) && !CutWeapons.Is(x) && !I76.Formats.Festive.Christmas.IsWeapon(x)).Order())
         {
             var g = Gdf(name);
             Assert.NotNull(g.Ordnance);

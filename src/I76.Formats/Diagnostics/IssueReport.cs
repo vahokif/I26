@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -13,7 +12,7 @@ namespace I76.Formats.Diagnostics;
 /// page can fill in the title and the text but not attach a file, and a link can only be so long, so the page gets what matters most
 /// (<see cref="Url"/>: the build, the machine, the error and its first frames) and the whole report goes on the clipboard
 /// (<see cref="Full"/>) for the player to paste under it. Nothing is sent: the player reads the page and submits it, or not.
-/// The issue is public, so home folders and network addresses are taken out (<see cref="Scrub"/>).
+/// The issue is public, so home folders and network addresses are taken out (<see cref="LogPrivacy"/>).
 /// </summary>
 public sealed partial record IssueReport(string Title, string Excerpt, string Full)
 {
@@ -36,7 +35,7 @@ public sealed partial record IssueReport(string Title, string Excerpt, string Fu
     /// <summary>The issue for a crash report's or a log's text.</summary>
     public static IssueReport Make(string text, bool report, bool crashed, string? home)
     {
-        text = Scrub(text.ReplaceLineEndings("\n"), home);
+        text = LogPrivacy.Scrub(text.ReplaceLineEndings("\n"), home);
         var excerpt = report ? ReportExcerpt(text) : LogExcerpt(text);
         string? error = report ? excerpt.SkipWhile(l => l != "exception:").Skip(1).FirstOrDefault(l => l.Length > 0)
             : excerpt.FirstOrDefault(l => l.StartsWith("handle_crash:", StringComparison.Ordinal))?["handle_crash:".Length..].Trim();
@@ -95,17 +94,6 @@ public sealed partial record IssueReport(string Title, string Excerpt, string Fu
             .Select(l => SourceFolder().Replace(l, "$1"))
             .Select(l => l.Length > 300 ? l[..Cut(l, 300)] + "…" : l)];
 
-    /// <summary>Home folders and network addresses out of a text that goes public.</summary>
-    public static string Scrub(string text, string? home)
-    {
-        if (home is { Length: > 3 })
-            foreach (var h in new[] { home, home.Replace('\\', '/') }.Distinct())
-                text = text.Replace(h, "~", StringComparison.OrdinalIgnoreCase);
-        text = HomeFolder().Replace(text, "$1[user]");
-        text = V4().Replace(text, m => IPAddress.TryParse(m.Value, out _) ? "[address]" : m.Value);
-        return V6().Replace(text, m => m.Value.Count(c => c == ':') > 2 && IPAddress.TryParse(m.Value, out _) ? "[address]" : m.Value);
-    }
-
     /// <summary>A cut at <paramref name="at"/> that does not split a surrogate pair (half of one cannot go into a link).</summary>
     private static int Cut(string s, int at) => at > 0 && at < s.Length && char.IsLowSurrogate(s[at]) ? at - 1 : at;
 
@@ -127,7 +115,4 @@ public sealed partial record IssueReport(string Title, string Excerpt, string Fu
     }
 
     [GeneratedRegex(@"(?:[A-Za-z]:|~)?[\\/][^:()\n]*[\\/]([^\\/:()\n]+:(?:line )?\d+)")] private static partial Regex SourceFolder();
-    [GeneratedRegex(@"((?:[A-Za-z]:)?[\\/](?:Users|home)[\\/])[^\\/\n:""']+", RegexOptions.IgnoreCase)] private static partial Regex HomeFolder();
-    [GeneratedRegex(@"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.]*\w)")] private static partial Regex V4();
-    [GeneratedRegex(@"(?<![\w:])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![\w:])")] private static partial Regex V6();
 }

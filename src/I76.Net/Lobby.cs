@@ -37,6 +37,7 @@ public sealed record LobbyState(string Mission, byte Max, byte You, byte Host, b
         if (n > Protocol.MaxCoopSeats) throw new WireException($"lobby of {n}");
         var l = new List<LobbyMember>(n);
         for (int i = 0; i < n; i++) l.Add(new LobbyMember(r.U8(), r.Str(), r.Str(), r.Bool()));
+        foreach (var m in l) I76.Formats.Diagnostics.LogPrivacy.Learn(m.Name);
         return new LobbyState(mission, max, you, host, auto, l, r.Str());
     }
 }

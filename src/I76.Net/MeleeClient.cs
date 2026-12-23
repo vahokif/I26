@@ -258,6 +258,7 @@ public sealed partial class MeleeClient : IDisposable
 
     private static NetDataWriter JoinData(string name, string car, byte team, byte[]? config, string password = "", byte[]? paint = null)
     {
+        I76.Formats.Diagnostics.LogPrivacy.Learn(name);   // this player's own
         var w = new NetDataWriter();
         var nw = new NetWriter();
         new JoinRequest(Protocol.Version, name, car, team, config ?? [], password, paint).Write(nw);

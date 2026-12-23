@@ -42,7 +42,7 @@ wait $hp || rc=$?
 wait $jp || rc=$?
 check() { if grep -q "$2" "$out/$1.log"; then echo "ok   $1: $3"; else echo "FAIL $1: $3 (no \"$2\" in $1.log)"; rc=1; fi; }
 check host "listen server: m05" "hosted Slick Track on its own listen server"
-check host "\[server\] join: Jade" "the joiner came in"
+check host "\[server\] join: Player [0-9]* in slot 1" "the joiner came in"
 check join "network: joining" "found the game and joined it"
 check join "joined as slot 1" "was given the second seat"
 check host "net test: 2 players" "saw both players"

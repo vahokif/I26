@@ -34,7 +34,7 @@ public partial class NetSession : Node
         if (Server?.Fault is { } fault && !_faultSaid)
         {
             _faultSaid = true;
-            GD.PrintErr($"listen server: stopped on an error: {fault.GetType().Name}: {fault.Message}");
+            NetLog.PrintErr($"listen server: stopped on an error: {fault.GetType().Name}: {fault.Message}");
         }
     }
 
@@ -67,10 +67,10 @@ public partial class NetSession : Node
     public async System.Threading.Tasks.Task<NetMeleeServer> Host(ServerOptions o)
     {
         Server = await System.Threading.Tasks.Task.Run(() => new NetMeleeServer(o));
-        Server.Log += m => GD.Print($"[server] {m}");
+        Server.Log += m => NetLog.Print($"[server] {m}");
         Server.Start();
-        GD.Print($"listen server: {o.Arena} on UDP {Server.Port}");
-        if (o.Kind != I76.Sim.Missions.MeleeKind.Combat || o.Goal != I76.Sim.Missions.MeleeGoal.None) GD.Print($"listen server: {o.Kind}, goal {o.Goal} {o.GoalValue}, {o.CtfTeams} teams");
+        NetLog.Print($"listen server: {o.Arena} on UDP {Server.Port}");
+        if (o.Kind != I76.Sim.Missions.MeleeKind.Combat || o.Goal != I76.Sim.Missions.MeleeGoal.None) NetLog.Print($"listen server: {o.Kind}, goal {o.Goal} {o.GoalValue}, {o.CtfTeams} teams");
         return Server;
     }
 
@@ -90,10 +90,10 @@ public partial class NetSession : Node
             int jitter = parts.Length > 2 ? int.Parse(parts[2]) : ms / 10;
             var addr = System.Net.Dns.GetHostAddresses(host).First(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork);
             _lag = new LagProxy(new System.Net.IPEndPoint(addr, port), ms, loss, jitterMs: jitter);
-            GD.Print($"network: through a lag proxy, {ms} ms ±{jitter} each way, {loss}% lost");
+            NetLog.Print($"network: through a lag proxy, {ms} ms ±{jitter} each way, {loss}% lost");
             (host, port) = ("127.0.0.1", _lag.Port);
         }
-        _joinedTo = $"{host}:{port}";
+        _joinedTo = $"{NetLog.Host(host)}:{port}";
         Client.Connect(host, port, name, car, (byte)team, config, password, paint);
     }
 
@@ -101,8 +101,8 @@ public partial class NetSession : Node
     public void JoinVia(string server, int serverPort, I76.Net.Anet.AnetSession game, string name, string car, int team, byte[]? config = null, string password = "",
         IReadOnlyList<(string Host, int Port)>? checkServers = null, byte[]? paint = null)
     {
-        if (!_logging) { _logging = true; Client.Log += m => GD.Print($"network: {m}"); }
-        _joinedTo = $"{game.Name} via {server}:{serverPort}";
+        if (!_logging) { _logging = true; Client.Log += m => NetLog.Print($"network: {m}"); }
+        _joinedTo = $"a listed game via {server}:{serverPort}";
         Client.ConnectVia(server, serverPort, game, name, car, (byte)team, config, password: password, checkServers: checkServers, paint: paint);
     }
 
@@ -113,8 +113,8 @@ public partial class NetSession : Node
     public void EnableMigration(string install, bool spectatorFeed)
     {
         if (Standby is not null) return;
-        if (!_logging) { _logging = true; Client.Log += m => GD.Print($"network: {m}"); }
-        Standby = new MigrationStandby(install, m => GD.Print($"[server] {m}")) { SpectatorFeed = spectatorFeed };
+        if (!_logging) { _logging = true; Client.Log += m => NetLog.Print($"network: {m}"); }
+        Standby = new MigrationStandby(install, m => NetLog.Print($"[server] {m}")) { SpectatorFeed = spectatorFeed };
         Client.CanHost = true;
         Client.Standby = Standby;
         Client.HostTakenOver += () =>
@@ -123,7 +123,7 @@ public partial class NetSession : Node
             Server?.Dispose();
             Server = s;
             TookOver = true;
-            GD.Print($"network: this game took over as host, on UDP {s.Port}");
+            NetLog.Print($"network: this game took over as host, on UDP {s.Port}");
         };
     }
 

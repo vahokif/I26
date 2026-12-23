@@ -130,7 +130,7 @@ public sealed class AnetClient : IDisposable
     {
         if (State != AnetState.Online || _link is null) return false;
         _link.Send(AnetWire.IndirectJoinPacket(s.Subkey()), _clock());
-        Log?.Invoke($"{Name}: asked to be introduced to \"{s.Name}\" at {s.Master}");
+        Log?.Invoke($"{Name}: asked to be introduced to the game at {s.Master}");
         return true;
     }
 

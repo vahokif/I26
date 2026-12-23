@@ -109,7 +109,9 @@ public sealed partial class NetMeleeServer
     private static string CleanName(string name)
     {
         string n = new string(name.Where(c => !char.IsControl(c)).ToArray()).Trim();
-        return n.Length > Protocol.MaxName ? n[..Protocol.MaxName].Trim() : n;
+        if (n.Length > Protocol.MaxName) n = n[..Protocol.MaxName].Trim();
+        I76.Formats.Diagnostics.LogPrivacy.Learn(n);
+        return n;
     }
 
     private void SendLobby()

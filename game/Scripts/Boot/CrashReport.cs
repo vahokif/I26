@@ -64,6 +64,7 @@ public static partial class CrashReport
                 if (path is not null) try { GD.PrintErr($"I26: unobserved task exception, report {path}: {a.Exception?.GetBaseException().Message}"); } catch (Exception) { }
             };
             Previous = log.Begin();
+            Task.Run(() => log.CleanOldLogs());   // before a player attaches one to a public issue
             tree.Root.CallDeferred(Node.MethodName.AddChild, new CleanExit { Name = "CrashReportExit" });
         }
         catch (Exception e) { GD.PrintErr($"crash reports off: {e.Message}"); }
@@ -120,7 +121,7 @@ public static partial class CrashReport
                     : $"drag {System.IO.Path.GetFileName(p.Report ?? p.Log)} into it from the logs folder (Open folder)";
                 var err = OS.ShellOpen(issue.Url());
                 label.Text = err == Error.Ok
-                    ? $"A new issue is open in your browser: {how}, check it and submit it. The issue is public; player names in the log are left in."
+                    ? $"A new issue is open in your browser: {how}, check it and submit it. The issue is public; names, addresses and chat are taken out of the log."
                     : $"The browser could not be opened ({err}). Start an issue at {IssueReport.NewIssue}, then {how}.";
             };
             row.AddChild(send);

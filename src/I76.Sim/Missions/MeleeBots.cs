@@ -701,7 +701,7 @@ public enum BotSkill : byte { Easy, Normal, Hard }
 public static class BotNames
 {
     /// <summary>What marks a bot's name on the scoreboard and in the feed (no protocol field: the name carries it).</summary>
-    public const string Suffix = " (bot)";
+    public const string Suffix = I76.Formats.Diagnostics.LogPrivacy.BotSuffix;
 
     public static bool IsBot(string name) => name.EndsWith(Suffix, StringComparison.Ordinal);
 }

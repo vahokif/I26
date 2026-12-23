@@ -298,13 +298,13 @@ public partial class NetHud : CanvasLayer
     /// <summary>A console line of the server's or the port's own (no parts): the "***" lines, the reconfigure answers.</summary>
     public void Say(string s, FeedKind kind = FeedKind.Notice)
     {
-        GD.Print($"[melee] {s}");
+        NetLog.Print($"[melee] {s}");
         _feed.Add(new FeedEntry(kind, s, _t));
     }
 
     private void Line(FeedEntry e)
     {
-        GD.Print($"[melee] {e.Text}");
+        NetLog.Print($"[melee] {e.Text}");
         _feed.Add(e);
     }
 
@@ -371,11 +371,11 @@ public partial class NetHud : CanvasLayer
             }
             // a co-op mission's end is the game's own (the outro, the end menu): no standings over it
             case GameOverEvent when Coop: Decided = true; _lock.Close(); break;
-            case MissionEndEvent me: Decided = true; GD.Print($"[co-op] the mission is {(me.Won ? "won" : "failed")}{(me.Text.Length > 0 ? ": " + me.Text : "")}"); break;
+            case MissionEndEvent me: Decided = true; NetLog.Print($"[co-op] the mission is {(me.Won ? "won" : "failed")}{(me.Text.Length > 0 ? ": " + me.Text : "")}"); break;
             // the script's presentation is the game's HUD's (the radio, the notepad); the log says what came
-            case RadioEvent r: GD.Print($"[co-op] radio: {r.Sound}"); break;
-            case ObjectiveEvent o: GD.Print($"[co-op] objective {o.Number}: {Objectives.Describe(o.Flags)}"); break;
-            case MovieEvent mv: GD.Print($"[co-op] movie: {mv.Name}"); break;
+            case RadioEvent r: NetLog.Print($"[co-op] radio: {r.Sound}"); break;
+            case ObjectiveEvent o: NetLog.Print($"[co-op] objective {o.Number}: {Objectives.Describe(o.Flags)}"); break;
+            case MovieEvent mv: NetLog.Print($"[co-op] movie: {mv.Name}"); break;
             case GameOverEvent g: _lock.Close(); _final = g.Standings; if (g.NextRoundSeconds > 0) _nextRound = _t + g.NextRoundSeconds; break;
         }
     }
@@ -490,7 +490,7 @@ public partial class NetHud : CanvasLayer
                 : "prediction: off";
         if (HostStatus?.Invoke() is { } hs)
         {
-            if (hs != _hostStatus) { _hostStatus = hs; GD.Print($"[melee] {hs}"); }
+            if (hs != _hostStatus) { _hostStatus = hs; NetLog.Print($"[melee] {hs}"); }
             f.HostStatus = hs;
         }
         // a co-op lobby's start held for the games still loading: whom it waits for, until the server's tick moves on (#196)

@@ -1,3 +1,4 @@
+using I76.Formats.Diagnostics;
 using I76.Sim.Missions;
 using I76.Sim.Session;
 
@@ -274,6 +275,7 @@ public sealed record JoinRequest(ushort Version, string Name, string Car, byte T
         if (r.Str() != Protocol.Magic) throw new WireException("not an I76 join request");
         ushort version = r.U16();
         string name = r.Str(), car = r.Str();
+        LogPrivacy.Learn(name);
         byte team = r.U8();
         var config = r.BlobU16();
         var j = new JoinRequest(version, name, car, team, config, r.Remaining > 0 ? r.Str() : "");
@@ -288,7 +290,14 @@ public sealed record CarInfo(int Serial, string Def, sbyte Owner, byte Team, str
 {
     /// <summary>Vcf: the car file itself when it is not one every install has (a player's own variant), else empty.</summary>
     public void Write(NetWriter w) { w.VarU((uint)Serial); w.Str(Def); w.I8(Owner); w.U8(Team); w.Str(Name); w.BlobU16(Vcf ?? []); w.BlobU16(Paint ?? []); }   // protocol 17: the paint
-    public static CarInfo Read(ref NetReader r) => new((int)r.VarU(), r.Str(), r.I8(), r.U8(), r.Str(), r.BlobU16() is { Length: > 0 } b ? b : null, r.BlobU16() is { Length: > 0 } pb ? pb : null);
+    public static CarInfo Read(ref NetReader r)
+    {
+        var c = ReadAll(ref r);
+        if (c.Owner >= 0) LogPrivacy.Learn(c.Name);
+        return c;
+    }
+
+    private static CarInfo ReadAll(ref NetReader r) => new((int)r.VarU(), r.Str(), r.I8(), r.U8(), r.Str(), r.BlobU16() is { Length: > 0 } b ? b : null, r.BlobU16() is { Length: > 0 } pb ? pb : null);
 }
 
 /// <summary>
@@ -591,7 +600,7 @@ public sealed record Scoreboard(uint Tick, float Clock, IReadOnlyList<PlayerRow>
             byte slot = r.U8();
             int m = r.U8();
             var p = board.GetValueOrDefault(slot) ?? new PlayerRow(slot, "", 0, 0, 0, 0, 0, 0, false);
-            if ((m & 1) != 0) p = p with { Name = r.Str() };
+            if ((m & 1) != 0) { p = p with { Name = r.Str() }; LogPrivacy.Learn(p.Name); }
             if ((m & 2) != 0) p = p with { Team = r.U8() };
             if ((m & 4) != 0) p = p with { Score = r.VarI() };
             if ((m & 8) != 0) p = p with { Kills = (int)r.VarU() };

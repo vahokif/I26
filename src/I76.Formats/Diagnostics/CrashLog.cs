@@ -87,7 +87,7 @@ public sealed class CrashLog
             var now = DateTime.Now;
             string path = Path.Combine(Dir, $"crash-{now:yyyy-MM-ddTHH.mm.ss}.txt");
             for (int n = 2; File.Exists(path) && n < 100; n++) path = Path.Combine(Dir, $"crash-{now:yyyy-MM-ddTHH.mm.ss}-{n}.txt");
-            File.WriteAllText(path, text);
+            File.WriteAllText(path, LogPrivacy.Clean(text));
             Prune();
             lock (_lock) if (_marker is not null) TryAppend(_marker, $"report={Path.GetFileName(path)}\n");
             return path;
@@ -192,6 +192,17 @@ public sealed class CrashLog
             catch (Exception) { }
             _marker = null;
         }
+    }
+
+    /// <summary>
+    /// The logs of the runs before cleaned of folders and addresses (<see cref="LogPrivacy.CleanOldLogs"/>), after <see cref="Begin"/>.
+    /// Not while another copy of the game runs on this folder: Godot may have moved the log that copy still writes.
+    /// </summary>
+    public int CleanOldLogs(string? home = null)
+    {
+        try { if (Directory.GetFiles(Dir, "running-*.txt").Any(f => Path.GetFileName(f) != $"running-{_pid}.txt")) return 0; }
+        catch (Exception) { return 0; }
+        return LogPrivacy.CleanOldLogs(Dir, home);
     }
 
     private static void TryAppend(string path, string text)

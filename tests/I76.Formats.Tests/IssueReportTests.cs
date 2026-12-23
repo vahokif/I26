@@ -43,7 +43,6 @@ public class IssueReportTests
                 Assert.DoesNotContain("2001:db8", s);
             }
         }
-        Assert.Equal("/home/[user]/games at 12:34:56, 1.4.312, std::x, [address]:80", IssueReport.Scrub("/home/jane/games at 12:34:56, 1.4.312, std::x, 10.0.0.2:80", null));
     }
 
     [Theory]

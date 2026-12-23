@@ -53,7 +53,7 @@ public partial class Main
         _loading = true;
         string host = "the server";
         int port = 0;
-        if (carried) GD.Print($"network: round {_net.Client.Rounds + 1}: {_net.Client.NextArena}");
+        if (carried) NetLog.Print($"network: round {_net.Client.Rounds + 1}: {_net.Client.NextArena}");
         else if (_opt.HostListen)
         {
             var (arenaKind, arenaTeams) = ServerOptions.KindOf(_opt.Arena);
@@ -84,7 +84,7 @@ public partial class Main
             {
                 if (I76.Sim.Trip.WeaponRestrictions.Parse(spec, new I76.Formats.Vfs.AssetVfs(new I76.Formats.Vfs.GameInstall(_opt.Install!)), out var bad) is { } wr)
                     o = o with { Restrictions = wr };
-                else GD.PrintErr($"--restrict: {bad}");
+                else NetLog.PrintErr($"--restrict: {bad}");
             }
             if (NetTest is { Seconds: > 0 } nt) o = o with { TimeLimit = nt.Seconds };
             // --coop MISSION: a co-op story mission for up to eight instead of a melee (docs/multiplayer.md "Co-op over the network");
@@ -100,7 +100,7 @@ public partial class Main
                     CoopScale = _opt.CoopScale ?? I76.Game.Shell.ShellSettings.Load().CoopScale,
                     CoopRollingStart = _opt.CoopRollingStart ?? I76.Game.Shell.ShellSettings.Load().CoopRollingStart,
                 };
-            GD.Print($"listen server: {o.Arena}, {o.MaxPlayers} seats (about {I76.Game.Shell.MeleeScreen.UploadMbit(o.MaxPlayers):0.#} Mbit/s up when full), rand seed {(uint)o.Seed}{(_opt.FixedSeed is null ? " (clock)" : "")}{(o.Restrictions.IsEmpty ? "" : $", restricted {o.Restrictions}")}{(o.AllowHidden ? ", hidden weapons and cars allowed" : "")}{(o.AllowTurrets ? ", several turrets allowed" : "")}");
+            NetLog.Print($"listen server: {o.Arena}, {o.MaxPlayers} seats (about {I76.Game.Shell.MeleeScreen.UploadMbit(o.MaxPlayers):0.#} Mbit/s up when full), rand seed {(uint)o.Seed}{(_opt.FixedSeed is null ? " (clock)" : "")}{(o.Restrictions.IsEmpty ? "" : $", restricted {o.Restrictions}")}{(o.AllowHidden ? ", hidden weapons and cars allowed" : "")}{(o.AllowTurrets ? ", several turrets allowed" : "")}");
             try { await _net.Host(o); }
             catch (System.Exception ex)
             {
@@ -108,17 +108,17 @@ public partial class Main
                 return false;
             }
             (host, port) = ("127.0.0.1", _net.Server!.Port);
-            if (_net.Server.MapNote is { } mapNote) GD.Print($"listen server: {mapNote}");
-            if (_net.Server.GroundNote is { } groundNote) GD.Print($"listen server: {groundNote}");
+            if (_net.Server.MapNote is { } mapNote) NetLog.Print($"listen server: {mapNote}");
+            if (_net.Server.GroundNote is { } groundNote) NetLog.Print($"listen server: {groundNote}");
             // --anet / the host form's server: listed there, and the hole punch answered for the joiners it introduces
             var anet = new List<(string, int)>();
             foreach (var a in _opt.AnetServers)
                 if (I76.Net.Anet.AnetClient.TryParse(a, out var ah, out var ap)) anet.Add((ah, ap));
-                else GD.PrintErr($"network: --anet {a}: no address");
+                else NetLog.PrintErr($"network: --anet {a}: no address");
             if (anet.Count > 0)
             {
                 _net.Server.ListOn(anet);
-                GD.Print($"listen server: listing the game on {string.Join(", ", _opt.AnetServers)}");
+                NetLog.Print($"listen server: listing the game on {string.Join(", ", _opt.AnetServers)}");
             }
         }
         else if (_opt.JoinAnet is { } js)
@@ -194,7 +194,7 @@ public partial class Main
             if (state == ClientState.Connecting && _net.Client.Stage != stage)
             {
                 stage = _net.Client.Stage;
-                if (stage is not null) GD.Print($"network: {stage}");
+                if (stage is not null) NetLog.Print($"network: {stage}");
                 if (loading is not null) loading.Status = stage;
             }
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -216,7 +216,7 @@ public partial class Main
         if (_net.Client.MapDir is { } mapDir)
         {
             I76.Formats.Vfs.GameInstall.SessionMapDir = mapDir;
-            GD.Print($"network: playing the host's map from {mapDir}");
+            NetLog.Print($"network: playing the host's map from {mapDir}");
         }
         // the host's map must be this install's too (the original's JO check): refused here,
         // before anything is built, rather than playing on a different terrain and drifting apart
@@ -233,20 +233,20 @@ public partial class Main
         // the listen host's own player never takes over from itself (and leaves with it); a taken-over game plays the map from here too
         if (_net.Server is { } own) own.MigrationOwner = acc.Slot;
         if (_net.Standby is { } standby) standby.MapDir = _net.Client.MapDir;
-        GD.Print($"network: joined as slot {acc.Slot} in {acc.Car}, arena {acc.Arena}, server tick {acc.ServerTick}, {acc.Cars.Count} cars");
+        NetLog.Print($"network: joined as slot {acc.Slot} in {acc.Car}, arena {acc.Arena}, server tick {acc.ServerTick}, {acc.Cars.Count} cars");
         _opt.Mission = acc.Arena;
         _opt.MissionGiven = true;
         _opt.Drive = acc.Car;
         if (acc.Coop is { } coop)
         {
             // a co-op story mission: built as a mission (its script the host's), not as a melee arena
-            GD.Print($"network: the game is the co-op mission {acc.Arena}, seat {coop.Seat} of {coop.SeatCars.Count}");
+            NetLog.Print($"network: the game is the co-op mission {acc.Arena}, seat {coop.Seat} of {coop.SeatCars.Count}");
             // the lobby's start: everyone plays the briefing now, each their own (the server holds the mission until every game has built it)
             if (lobbied && !_opt.SkipMovies) await CoopBriefing(acc.Arena);
             _opt.Melee = false;
             return true;
         }
-        GD.Print($"network: the game is {acc.Kind}, goal {acc.Goal} {acc.GoalValue}, {acc.Teams} teams");
+        NetLog.Print($"network: the game is {acc.Kind}, goal {acc.Goal} {acc.GoalValue}, {acc.Teams} teams");
         _opt.Melee = true;
         return true;
     }
@@ -278,10 +278,10 @@ public partial class Main
                 TakeChat = () => c.LobbyLines.TryDequeue(out var l) ? l : null,
                 Send = (ready, car, config) =>
                 {
-                    if (car is not null) GD.Print($"network: lobby: asking for {car}{(config is null ? "" : " (our own variant)")}");
+                    if (car is not null) NetLog.Print($"network: lobby: asking for {car}{(config is null ? "" : " (our own variant)")}");
                     c.SendLobbySet(ready, car, config, car is null ? null : PaintBytes(car));
                 },
-                Start = force => { if (_net.Server?.StartLobby(force) is { } no) GD.Print($"network: lobby: cannot start: {no}"); },
+                Start = force => { if (_net.Server?.StartLobby(force) is { } no) NetLog.Print($"network: lobby: cannot start: {no}"); },
                 Chat = c.SendChat,
                 Boot = who => _net.Server?.Kick(who),
                 Quit = () => { _lobbyLeft = true; c.Leave(); },
@@ -289,13 +289,13 @@ public partial class Main
                 Rename = name =>
                 {
                     if (!c.SendLobbyName(name)) return false;
-                    GD.Print($"network: lobby: renamed {name}");
+                    NetLog.Print($"network: lobby: renamed {name}");
                     _opt.PlayerName = name;
                     return true;
                 },
                 FallbackModel = _launch?.ModelIndex ?? -1,
             };
-            GD.Print($"network: lobby: {c.Lobby?.Members.Count} players, the car is {start}");
+            NetLog.Print($"network: lobby: {c.Lobby?.Members.Count} players, the car is {start}");
             _lobbyScreen = screen;
             _lobbyShell = new I76.Game.Shell.Shell
             {
@@ -308,12 +308,12 @@ public partial class Main
         if (LobbyShot is { } ls && _opt.Screenshot is not null && (c.Lobby?.Members.Count ?? 0) >= ls.Players && ++_lobbyFrames == ls.Frames)
         {
             GetViewport().GetTexture().GetImage().SavePng(_opt.Screenshot);
-            GD.Print($"screenshot: {_opt.Screenshot}");
+            NetLog.Print($"screenshot: {_opt.Screenshot}");
             GetTree().Quit();
         }
         while (c.ReconfigureAnswers.TryDequeue(out var a))
         {
-            GD.Print($"network: lobby: the car was {(a.Taken ? "taken" : $"refused: {a.Text}")}");
+            NetLog.Print($"network: lobby: the car was {(a.Taken ? "taken" : $"refused: {a.Text}")}");
             _lobbyScreen?.Answer(a);
         }
     }
@@ -334,16 +334,17 @@ public partial class Main
     private void JoinServer(string host, int port)
     {
         string name = _opt.PlayerName ?? System.Environment.UserName;
+        I76.Formats.Diagnostics.LogPrivacy.Learn(name);
         // no car given: the mission's own in a co-op game, a melee's default car (the server's: vppirna1.vcf) otherwise
         string carName = _opt.Car ?? Protocol.MissionCar;
-        GD.Print($"network: joining {host}:{port} as {name} in {(carName == Protocol.MissionCar ? "the default or the mission's own car" : carName)}");
+        NetLog.Print($"network: joining {NetLog.Host(host)}:{port} as {name} in {(carName == Protocol.MissionCar ? "the default or the mission's own car" : carName)}");
         // a variant the server's install may not have (CONFIGURE CHASSIS' own, or one dropped in the install's addon\) goes
         // along as its file, for the server to check and the other players to be sent
         byte[]? config = carName == Protocol.MissionCar ? null : I76.Formats.Vfs.AssetVfs.Addon.TryGetValue(carName, out var own) ? own
             : new I76.Formats.Vfs.GameInstall(_opt.Install!).Resolve("addon", carName) is { } ip ? System.IO.File.ReadAllBytes(ip) : null;
         if (_opt.AnetGame is { } listed && !_opt.HostListen)
         {
-            GD.Print($"network: joining \"{listed.Name}\" through {host}:{port} (the host at {listed.Master}{(listed.KeyAddress != listed.Master ? $", at home {listed.KeyAddress}" : "")})");
+            NetLog.Print($"network: joining a listed game through {host}:{port} (the host at {listed.Master}{(listed.KeyAddress != listed.Master ? $", at home {listed.KeyAddress}" : "")})");
             // a failed punch asks another of the book's servers where it sees us, to say whose router stopped it
             var check = new List<(string, int)>();
             try
@@ -374,7 +375,7 @@ public partial class Main
         try { choice = cache.Choose(install, offer, max, out dir); }
         catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { c.Fail($"the map cache: {e.Message}"); return; }
         string size = offer.TotalSize < 1024 * 1024 ? $"{(offer.TotalSize + 1023) / 1024} KB" : $"{offer.TotalSize / (1024.0 * 1024):0.0} MB";
-        GD.Print($"network: the host's arena is the custom map {offer.Mission}: {offer.Files.Count} files, {size}, hash {offer.HashHex[..16]}{(offer.Shared ? "" : $", not shared ({offer.Reason})")}: {choice}");
+        NetLog.Print($"network: the host's arena is the custom map {offer.Mission}: {offer.Files.Count} files, {size}, hash {offer.HashHex[..16]}{(offer.Shared ? "" : $", not shared ({offer.Reason})")}: {choice}");
         switch (choice)
         {
             case MapChoice.Installed: c.ReadyMap(); return;
@@ -402,7 +403,7 @@ public partial class Main
             if (a is not (0 or 1)) { c.Fail("the map download was declined"); return; }
             if (a == 1) { settings.MapDownloads = 1; settings.Save(); }
         }
-        GD.Print($"network: downloading {offer.Mission} into {cache.Dir(offer.Hash)}");
+        NetLog.Print($"network: downloading {offer.Mission} into {cache.Dir(offer.Hash)}");
         c.DownloadMap(cache);
     }
 
@@ -419,7 +420,7 @@ public partial class Main
             if (loading is not null) loading.Status = b.ServerStatus;
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
-        GD.PrintErr($"network: {b.ServerStatus}");
+        NetLog.PrintErr($"network: {b.ServerStatus}");
         return null;
     }
 
@@ -486,7 +487,7 @@ public partial class Main
     /// <summary>Hosting or joining failed: from the command line the game quits; from the shell it goes back to the form, saying why.</summary>
     private void NetFailed(string log, string notice)
     {
-        GD.PrintErr($"network: {log}");
+        NetLog.PrintErr($"network: {log}");
         I76.Formats.Vfs.GameInstall.SessionMapDir = null;
         if (_launch is not { Kind: I76.Game.Shell.GameKind.Multiplayer }) { ExitWatchdog.ExitCode = 1; GetTree().Quit(1); return; }
         BackFromNetwork([], notice);
@@ -506,12 +507,12 @@ public partial class Main
         // from the command line there is no shell to go back to: the game is over, and so is the program (as F10 is)
         if (_launch is not { Kind: I76.Game.Shell.GameKind.Multiplayer })
         {
-            GD.Print($"network: the game is over ({error ?? "game over"}): a command-line game ends the program");
+            NetLog.Print($"network: the game is over ({error ?? "game over"}): a command-line game ends the program");
             GetTree().Paused = false;
             GetTree().Quit();
             return;
         }
-        GD.Print($"network: back to the shell ({rows.Count} standings{(error is null ? "" : ", " + error)})");
+        NetLog.Print($"network: back to the shell ({rows.Count} standings{(error is null ? "" : ", " + error)})");
         // a co-op game has no standings: back to its form
         if (_netAccept?.Coop is not null) rows = [];
         _lastNet = new I76.Game.Shell.NetResult(rows, error, _netAccept?.TeamPlay ?? false, _netAccept?.Kind ?? I76.Sim.Missions.MeleeKind.Combat);
@@ -555,10 +556,10 @@ public partial class Main
         if (players is null || players.Count < t.Players || ++_netTestFrames != 90) return;
         var path = _opt.Screenshot.Replace(".png", "_game.png");
         GetViewport().GetTexture().GetImage().SavePng(path);
-        GD.Print($"net test: {players.Count} players ({string.Join(", ", players.Select(x => x.Name))}), {_netWorld?.Cars.Count} cars in the mirror; saved {path}");
+        NetLog.Print($"net test: {players.Count} players ({string.Join(", ", players.Select(x => x.Name))}), {_netWorld?.Cars.Count} cars in the mirror; saved {path}");
         if (NetTestLeave == $"{_net!.Client.Rounds + 1}")
         {
-            GD.Print($"net test: leaving in round {_net.Client.Rounds + 1}");
+            NetLog.Print($"net test: leaving in round {_net.Client.Rounds + 1}");
             BackFromNetwork(NetRows(), null);
         }
     }
@@ -600,7 +601,7 @@ public partial class Main
             var p = new I76.Sim.Weapons.DamagePacket { Attacker = me, Mask = 2, Kind = I76.Sim.Damage.DamageKind.Round };
             p.Ch[1] = 150;
             h.Setup.Damage.Apply(t, p, new System.Numerics.Vector3(0, 0.5f, 2));
-            GD.Print($"net hurt: {t.NetId & 0xffffff} at tick {h.Tick}, bar {t.Health?.BarRatio():0.00}");
+            NetLog.Print($"net hurt: {t.NetId & 0xffffff} at tick {h.Tick}, bar {t.Health?.BarRatio():0.00}");
         });
     }
 
@@ -629,15 +630,15 @@ public partial class Main
             var music = GetNodeOrNull<AudioStreamPlayer>("Music");
             if (music is not null) music.StreamPaused = true;
             _netMovieMusic = music;
-            GD.Print($"movie: {name}{(SkipsCutscenes ? "" : " (the host's to skip)")}");
+            NetLog.Print($"movie: {name}{(SkipsCutscenes ? "" : " (the host's to skip)")}");
             try
             {
                 var player = new I76.Game.Ui.MoviePlayer { Path = path, Faithful = _opt.Mode1997, Nitro = install.IsNitro, Name = "Movie", Skippable = SkipsCutscenes };
-                player.Finished += () => { GD.Print($"movie: {name} over here"); NetMovieOver(); c.SendMovieDone(name); };
+                player.Finished += () => { NetLog.Print($"movie: {name} over here"); NetMovieOver(); c.SendMovieDone(name); };
                 _netMovie = player;
                 AddChild(player);
             }
-            catch (System.Exception ex) { GD.PrintErr($"movie {name}: not played: {ex}"); NetMovieOver(); c.SendMovieDone(name); }
+            catch (System.Exception ex) { NetLog.PrintErr($"movie {name}: not played: {ex}"); NetMovieOver(); c.SendMovieDone(name); }
         }
         else if (c.MovieName is null && _netMovie is { } p)
         {
@@ -676,7 +677,7 @@ public partial class Main
         if (_netHud is { Server: null } hud && _net.Server is { } taken) { hud.Server = taken; hud.Host = true; }
         if (NetTest is not null && NetTestLeave == "host" && _net.TookOver)
         {
-            GD.Print("net test: leaving as the new host");
+            NetLog.Print("net test: leaving as the new host");
             BackFromNetwork(NetRows(), null);
             return;
         }
@@ -697,7 +698,7 @@ public partial class Main
     {
         if (_ended || _net is null) return;
         _ended = true;
-        GD.Print($"network: the server starts another round ({_net.Client.NextArena})");
+        NetLog.Print($"network: the server starts another round ({_net.Client.NextArena})");
         _net.Carrying = true;
         RemoveChild(_net);
         _carriedNet = _net;
@@ -720,9 +721,9 @@ public partial class Main
                 melee: [], meleeRules: new I76.Sim.Missions.MeleeRules { Network = true, Kind = accept.Kind, TeamPlay = accept.TeamPlay });
         var world = setup.World;
         var mirror = _netWorld = new ClientWorld(setup, accept, accept.Coop is not null ? new CoopMirrorCars(_builder.Vfs) : null);
-        mirror.Log += m => GD.Print($"network: {m}");
+        mirror.Log += m => NetLog.Print($"network: {m}");
         foreach (var m in mirror.Cars.Values)
-            if (m.StandInFor is { } wanted) GD.Print($"network: car {m.Info.Serial} ({m.Info.Name}): {wanted} cannot be built here; drawn as {m.Info.Def}");
+            if (m.StandInFor is { } wanted) NetLog.Print($"network: car {m.Info.Serial} ({m.Info.Name}): {wanted} cannot be built here; drawn as {m.Info.Def}");
         var client = _net!.Client;
         // what came while the arena loaded: the cars stand where the server has them from the first frame
         mirror.Advance(0, client);
@@ -731,7 +732,7 @@ public partial class Main
         var predictor = System.Environment.GetEnvironmentVariable("I76_NET_PREDICT") == "0" ? null
             : new OwnCarPredictor(mirror, client, predictFire: System.Environment.GetEnvironmentVariable("I76_NET_PREDICT_FIRE") != "0");
         predictor?.Reconcile();
-        GD.Print(predictor is null ? "network: no prediction (I76_NET_PREDICT=0)" : "network: the own car is predicted");
+        NetLog.Print(predictor is null ? "network: no prediction (I76_NET_PREDICT=0)" : "network: the own car is predicted");
         // the cars near the own car drawn at its present, so they touch when they meet (I76_NET_NEAR=0: each on its own clock)
         mirror.NearAtPresent = System.Environment.GetEnvironmentVariable("I76_NET_NEAR") != "0";
         _script = setup.Script;
@@ -762,7 +763,7 @@ public partial class Main
                 try { AddCarNode(m, def); return; }
                 catch (System.Exception ex)
                 {
-                    GD.PrintErr($"network: car {m.Info.Serial} ({m.Info.Name}) could not be drawn as {def}: {ex}");
+                    NetLog.PrintErr($"network: car {m.Info.Serial} ({m.Info.Name}) could not be drawn as {def}: {ex}");
                     if (_carNodes.Remove(m.Vehicle, out var half)) { _sim.Cars.Remove(half); half.QueueFree(); }
                 }
             }
@@ -815,7 +816,7 @@ public partial class Main
                 if (_chase is not null) { _chase.Target = own; _chase.LocalCentre = Coords.ToGodot(_playerCollider.Centre); _chase.Radius = _playerCollider.Radius; }
                 if (_preset is not null) { _preset.Target = own; _preset.LocalCentre = _chase?.LocalCentre ?? _preset.LocalCentre; _preset.Radius = _chase?.Radius ?? _preset.Radius; }
                 AddMirrorTarget(setup.Combat);
-                GD.Print($"network: our car is now {m.Info.Def}");
+                NetLog.Print($"network: our car is now {m.Info.Def}");
             }
         };
         mirror.News += e => view.Play(e, audio);
@@ -850,7 +851,7 @@ public partial class Main
         // the host's smoothed ground against this machine's (docs/multiplayer.md "The ground"): a mismatch said, not drifted through
         System.Threading.Tasks.Task.Run(mirror.GroundMismatch).ContinueWith(t =>
         {
-            if (t.IsCompletedSuccessfully && t.Result is { } why) Callable.From(() => { GD.PrintErr($"network: {why}"); _netHud?.Say(why); }).CallDeferred();
+            if (t.IsCompletedSuccessfully && t.Result is { } why) Callable.From(() => { NetLog.PrintErr($"network: {why}"); _netHud?.Say(why); }).CallDeferred();
         });
         _status += accept.Coop is { } cs ? $"\nnetwork co-op {accept.Arena}: seat {cs.Seat}, slot {accept.Slot}, {accept.Car}, {mirror.Cars.Count} cars; Ctrl+F10 leaves"
             : $"\nnetwork melee: slot {accept.Slot}, {accept.Car}, {mirror.Cars.Count} cars; Ctrl+F10 leaves";
@@ -873,12 +874,12 @@ public partial class Main
             FallbackModel = _launch?.ModelIndex ?? -1,
             Send = (car, config) =>
             {
-                GD.Print($"network: reconfigure: asking for {car}{(config is null ? "" : " (our own variant)")}");
+                NetLog.Print($"network: reconfigure: asking for {car}{(config is null ? "" : " (our own variant)")}");
                 _reconfigAsked = car;
                 client.SendReconfigure(car, config, PaintBytes(car));
             },
         };
-        GD.Print($"network: reconfigure: open on {screen.CarFile}");
+        NetLog.Print($"network: reconfigure: open on {screen.CarFile}");
         _reconfigScreen = screen;
         _reconfig = new I76.Game.Shell.Shell
         {
@@ -903,7 +904,7 @@ public partial class Main
         if (_net is null) return;
         while (_net.Client.ReconfigureAnswers.TryDequeue(out var a))
         {
-            GD.Print($"network: reconfigure: {(a.Taken ? $"taken, {a.Text}" : $"refused, {a.Text}")}");
+            NetLog.Print($"network: reconfigure: {(a.Taken ? $"taken, {a.Text}" : $"refused, {a.Text}")}");
             if (a.Taken && _reconfigAsked is { } asked) _reconfigPick = asked;
             string? name = a.Taken && _reconfigPick is { } p ? CarLabel(p) : null;
             _netHud?.Reconfigured(a, name);
@@ -975,7 +976,7 @@ public partial class Main
             {
                 var newest = Client.Snapshots.Values[^1];
                 var srv = newest.Cars.FirstOrDefault(c => c.Serial == World.OwnSerial);
-                GD.Print($"prediction: input {Client.InputTick} keys {input.Buttons} predicted {me.Speed:0.00} m/s at {me.Pos.X:0.00},{me.Pos.Z:0.00}; " +
+                NetLog.Print($"prediction: input {Client.InputTick} keys {input.Buttons} predicted {me.Speed:0.00} m/s at {me.Pos.X:0.00},{me.Pos.Z:0.00}; " +
                     $"server tick {newest.Tick} (acked {newest.AckedInput}) {srv?.Speed ?? 0:0.00} m/s at {srv?.Pos.X ?? 0:0.00},{srv?.Pos.Z ?? 0:0.00}; offset {p.Offset:0.000} m");
             }
         }
@@ -996,18 +997,18 @@ public partial class Main
                 p.Smooth(delta);
                 // I76_NET_DEBUG: each correction bigger than the tolerance, and a summary every 30 s
                 if (_debug && p.Reconciles != was && p.LastCorrection > p.Tolerance)
-                    GD.Print($"prediction: correction {p.LastCorrection:0.000} m (server tick {Client.NewestTick}, acked {Client.AckedInput} of {Client.InputTick}, off by {p.LastError:0.000} m)");
+                    NetLog.Print($"prediction: correction {p.LastCorrection:0.000} m (server tick {Client.NewestTick}, acked {Client.AckedInput} of {Client.InputTick}, off by {p.LastError:0.000} m)");
                 if (_debug && p.Reconciles / (30 * 20) != _told)
                 {
                     _told = p.Reconciles / (30 * 20);
-                    GD.Print($"prediction: {p.Compared} compared, {p.Corrections} off by more than {p.Tolerance * 100:0} cm, {p.Inexact} not exact, max {p.MaxError:0.000} m, {p.Snaps} snaps; clock {Client.ClockScale:0.000}" +
+                    NetLog.Print($"prediction: {p.Compared} compared, {p.Corrections} off by more than {p.Tolerance * 100:0} cm, {p.Inexact} not exact, max {p.MaxError:0.000} m, {p.Snaps} snaps; clock {Client.ClockScale:0.000}" +
                         (p.Shots is { } os ? $"; shots: {os.Predicted} drawn at once, {os.Rejected} taken back, {os.Adopted} the server's drawn, {os.HandedOver} handed over" : ""));
                 }
             }
             if (_carsTrace)
                 foreach (var m in World.Cars.Values)
                     if (m.Drawn is { } d && m.Info.Serial != World.OwnSerial)
-                        GD.Print(System.FormattableString.Invariant($"cars: {Time.GetTicksUsec()} {m.Info.Serial} {d.Pos.X:0.000} {d.Pos.Y:0.000} {d.Pos.Z:0.000} speed {m.Vehicle.Speed:0.00} interval {m.Track.Interval} extra {m.Track.Extra:0.00} offset {m.Track.Offset.Length():0.000} extrapolated {m.Track.Extrapolated} lead {m.Track.Lead:0.00}"));
+                        NetLog.Print(System.FormattableString.Invariant($"cars: {Time.GetTicksUsec()} {m.Info.Serial} {d.Pos.X:0.000} {d.Pos.Y:0.000} {d.Pos.Z:0.000} speed {m.Vehicle.Speed:0.00} interval {m.Track.Interval} extra {m.Track.Extra:0.00} offset {m.Track.Offset.Length():0.000} extrapolated {m.Track.Extrapolated} lead {m.Track.Lead:0.00}"));
             // the wheels and roll follow each car's own pair of states (its body is drawn at m.Drawn, LivePose)
             foreach (var m in World.Cars.Values)
                 if (Nodes.GetValueOrDefault(m.Vehicle) is { } n)

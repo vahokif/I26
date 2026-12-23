@@ -113,13 +113,14 @@ writes `crash-<date and time>.txt` beside them: the error, what the game was doi
 client, the players) and the log's last lines (the newest ten are kept). If the game closed unexpectedly, the main menu
 says so at the next start, with a button that opens the folder and one, Report on GitHub, that opens a new issue in your
 browser with the error filled in and puts the full report on the clipboard, to paste into it. Nothing is sent until you
-submit the page (it needs a GitHub account). Your home folder's name and network addresses are taken out of it (not out of a file you attach
-yourself); player names stay.
+submit the page (it needs a GitHub account). The issue is public,
+and so is a log attached to it, so the logs leave people out: other players are "Player 1", "Player 2", an address is
+"[address 1]", a chat line only its length, your home folder "~" (in `godot.log`, the run going on now, the folder can still
+show until the next start).
 
 For a bug report, send the `crash-` file if there is one and the log of the run it happened in (after a restart that is
 the newest `godot<date>.log`, not `godot.log`), and say what you were doing: the mission or arena, single player or
-network (host, joiner or dedicated server), and the look. A log names the folders the game and its data are in, your
-player name and the addresses of the network games you joined or hosted.
+network (host, joiner or dedicated server), and the look. A log names no players or addresses (above).
 
 Graphic Detail's Log (restart) switch turns the log off from the next start; `--log` (or `I76_LOG=1`) forces it on for one
 run. Older versions kept no log unless it was switched on.

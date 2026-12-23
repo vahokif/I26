@@ -114,7 +114,7 @@ public partial class CbVoice : Node
     public override void _Ready()
     {
         Active = this;
-        GD.Print(I76.Game.Shell.MicNames.OpensInput(_micDevice) ? $"[cb] microphone: {_micDevice} (the audio input opens at the first talk)" : "[cb] microphone: none (the audio input is not opened)");
+        NetLog.Print(I76.Game.Shell.MicNames.OpensInput(_micDevice) ? $"[cb] microphone: {_micDevice} (the audio input opens at the first talk)" : "[cb] microphone: none (the audio input is not opened)");
         _mixRate = AudioServer.GetMixRate();
         ProcessMode = ProcessModeEnum.Always;
         if (_inputFile is not null)
@@ -125,9 +125,9 @@ public partial class CbVoice : Node
                 var o = new List<float>();
                 new VoiceResampler(rate, VoiceWire.SampleRate).Process(s, o);
                 _fileSamples = [.. o];
-                GD.Print($"[cb] test input {_inputFile}: {_fileSamples.Length / (double)VoiceWire.SampleRate:0.0} s, sent {_fileDelay:0.#} s after joining");
+                NetLog.Print($"[cb] test input {_inputFile}: {_fileSamples.Length / (double)VoiceWire.SampleRate:0.0} s, sent {_fileDelay:0.#} s after joining");
             }
-            catch (Exception ex) { GD.PrintErr($"[cb] test input {_inputFile}: {ex.Message}"); }
+            catch (Exception ex) { NetLog.PrintErr($"[cb] test input {_inputFile}: {ex.Message}"); }
         }
     }
 
@@ -182,7 +182,7 @@ public partial class CbVoice : Node
         }
         if (!notice && !fileTalking) _deniedSaid = false;
         else if (!allowed && Enabled && joined && !_deniedSaid) { _deniedSaid = true; Say(Off ? "CB is off in this game" : "CB: you are muted by the host"); }
-        if (notice && !micChosen && Enabled && allowed && joined && !_noMicChosenSaid) { _noMicChosenSaid = true; Say("CB: choose a CB Microphone in Audio Control to talk"); GD.Print("[cb] key pressed with CB Microphone on None: notice shown, nothing opened"); }
+        if (notice && !micChosen && Enabled && allowed && joined && !_noMicChosenSaid) { _noMicChosenSaid = true; Say("CB: choose a CB Microphone in Audio Control to talk"); NetLog.Print("[cb] key pressed with CB Microphone on None: notice shown, nothing opened"); }
         bool want = Enabled && allowed && joined && !_capped && micChosen && (talk || fileTalking);
         if (want) _releaseAt = _t + ReleaseTail;
         else if (Transmitting && _t < _releaseAt && Enabled && allowed && joined && micChosen) want = true;      // the key's tail, so the last word is not clipped
@@ -210,7 +210,7 @@ public partial class CbVoice : Node
         {
             _shotAt = _t;
             GetViewport().GetTexture().GetImage().SavePng(shot);
-            GD.Print($"[cb] saved {shot}");
+            NetLog.Print($"[cb] saved {shot}");
         }
     }
     private double _shotAt = -1;
@@ -219,7 +219,7 @@ public partial class CbVoice : Node
     private void Poem()
     {
         AskPoem?.Invoke();
-        GD.Print("[cb] poem asked for");
+        NetLog.Print("[cb] poem asked for");
     }
 
     /// <summary>
@@ -255,7 +255,7 @@ public partial class CbVoice : Node
         if (!keep) _capture?.ClearBuffer();
         _down = new VoiceResampler((int)_mixRate, VoiceWire.SampleRate);
         Local(true);
-        GD.Print("[cb] transmitting");
+        NetLog.Print("[cb] transmitting");
     }
 
     private void StopTalk()
@@ -264,7 +264,7 @@ public partial class CbVoice : Node
         _lastTx = _t;
         _sender.End(p => Client.SendVoice(p));
         Local(false);
-        GD.Print("[cb] stopped transmitting");
+        NetLog.Print("[cb] stopped transmitting");
     }
 
     private void OpenMic()
@@ -273,7 +273,7 @@ public partial class CbVoice : Node
         InputOpened = true;
         // Linux and Windows open the input when it is first asked for; macOS only if the setting was on at start (the next start has it: StartupSettings)
         try { ProjectSettings.SetSetting("audio/driver/enable_input", true); } catch { }
-        GD.Print($"[cb] opening the audio input: {_micDevice}");
+        NetLog.Print($"[cb] opening the audio input: {_micDevice}");
         int bus = AudioServer.GetBusIndex(MicBus);
         if (bus < 0)
         {
@@ -298,7 +298,7 @@ public partial class CbVoice : Node
     {
         if (device == _micDevice) return;
         _micDevice = device;
-        if (device.Length == 0) { StopMic(); GD.Print("[cb] audio input closed (CB Microphone: None)"); return; }
+        if (device.Length == 0) { StopMic(); NetLog.Print("[cb] audio input closed (CB Microphone: None)"); return; }
         try { AudioServer.InputDevice = device; } catch { }
         if (_mic is null) return;
         _mic.Stop();            // the stream is opened again on the new device; what the old one had buffered is dropped
@@ -339,7 +339,7 @@ public partial class CbVoice : Node
         _fileAcc += n / (double)VoiceWire.SampleRate;
         _sender.Feed(_fileSamples.AsSpan(_filePos, n), p => Client.SendVoice(p));
         _filePos += n;
-        if (_filePos >= _fileSamples.Length) { GD.Print("[cb] test input sent"); if (_quitWhenDone) _quitAt = _t + 8; }
+        if (_filePos >= _fileSamples.Length) { NetLog.Print("[cb] test input sent"); if (_quitWhenDone) _quitAt = _t + 8; }
     }
 
     // ---- receiving ----
@@ -425,10 +425,10 @@ public partial class CbVoice : Node
         try
         {
             System.IO.File.WriteAllBytes(_recordFile, WavIo.Write(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_record), (int)_mixRate));
-            GD.Print($"[cb] recorded {_record.Count / _mixRate:0.0} s to {_recordFile}");
+            NetLog.Print($"[cb] recorded {_record.Count / _mixRate:0.0} s to {_recordFile}");
             if (_quitWhenDone && _record.Count > _mixRate * 2 && _quitAt < 0) _quitAt = _t + 2;
         }
-        catch (Exception ex) { GD.PrintErr($"[cb] record: {ex.Message}"); }
+        catch (Exception ex) { NetLog.PrintErr($"[cb] record: {ex.Message}"); }
     }
 
     // ---- chat commands ----

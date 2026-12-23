@@ -85,7 +85,7 @@ public partial class Contrails : Node3D
         {
             var r = rounds[ri];
             int style = StyleOf(r.Kind);
-            if (style < 0 || (modern && style != ClusterStyle) || (r.Kind == 0x16 && r.Settled)) continue;   // a landed chemical round trails no more
+            if (style < 0 || I76.Formats.Festive.Christmas.IsSnowball(r.Def) || (modern && style != ClusterStyle) || (r.Kind == 0x16 && r.Settled)) continue;   // a landed chemical round trails no more
             live.Add(r);
             var at = r.PrevPos + (r.Pos - r.PrevPos) * (ri < predictedFrom ? alpha : predictedAlpha);
             if (!_trails.TryGetValue(r, out var t))

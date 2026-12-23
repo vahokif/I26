@@ -114,6 +114,7 @@ public static class VehicleFactory
         bool heavy = HeavyBody(Bin.U32(vdf.Data, vdfc.PayloadOffset + 0x18));
         int soundNum = (bodySound || heavy) && engNum is >= 0 and <= 3 && BodySoundRow(vfs, vdfName) is { } bodyRow ? bodyRow : engNum;
         var v = new Vehicle { Definition = vcfName, EngineNumber = soundNum, Ignition = IgnitionFor(vfs, soundNum), HornLoops = HornLoops(vfs, soundNum) };
+        if (I76.Formats.Festive.Christmas.IsSleighBody(vdfName)) (v.HornFile, v.HornLoops) = (I76.Formats.Festive.Christmas.SleighBells, false);
         v.ObjectClass = Bin.U32(vdf.Data, vdfc.PayloadOffset + 0x14);   // the VDFC chunk reader
         float mass = Bin.F32(vdf.Data, vdfc.PayloadOffset + 0x30);
         v.P.Drag = Bin.F32(vdf.Data, vdfc.PayloadOffset + 0x38);
@@ -309,6 +310,9 @@ public static class VehicleFactory
         }
         return null;
     }
+
+    /// <summary>A car's horn: its own file, else its engine row's.</summary>
+    public static string? HornSound(AssetVfs vfs, Vehicle v) => v.HornFile ?? HornSound(vfs, v.EngineNumber);
 
     /// <summary>
     /// setSiren's sound, on whatever car the script names: the police siren, which loops (its GAS0 mode 1) until setSiren 0.

@@ -14,7 +14,7 @@ public class WireTests
     [Fact]
     public void TheProtocolIs34()
     {
-        Assert.Equal(35, Protocol.Version);   // 35: a wheel's slow state carries the tyre's radius, not its mount; 34: the host's smoothed ground's fingerprint in the join accept, and its ground grid offered before the seat (33: a kill told as a wreck made before the client joined (32: the Fuzz-Buster's warning and the restored cut specials; 31: the cars burning with napalm; 30: co-op poems; 29: a melee arena's own vehicles; 28: the host's Smooth Terrain; 27: the co-op lobby's rename, and the sim's portable maths)
+        Assert.Equal(36, Protocol.Version);   // 36: the Christmas extras (the host's word in the join accept, the sleigh and its weapons by name); 35: a wheel's slow state carries the tyre's radius, not its mount; 34: the host's smoothed ground's fingerprint in the join accept, and its ground grid offered before the seat (33: a kill told as a wreck made before the client joined (32: the Fuzz-Buster's warning and the restored cut specials; 31: the cars burning with napalm; 30: co-op poems; 29: a melee arena's own vehicles; 28: the host's Smooth Terrain; 27: the co-op lobby's rename, and the sim's portable maths)
         Assert.Equal(27, I76.Sim.Save.SnapshotHeader.CurrentVersion);   // 27: a wheel's tyre radius apart from its mount; 26: the ground grid's hash in the header (25: the craters in the ground; 24: the napalm burns; 23: a car's handguns by their file)
     }
 
@@ -245,7 +245,7 @@ public class WireTests
         Assert.Equal((11138u, 0xdeadbeefu, 32768u, 0x12345678u), (fp.MapSize, fp.MapCrc, fp.TerrainSize, fp.TerrainCrc));
 
         // the server's rate rides in the accept; one that is not offered is refused, and so is a client of the old protocol
-        Assert.Equal(35, Protocol.Version);
+        Assert.Equal(36, Protocol.Version);
         Assert.Equal(20, acc2.RateHz);
         w.Clear();
         (acc with { RateHz = 60 }).Write(w);
@@ -615,8 +615,8 @@ public class RestrictionWireTests
             var back = SessionInfo.TryRead(w.Span)!;
             Assert.Equal(r, back.Restricted);
             Assert.Equal(Info(r, false) with { Drivers = [] }, back with { Drivers = [] });
-            // without the specials' bytes (a protocol 24 host; and Smooth Terrain' after them): the weapons as they were, no specials
-            var older = SessionInfo.TryRead(w.Span[..^(2 + r.Specials.Count)])!;
+            // without the specials' bytes (a protocol 24 host; and Smooth Terrain's and the Christmas extras' after them): the weapons as they were, no specials
+            var older = SessionInfo.TryRead(w.Span[..^(3 + r.Specials.Count)])!;
             Assert.Empty(older.Restricted.Specials);
             Assert.Equal(r with { Specials = [] }, older.Restricted);
         }
@@ -624,7 +624,7 @@ public class RestrictionWireTests
         var x = new NetWriter();
         Info(I76.Sim.Trip.WeaponRestrictions.None.WithSpecials([1]), false).Write(x);
         var bytes = x.Span.ToArray();
-        bytes[^3] = 12;   // the count (then the one type and Smooth Terrain' byte)
+        bytes[^4] = 200;   // the count (then the one type, Smooth Terrain's byte and the Christmas extras')
         Assert.Null(SessionInfo.TryRead(bytes));
     }
 

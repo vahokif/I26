@@ -1217,6 +1217,7 @@ public partial class CarNode : Node3D
         // grounded step (the strip update is not called in the air, so a flying car's strips keep the speed it left with)
         _stripClock += (float)GetProcessDeltaTime();
         UpdateRotors((float)GetProcessDeltaTime());
+        TrotTeam((float)((_roll - _prevRoll) / SimClock.Tick), (float)GetProcessDeltaTime());
         UpdateHeliGone();
         if ((Sim.Flags & VehicleFlags.Airborne) == 0)
             _stripSpeed = System.Numerics.Vector3.Dot(Sim.Vel, Sim.Rot.Forward) < 0 ? -Sim.Speed : Sim.Speed;

@@ -181,8 +181,9 @@ public partial class Shell : CanvasLayer
     {
         get
         {
-            if (_melee is { } m && m.Hidden == Settings.HiddenContent) return m;
-            return _melee = Install.IsNitro ? new MeleeData(Vfs, NitroLists.MeleeCars(Install), NitroAddon, Settings.HiddenContent) : new MeleeData(Vfs, Settings.HiddenContent);
+            if (_melee is { } m && m.Hidden == Settings.HiddenContent && m.Christmas == ChristmasUnlock.On) return m;
+            return _melee = Install.IsNitro ? new MeleeData(Vfs, NitroLists.MeleeCars(Install), NitroAddon, Settings.HiddenContent, ChristmasUnlock.On)
+                : new MeleeData(Vfs, Settings.HiddenContent, ChristmasUnlock.On);
         }
     }
     /// <summary>Where Nitro's saved chassis variants go (the original's addon\&lt;stem&gt;&lt;n&gt;.vcf), apart from the base game's.</summary>
@@ -373,6 +374,8 @@ public partial class Shell : CanvasLayer
             Overlay(Hosted);
             return;
         }
+        ChristmasUnlock.Host = null;      // out of any network game: this player's own again
+        ChristmasUnlock.Net = null;
         PlayMusic(13);
         ShellScreen first;
         try { TestThrow("FirstScreen"); first = FirstScreen(); }
@@ -685,6 +688,14 @@ public partial class Shell : CanvasLayer
         if (s is null) return;
         _sfx.Stream = s;
         _sfx.Play();
+    }
+
+    /// <summary>Plays one of the game's sound files on the menus' voice.</summary>
+    public void PlayFile(string wav)
+    {
+        if (I76.Formats.Audio.SoundFiles.Read(Vfs, wav) is not { } pcm) return;
+        _voice.Stream = Assets.AudioBank.ToStream(pcm);
+        _voice.Play();
     }
 
     /// <summary>

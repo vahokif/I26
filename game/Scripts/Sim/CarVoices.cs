@@ -21,6 +21,7 @@ public sealed class CarVoices(SimDriver d)
     public string? HornName(Vehicle v)
     {
         if (d.Audio is null) return null;
+        if (v.HornFile is { } own) return own;
         if (!_hornNames.TryGetValue(v.EngineNumber, out var n)) _hornNames[v.EngineNumber] = n = VehicleFactory.HornSound(d.Audio.Vfs, v.EngineNumber);
         return n;
     }

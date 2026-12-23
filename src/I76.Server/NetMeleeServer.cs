@@ -863,7 +863,7 @@ public sealed partial class NetMeleeServer : IDisposable
     /// A vote's map (<paramref name="to"/>: an arena, or a co-op game's mission) is the next round at once, wherever the rotation
     /// is; it is not built, the game goes on as it was. <paramref name="again"/>: the same arena again (a timed rotation's round).
     /// </summary>
-    private void StartNextRound(string? to = null, bool again = false)
+    internal void StartNextRound(string? to = null, bool again = false)
     {
         var o = NextOptions(to, again);
         // a vote's map cuts the round short: the drivers' first inputs on it are checked as a control channel's change
@@ -918,6 +918,8 @@ public sealed partial class NetMeleeServer : IDisposable
     {
         var old = Host;
         MeleeHost? next = null;
+        // the Christmas extras by the host's word as it is now; a successor (host migration) has nobody to ask and keeps the game's
+        if (o.AskChristmas is { } ask) o = o with { ChristmasUnlocked = ask() };
         // the options carry the ground grid the last round played on (a successor's must play on the very grid, host migration); another
         // arena's round must not stand on it: the held m01 grid was handed to an m05 round, every machine driving m05 on m01's heights
         if (!string.Equals(o.Coop ?? o.Arena, old.Options.Coop ?? old.Options.Arena, StringComparison.OrdinalIgnoreCase)) o = o with { GroundHash = null };
@@ -979,6 +981,13 @@ public sealed partial class NetMeleeServer : IDisposable
         {
             var peer = (NetPeer)s.Connection!;
             var j = _joined.GetValueOrDefault(peer.Id) ?? new JoinRequest(Protocol.Version, s.Name, s.Actor.CarFile, (byte)s.Actor.Team, []);
+            // a sleigh or a Christmas weapon carried into a round that no longer has them: the default car
+            if (old.Options.ChristmasOut && !next.Options.ChristmasOut && next.CheckJoin(j.Car, j.Config) is { } why)
+            {
+                Log?.Invoke($"{s.Name}: {why}: the default car");
+                j = j with { Car = "", Config = [] };
+                _joined[peer.Id] = j;
+            }
             // the team it had (CTF may have dealt it one), not the one it first asked for
             return (Peer: peer, Join: j with { Team = (byte)s.Actor.Team, Paint = s.Actor.Car.Paint?.ToBytes() }, Seated: true);
         }).Concat(between.Select(w => (Peer: w.Peer, Join: w.Request, Seated: false))).ToList();

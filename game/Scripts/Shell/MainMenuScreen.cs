@@ -66,6 +66,7 @@ public sealed class MainMenuScreen : ShellScreen
 
     public override void Enter()
     {
+        ChristmasUnlock.Net = null;
         _bank = Nitro ? Shell.Db.BankNative(NitroBank) : Shell.Db.Bank(0x3e);
         foreach (var (id, x, y, sprite, banner) in Nitro ? NitroTable : Table)
         {
@@ -177,8 +178,21 @@ public sealed class MainMenuScreen : ShellScreen
     public override bool HoverShows => true;
     public override IReadOnlyList<I76.Game.Shell.PadRegion> PadRegions => [.. _shown.Select(w => PadRegion.Of(w.X, w.Y, Math.Max(3, w.Width - 2), Math.Max(3, w.Height - 2)))];
 
+    /// <summary>The Christmas password (docs/hidden-content.md §7), typed: a jingle and a word of thanks.</summary>
+    private void Greeting()
+    {
+        GD.Print("shell: ho ho ho");
+        Shell.PlayFile(I76.Formats.Festive.Christmas.Jingle);
+        Shell.Modal(new NoticePopup
+        {
+            Sprite = 17, Ok = new Rect2I(119, 61, 42, 16), Closed = Repaint,
+            Text = "Ho ho ho! Santa's sleigh and a sack of presents are waiting in the melee garage.",
+        });
+    }
+
     public override void Tick()
     {
+        if (Shell.Typed.Length > 0 && ChristmasUnlock.Typed(Shell.Typed)) { Greeting(); return; }
         var m = Shell.Mouse;
         // hover: the topmost unselected widget under the mouse lights up, with its banner
         var over = _shown.LastOrDefault(w => !w.Selected && w.Hit(m));

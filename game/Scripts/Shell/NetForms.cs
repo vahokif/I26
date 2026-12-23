@@ -269,6 +269,7 @@ public sealed partial class MeleeScreen
         if (keep < 0) keep = _rows.FindIndex(r => r.Game >= 0);
         if (keep >= 0) Highlight(keep);
         else _game = 0;
+        CarsChanged();
         _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _rows.Count - ListRows));
         if (draw) Draw();   // (under a game's popup the form is drawn again when it closes)
     }
@@ -281,6 +282,7 @@ public sealed partial class MeleeScreen
     {
         var (g, game) = _rows[row];
         _game = game;
+        CarsChanged();
         _gameId = _games[game].Info.Id;
         _gameFrom = From(g);
     }
@@ -473,6 +475,13 @@ public sealed partial class MeleeScreen
     {
         Shell.Settings.HiddenContent = !Shell.Settings.HiddenContent;
         Shell.Settings.Save();
+        CarsChanged();
+    }
+
+    /// <summary>The MAKE / MODEL list read again where it may have changed (Hidden Weapons &amp; Cars here, another game highlighted), a slot whose car is gone back on the first.</summary>
+    private void CarsChanged()
+    {
+        if (ReferenceEquals(_data, Shell.Melee)) return;
         _data = Shell.Melee;
         for (int i = 0; i < _slots.Count; i++)
         {
@@ -996,7 +1005,7 @@ public sealed partial class MeleeScreen
         bool hidden = g.MayBringHidden;
         if (!hidden && HiddenContent.SecretBodyOf(vfs, _data.Models[model].Stem, car.Vdf) is not null)
             return $"This game refuses your car: a {car.Variant} body is a hidden car and {HiddenContent.Off}.";
-        if (HiddenContent.Check(vfs, CarTable.OfferedStems(Shell.Install), Shell.Install.IsNitro, hidden, _data.Models[model].Stem, guns, car.Specials) is { } why)
+        if (HiddenContent.Check(vfs, CarTable.OfferedStems(Shell.Install), Shell.Install.IsNitro, hidden, _data.Models[model].Stem, guns, car.Specials, g.MayBringChristmas) is { } why)
             return $"This game refuses your car: {why}.";
         if (HiddenContent.CheckHand(car.Hand, hidden) is { } whyHand) return $"This game refuses your car: {whyHand}.";
         if (g.Restricted.RestrictsHand(car.Hand) is { } hand) return $"This game does not allow the {hand.Name}. Change your car's hand-held.";

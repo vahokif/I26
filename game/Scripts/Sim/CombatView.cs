@@ -398,6 +398,7 @@ public partial class CombatView : Node3D
     {
         var n = System.IO.Path.GetFileNameWithoutExtension(e.File).ToLowerInvariant();
         var dark = new Color(0.16f, 0.15f, 0.14f);
+        if (ChristmasFx.Is(e.File)) return null;
         if (n.StartsWith("xcarx")) return (6f, 3.2, dark, 1f);
         if (n.StartsWith("xcars")) return (3f, 2.2, dark, 1f);
         if (n.StartsWith("xbld")) return (10f, 4.0, dark, 1f);
@@ -877,6 +878,7 @@ public partial class CombatView : Node3D
                     // The impact's voice is flagged 0x200, min distance 100
                     Sound(i.Sound, i.At, -2, Ds3d.LoudMinDistance);
                     bool bullet = i.Kind is 1 or 6 or 0x12;
+                    _snowDir = i.Dir;
                     if (IsModern && i.Kind == 0x15 && _fx.HasExplosions) _fx.FireBurst(G(i.At));
                     if (IsModern && i.Kind == 0x15) I76.Game.World.BrushImpacts.Blast(G(i.At), 1.5f, 1f);
                     if (IsModern && bullet && i.Hit != default && G(i.Hit).DistanceTo(CameraPos()) < 400)
@@ -893,6 +895,9 @@ public partial class CombatView : Node3D
                     else if (i.Effect.Length == 0 || i.Effect.Equals("null", StringComparison.OrdinalIgnoreCase)) Flash(i.At, 0.5f, 0.08);
                     break;
                 case Explosion when skipBlast:
+                    break;
+                case Explosion x when ChristmasFx.Is(x.Effect.File):
+                    ChristmasBurst(x);
                     break;
                 // the napalm stream hit burst (xflht1): the modern look draws the fire on the target itself (NapalmModern)
                 case Explosion x when IsModern && System.IO.Path.GetFileNameWithoutExtension(x.Effect.File).StartsWith("xflht", StringComparison.OrdinalIgnoreCase):
@@ -973,6 +978,7 @@ public partial class CombatView : Node3D
         bool modern = IsModern;
         if (modern != _wasModern) SwitchLook(modern);
         RestoredFrame(modern);
+        ChristmasFrame(modern);
         float serverAlpha = Alpha?.Invoke() ?? 1f, predictedAlpha = PredictedAlpha?.Invoke() ?? serverAlpha;
         float alpha = serverAlpha;
         _contrails.Frame(rounds, serverAlpha, modern, predictedFrom, predictedAlpha);
@@ -1029,7 +1035,7 @@ public partial class CombatView : Node3D
             // the round's own model, posed as the sim has it (mines lie flat once they settle)
             // (a Craterizer bomb is drawn by CraterView)
             bool bomb = r.Kind == I76.Sim.Weapons.Combat.CraterKind;
-            var model = HasModel(r) && !bomb ? OrdnanceMesh(LookOf(r)) : null;
+            var model = HasModel(r) && !bomb ? GiftOf(r) ?? OrdnanceMesh(LookOf(r)) : null;
             var mi = _models[i];
             mi.Visible = model is not null && !(modern && r.Kind is 0xc or 0xe or 0x11 or 0x15); // the modern look draws the fireball as ModernFx.Fireball, oil as decals (OilSlicks), fire as FireDrops and caltrops as jacks (CaltropPatches)
             if (model is not null)
@@ -1048,7 +1054,8 @@ public partial class CombatView : Node3D
                 mi.CastShadow = slick || ball ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
                 if (slick && draped is null) mi.Position += Vector3.Up * SlickLift;
             }
-            if (modern && streak is not null && !IsDropped(r.Kind) && r.Kind != 0x15 && !(r.Kind == 0x16 && r.Settled))
+            bool snowball = SnowballFrame(r, head);
+            if (modern && streak is not null && !snowball && !IsDropped(r.Kind) && r.Kind != 0x15 && !(r.Kind == 0x16 && r.Settled))
             {
                 var look = StreakLook(r.Kind);
                 if (TracerColor(r) is { } tc) look.Tint = tc;

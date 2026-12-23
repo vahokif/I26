@@ -1,5 +1,6 @@
 using I76.Formats;
 using I76.Formats.Bwd2;
+using I76.Formats.Festive;
 using I76.Formats.Shell;
 using I76.Formats.Vfs;
 
@@ -64,7 +65,7 @@ public static class HiddenContent
     public static bool ShellHides(string gdf, bool nitro, bool natk = false)
     {
         var s = Stem(gdf);
-        if (IsRestored(s)) return true;
+        if (IsRestored(s) || Christmas.IsWeapon(s)) return true;
         if (Prefixed(s, nitro ? NitroDroppers : BaseDroppers)) return true;
         return Prefixed(s, BaseAlways) || (!natk && Prefixed(s, nitro ? NitroNatk : BaseNatk));
     }
@@ -79,8 +80,12 @@ public static class HiddenContent
     /// </summary>
     public static bool IsRestored(string gdf) => I76.Formats.Bwd2.CutWeapons.Is(Stem(gdf));
 
-    /// <summary>Whether the pickers list a weapon: the stock rule, and with <paramref name="hidden"/> the complete hidden ones too.</summary>
-    public static bool Offered(string gdf, bool nitro, bool natk, bool hidden) => !ShellHides(gdf, nitro, natk) || (hidden && IsComplete(gdf));
+    /// <summary>
+    /// Whether the pickers list a weapon: the stock rule, with <paramref name="hidden"/> the complete hidden ones too, and the Christmas ones
+    /// with <paramref name="christmas"/> alone.
+    /// </summary>
+    public static bool Offered(string gdf, bool nitro, bool natk, bool hidden, bool christmas = false) =>
+        Christmas.IsWeapon(gdf) ? christmas : !ShellHides(gdf, nitro, natk) || (hidden && IsComplete(gdf));
 
     /// <summary>The complete hidden models this install has and its list does not offer, in <see cref="CompleteVehicles"/>' order.</summary>
     public static List<string> HiddenModels(AssetVfs vfs, ISet<string> offered) =>
@@ -116,17 +121,25 @@ public static class HiddenContent
     public const string Off = "this game has Hidden Weapons & Cars off (the host's setting when it started the game): "
         + "pick a stock car, or the host turns Hidden Wpns & Cars on in the host form and hosts again";
 
+    /// <summary>Why a Christmas car or weapon is refused.</summary>
+    public const string ChristmasOff = "a Christmas extra, and they are put away in this game";
+
     /// <summary>
     /// A network game's rule for a joiner's car (the server's, docs/hidden-content.md §5): its model must be one the melee list
     /// offers, or with <paramref name="allow"/> a complete hidden one; its weapons ones the pickers offer, or with
     /// <paramref name="allow"/> complete hidden ones; its specials (<paramref name="specials"/>, the SPEC types) the restored cut ones
-    /// only with <paramref name="allow"/>. A weapon file this install lacks is not built, so it does not count.
+    /// only with <paramref name="allow"/>. The Christmas extras (<see cref="Christmas"/>) pass with <paramref name="christmas"/>, whatever the other setting. A weapon file this install lacks is not built, so it does not count.
     /// Null when the car passes, else why not.
     /// </summary>
-    public static string? Check(AssetVfs vfs, ISet<string> offered, bool nitro, bool allow, string? stem, IEnumerable<string> weapons, IEnumerable<int>? specials = null)
+    public static string? Check(AssetVfs vfs, ISet<string> offered, bool nitro, bool allow, string? stem, IEnumerable<string> weapons, IEnumerable<int>? specials = null, bool christmas = false)
     {
         const string off = Off;
-        if (stem is null || !offered.Contains(stem))
+        if (Christmas.IsCar(stem))
+        {
+            if (vfs.TryRead(stem + "1.vcf") is null) return $"the host's install has no {stem}: pick another car";
+            if (!christmas) return $"{Christmas.SleighName} is {ChristmasOff}";
+        }
+        else if (stem is null || !offered.Contains(stem))
         {
             bool hiddenModel = stem is not null && CompleteVehicles.Contains(stem, StringComparer.OrdinalIgnoreCase) && vfs.TryRead(stem + "1.vcf") is not null;
             if (!hiddenModel) return stem is not null && CompleteVehicles.Contains(stem, StringComparer.OrdinalIgnoreCase)
@@ -135,7 +148,9 @@ public static class HiddenContent
             if (!allow) return $"the {ModelName(vfs, stem!)} is a hidden car and {off}";
         }
         // a weapon file this install lacks is not built (the base game's milk truck names Nitro's gsball.gdf)
-        var hidden = weapons.Where(w => w.Length > 0 && !w.Equals("null", StringComparison.OrdinalIgnoreCase) && ShellHides(w, nitro)
+        weapons = weapons.ToList();
+        if (!christmas && weapons.FirstOrDefault(Christmas.IsWeapon) is { } gift) return $"the {WeaponName(vfs, gift)} is {ChristmasOff}";
+        var hidden = weapons.Where(w => w.Length > 0 && !w.Equals("null", StringComparison.OrdinalIgnoreCase) && ShellHides(w, nitro) && !Christmas.IsWeapon(w)
                                         && WeaponRestrictions.KeyOf(vfs, w) is not null).ToList();
         var never = hidden.Where(w => !IsComplete(w)).Select(w => WeaponName(vfs, w)).Distinct().ToList();
         if (never.Count > 0) return $"weapons no melee car may carry: {string.Join(", ", never)}";

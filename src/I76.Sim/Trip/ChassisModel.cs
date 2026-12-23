@@ -15,12 +15,13 @@ public static class ChassisRules
     /// The melee pickers' lists (the catalogue sorted by type; type is the form's:
     /// 2 engines, 3 suspensions, 4 brakes (types 1 and 4), 5 tyres, 7 weapons, 8 droppers, 0xc specials): bare names, no "Empty".
     /// Weapons are without the shell's banned ones (the base game's list or Nitro's shorter one, half of it open to a variant
-    /// named "natk…"), sorted by class and number; Hidden Weapons &amp; Cars adds the complete hidden weapons and the restored cut specials.
+    /// named "natk…"), sorted by class and number; Hidden Weapons &amp; Cars adds the complete hidden weapons and the restored cut specials,
+    /// <paramref name="christmas"/> the Christmas ones.
     /// </summary>
-    public static List<PartNode> Catalogue(PartsDatabase db, int type, bool nitro, bool hidden, string variantName)
+    public static List<PartNode> Catalogue(PartsDatabase db, int type, bool nitro, bool hidden, string variantName, bool christmas = false)
     {
         bool natk = variantName.StartsWith("natk", StringComparison.OrdinalIgnoreCase);
-        bool Shown(PartDef p) => HiddenContent.Offered(p.Stem, nitro, natk, hidden);
+        bool Shown(PartDef p) => HiddenContent.Offered(p.Stem, nitro, natk, hidden, christmas);
         var l = db.Parts.Where(p => !p.IsEmpty && type switch
         {
             2 or 3 or 5 => p.Type == type,
@@ -203,6 +204,8 @@ public sealed class ChassisModel
     private readonly AssetVfs _vfs;
     public bool Nitro { get; }
     public bool Hidden { get; }
+    /// <summary>The Christmas weapons are offered (<see cref="I76.Formats.Festive.Christmas"/>).</summary>
+    public bool Christmas { get; init; }
     /// <summary>The variant's name and paint as the form was opened on it (CANCEL and "no" restore them).</summary>
     public string EntryName { get; }
     public string EntryVtf { get; }
@@ -289,7 +292,7 @@ public sealed class ChassisModel
 
     public PartNode? Fitted(int slot) => slot >= 0 ? Inv.InSlot(slot) : null;
 
-    public List<PartNode> Catalogue(int type) => ChassisRules.Catalogue(_db, type, Nitro, Hidden, Inv.Car.Variant);
+    public List<PartNode> Catalogue(int type) => ChassisRules.Catalogue(_db, type, Nitro, Hidden, Inv.Car.Variant, Christmas);
 
     /// <summary>
     /// What the original's rules let a slot take: the catalogue of its kind, a turret only on a roof turret mount (<see cref="ChassisRules.Accepts"/>)

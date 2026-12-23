@@ -325,10 +325,10 @@ public sealed partial class Combat
     public const float OilSeconds = 2f;
 
     /// <summary>2 s of no grip on any surface gripping above 0.2, on the car's shared timer.</summary>
-    public static void Oil(Vehicle v, Action<Vehicle>? applied = null)
+    public static void Oil(Vehicle v, Action<Vehicle>? applied = null, float seconds = OilSeconds)
     {
         if (v.IsHeli || v.IsEmplacement) return;
-        v.Timer = OilSeconds;
+        v.Timer = seconds;
         v.Flags |= VehicleFlags.NoGripOnLowSurface | (VehicleFlags)0x80000000;
         applied?.Invoke(v);
     }

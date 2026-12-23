@@ -70,6 +70,7 @@ public partial class Main
                 Rate = I76.Sim.Session.SimRate.FromLabel(_opt.Rate > 0 ? _opt.Rate : I76.Game.Shell.ShellSettings.Load().SimRate), MaxPlayers = _opt.MaxPlayers, UploadBytesPerSecond = (long)(_opt.Upload * 1e6 / 8), Name = _opt.GameName ?? "I76 melee", InviteOnly = _opt.InviteOnly, ListenHost = true, Password = _opt.Password ?? "",
                 ShareMaps = _opt.ShareMaps ?? I76.Game.Shell.ShellSettings.Load().ShareMaps,
                 AllowHidden = _opt.Hidden ?? I76.Game.Shell.ShellSettings.Load().HiddenContent,
+                ChristmasUnlocked = I76.Game.Shell.ChristmasUnlock.Own, AskChristmas = () => I76.Game.Shell.ChristmasUnlock.Own,
                 AllowTurrets = _opt.Turrets ?? I76.Game.Shell.MeleeSetup.Load().HostTurrets,
                 AllowCarReset = _opt.CarReset ?? I76.Game.Shell.ShellSettings.Load().CarReset,
                 AllowCb = _opt.Cb ?? I76.Game.Shell.ShellSettings.Load().CbRadio,
@@ -229,6 +230,7 @@ public partial class Main
         foreach (var c in acc.Cars) if (c.Vcf is { } vcf) I76.Formats.Vfs.AssetVfs.Addon[c.Def] = vcf;       // other players' own variants
         // the round this scene is built for: one that begins while the arena loads is carried into at once (NetWatch)
         _netAccept = acc;
+        I76.Game.Shell.ChristmasUnlock.Host = acc.Christmas;
         _roundsAtBuild = _net.Client.Rounds;
         // the listen host's own player never takes over from itself (and leaves with it); a taken-over game plays the map from here too
         if (_net.Server is { } own) own.MigrationOwner = acc.Slot;
@@ -921,8 +923,8 @@ public partial class Main
         try
         {
             var vfs = _builder!.Vfs;
-            var data = vfs.Install.IsNitro ? new I76.Game.Shell.MeleeData(vfs, I76.Game.Shell.NitroLists.MeleeCars(vfs.Install), I76.Game.Shell.Shell.NitroAddon, I76.Game.Shell.ShellSettings.Load().HiddenContent)
-                : new I76.Game.Shell.MeleeData(vfs, I76.Game.Shell.ShellSettings.Load().HiddenContent);
+            var data = vfs.Install.IsNitro ? new I76.Game.Shell.MeleeData(vfs, I76.Game.Shell.NitroLists.MeleeCars(vfs.Install), I76.Game.Shell.Shell.NitroAddon, I76.Game.Shell.ShellSettings.Load().HiddenContent, I76.Game.Shell.ChristmasUnlock.On)
+                : new I76.Game.Shell.MeleeData(vfs, I76.Game.Shell.ShellSettings.Load().HiddenContent, I76.Game.Shell.ChristmasUnlock.On);
             if (data.Find(car) is not var (model, variant)) return null;
             var m = data.Models[model];
             return $"{m.MakeModel} ({m.Variants[variant - 1]})";

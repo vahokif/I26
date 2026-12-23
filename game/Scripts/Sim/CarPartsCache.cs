@@ -23,6 +23,8 @@ public sealed class CarPartsCache(I76.Formats.Vfs.AssetVfs vfs, Func<Assets.Mesh
         public List<(int Weapon, Mesh? Mesh)> Weapons = [];
         public List<(int Weapon, Mesh? Mesh, System.Numerics.Vector3 Pivot)> Turrets = [];
         public Mesh? Rotors;
+        /// <summary>The Christmas sleigh's reindeer (<see cref="CarNode.AddTeam"/>); empty for every other car.</summary>
+        public List<(int Deer, int Leg, Mesh Mesh, System.Numerics.Vector3 At)> Team = [];
         /// <summary>The wheels' meshes by WLOC slot; null when a wheel has texture strips (a tank's tread) that its node shows frames on, so each car builds its own.</summary>
         public List<(int Slot, Mesh Mesh, System.Numerics.Vector3 Centre)>? Wheels;
     }
@@ -80,6 +82,7 @@ public sealed class CarPartsCache(I76.Formats.Vfs.AssetVfs vfs, Func<Assets.Mesh
         foreach (var t in model.Turrets)
             parts.Turrets.Add((t.Weapon, meshes.Build(model, wheels: false, include: p => p.NodeName == t.Node && model.GizmoOf.TryGetValue(p, out int w) && w == t.Weapon, origin: t.Pivot), t.Pivot));
         if (heli && CarNode.Rotors(model).Count > 0) parts.Rotors = meshes.Build(model, wheels: false, include: CarNode.IsRotor);
+        parts.Team = CarNode.TeamMeshes(meshes, model);
         var wheels = new List<(int, Mesh, System.Numerics.Vector3)>();
         bool shareable = true;
         foreach (var loc in model.Locations.Where(l => !heli && l.Tag == "WLOC"))

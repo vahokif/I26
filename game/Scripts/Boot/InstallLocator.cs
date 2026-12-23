@@ -23,6 +23,7 @@ namespace I76.Game.Boot;
 ///   --turrets  (with --host-listen: cars may carry several roof turrets; else the host form's setting)
 ///   --smooth-terrain | --no-smooth-terrain   (Smooth Terrain, the smoothed terrain drawn and the cars on it: for single player and a listen host; else the settings)
 ///   --hidden   (with --host-listen: the game allows the hidden weapons and cars; else the Hidden Weapons & Cars setting)
+///   --christmas | --no-christmas   (the Christmas extras out or put away, whatever the date: docs/hidden-content.md §7)
 ///   --invite-only   (with --host-listen: each join waits for the host's Ctrl+Y / Ctrl+N, Ctrl+H to ask about the next first)
 ///   --join-anet HOST[:PORT] [--session NAME] [--name N] [--car X.vcf] [--team T]   (a game listed on that anet server: the one named, else the first)
 ///   --share-maps | --no-share-maps   (a listen server sends its custom arena to players who lack it; else the setting, on)
@@ -302,6 +303,8 @@ public sealed class LaunchOptions
                 case "--password": o.Password = Next(); break;
                 case "--restrict": o.Restrict = Next(); break;
                 case "--hidden": o.Hidden = true; break;
+                case "--christmas": I76.Game.Shell.ChristmasUnlock.Force = true; break;
+                case "--no-christmas": I76.Game.Shell.ChristmasUnlock.Force = false; break;
                 case "--turrets": o.Turrets = true; break;
                 case "--name": o.PlayerName = Next(); break;
                 case "--car": o.Car = Next(); break;

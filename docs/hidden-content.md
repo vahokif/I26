@@ -434,3 +434,43 @@ length at 3 m/s or more, and faster than they close sideways):
 No rand() is drawn: every machine finds the same damage. A head-on ram, a nudge under 3 m/s, the nose or the tail do nothing extra.
 The spikes' wear is the special's own hit points, saved with the car.
 
+## 7. The Christmas extras (the port's)
+
+Santa's sleigh as a car and two weapons, the Present Dropper and the Snowball Cannon (with a turret), for fun and hidden: with them put away no
+list or form names them, and nothing else changes.
+
+**When they are unlocked** (`Christmas.Unlocked`; the game's side is `ChristmasUnlock`):
+
+- by the machine's local date, 20 December to 6 January;
+- any other day, by typing `HOHOHO` on the main menu: bells and a note answer, and it lasts until the game is closed;
+- on a dedicated server, any day with `i26-server --hohoho`;
+- forced for tests and captures: `I76_CHRISTMAS=1` / `0` (the game and `i26-server`), or the game's `--christmas` / `--no-christmas`.
+
+Only the menus and a host's setup look at the date; the simulation is told nothing but which car and weapons are in it.
+
+**Single player** (instant melee) has them by the unlock alone. **A network game** has them only when its host's **Hidden Weapons & Cars** is on as well
+(`ServerOptions.ChristmasOut` = `AllowHidden` and `ChristmasUnlocked`; `i26-server --hidden`, which prints a line when `--hohoho` is given without it). Else the server refuses the
+sleigh and any car with one of the weapons, bots get none, and no list shows them. A joiner's own date or password never counts in it:
+
+- the session answer says so (after Smooth Terrain: 0 not said, 1 no, 2 yes) and the join accept's last byte (protocol 36): the join form lists them for a highlighted game that has them, and a client's Reconfigure goes by the game it is in; the host form lists them as its own HIDDEN WPNS & CARS row stands;
+- each new round asks the host's unlock again (`ServerOptions.AskChristmas`); a player whose car a round no longer has gets the default one;
+- after a host migration the game keeps the rule it was started with, whatever the new host's date.
+
+The A.I. is never given them unasked; a host's bot can be (`--bot-car`, the bots' cars pop-up).
+
+**The files** (`I76.Formats.Festive`) are made in memory like the cut weapons' (§6.1) and served by `AssetVfs`, the same bytes on every machine. The weapons and the paint are listed among the
+install's names (the parts database reads them there), the car's own files open by name only. The models are drawn by code (`Christmas.Art`, `MadeMesh`: flat-coloured `.geo` meshes, the same in both looks), the sounds synthesised (`Christmas.Sounds`).
+
+| | file | class / tier | made from | what differs |
+|---|---|---|---|---|
+| Santa's Sleigh | `vsleigh1.vcf`, `vsleigh2.vcf`, `vsleigh.vdf`, `sleigh1.vtf` | — | the Dover Stag pickup | the body, its mounts' places, the horn (sleigh bells) |
+| Present Dropper | `gpresent.gdf` | 6/8 | the Landmines | nothing but the looks: 240 damage, 25 presents, one a second |
+| Snowball Cannon, Snowball Turret | `gsnowbal.gdf`, `tsnowbal.gdf` | 3/5, 3/105 | the HE Mortar | 20 damage (ballistic, no splash), two a second, 80 balls at 70 m/s falling at 1 g from a level muzzle: some 38 m on the level (the A.I. aims for 36) |
+
+- **The sleigh** drives as the Stag does: its mass, drag, engine, wheels and collision box (5.4 m by 1.9 m by 2.0 m). The wheels are simulated and not drawn (`AssembledModel.Runners`); it stands on its runners.
+  The box covers sleigh and reindeer: the model is made to fill it, the box's tall middle part (the Stag's cab) moved back over the sleigh, its low front part the team's. Only antlers, the top of the load and Santa's hat stand over it.
+  The driver's view is the sleigh from its seat with the Stag's dash panel and gauges, read from the install as for any car, moved to it, and the team ahead. The reindeer are nodes of their own (`CarNode.Team`): they trot and gallop with the speed,
+  and the leader's nose glows (in the modern look it lights what is near). The body has its zones' three damage states and a burnt shell; a wreck has no driver, load or team.
+- **A present** is a mine (kind 0xf) in one of six wrappings, picked by the round's network number; it goes off as a mine does, with a burst of coloured paper (`ChristmasFx`).
+- **A snowball** is a mortar round (kind 4). A car it hits has no grip for 0.7 s (`Combat.SnowSlip`), by the oil slick's own rule and timer.
+- **Not covered:** a respray changes nothing on the sleigh (it has no textures); the restrictions' checklist has no box for the weapons (All Droppers, All Arc-Fire Launchers and All Weapons cover them, and `--restrict gpresent,gsnowbal,tsnowbal` names them); the campaign and co-op never offer them.

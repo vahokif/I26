@@ -11,9 +11,9 @@ public class DiscoveryTests
 {
     /// <summary>
     /// The host's rules a listing ends with after the makes and models (protocol 23): Co-op Damage, Co-op Scaling, Rolling Start, the
-    /// ignition lock, the 1997 turrets; then the restricted specials' count (protocol 25; none here); then Smooth Terrain (protocol 28).
+    /// ignition lock, the 1997 turrets; then the restricted specials' count (protocol 25; none here); then Smooth Terrain (protocol 28) and the Christmas extras (protocol 36).
     /// </summary>
-    internal const int Rules = 7;
+    internal const int Rules = 8;
 
     /// <summary>What a listing with no drivers and no arena name ends with after the crosshair byte: the arena name's length and the drivers' names' count (protocol 22), then <see cref="Rules"/>.</summary>
     internal const int Names = 2 + Rules;
@@ -102,8 +102,8 @@ public class DiscoveryTests
         var older = SessionInfo.TryRead(w.Span[..^Rules])!;
         Assert.Equal((1f, 0, false, false, false, false), (older.CoopDamage, older.CoopScale, older.RollingStart, older.IgnitionStaysOn, older.Turrets1997, older.SmoothTerrain));
         // a protocol 25-27 host: its listing ends at the specials, so the ground is the original's
-        Assert.True(SessionInfo.TryRead(w.Span[..^1])!.Turrets1997);
-        Assert.False(SessionInfo.TryRead(w.Span[..^1])!.SmoothTerrain);
+        Assert.True(SessionInfo.TryRead(w.Span[..^2])!.Turrets1997);
+        Assert.False(SessionInfo.TryRead(w.Span[..^2])!.SmoothTerrain);
     }
 
     /// <summary>
@@ -119,7 +119,7 @@ public class DiscoveryTests
             var w = new NetWriter();
             new SessionInfo(1, Protocol.Version, "g", "t01", 1, 4, false, false, 0, 0, false, [], SmoothTerrain: on).Write(w);
             Assert.Equal(on, SessionInfo.TryRead(w.Span)!.SmoothTerrain);
-            Assert.False(SessionInfo.TryRead(w.Span[..^1])!.SmoothTerrain);   // a protocol 25-27 host's answer ends before it
+            Assert.False(SessionInfo.TryRead(w.Span[..^2])!.SmoothTerrain);   // a protocol 25-27 host's answer ends before it
         }
     }
 

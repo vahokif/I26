@@ -78,6 +78,9 @@ public sealed partial class MeleeScreen : ShellScreen
 
     public override void Enter()
     {
+        // the Christmas extras in a network game: hosting, with Hidden Weapons & Cars on and unlocked here; joining, as the highlighted game's host says
+        ChristmasUnlock.Net = Mode is 0 or 1 ? null : Hosting ? () => Shell.Settings.HiddenContent && ChristmasUnlock.Own
+            : () => _game >= 0 && _game < _games.Count && _games[_game].Info.Christmas == true;
         // back from the chassis form: the form as it was
         if (_slots.Count > 0) { Repaint(); NetResume(); return; }
         _font = Shell.Db.Font(0x45);

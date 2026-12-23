@@ -35,43 +35,48 @@ public sealed class MeleeData
     public List<Model> Models { get; } = [];
     private readonly AssetVfs _vfs;
 
-    /// <summary>The base game's list (i76car.def's built-in table, CarTable.BaseModels); <paramref name="hidden"/> appends the complete hidden models.</summary>
-    public MeleeData(AssetVfs vfs, bool hidden = false)
-        : this(vfs, WithHidden(vfs, CarTable.BaseModels.Select(m => (m.Id, m.Stem, m.Variants, (int?)null, false)).ToList(), hidden, 23, null), "user://addon", hidden) { }
+    /// <summary>The base game's list (i76car.def's built-in table, CarTable.BaseModels); <paramref name="hidden"/> appends the complete hidden models, <paramref name="christmas"/> Santa's sleigh.</summary>
+    public MeleeData(AssetVfs vfs, bool hidden = false, bool christmas = false)
+        : this(vfs, WithHidden(vfs, CarTable.BaseModels.Select(m => (m.Id, m.Stem, m.Variants, (int?)null, false)).ToList(), hidden, christmas, 23, null), "user://addon", hidden, christmas) { }
 
     /// <summary>The Nitro Pack's cars (nitscar.def or nitcar.def): the art id is the row's own, clamped to 36 (bank 54 sprites 2·id, 2·id+1; bank 55 sprite id).</summary>
-    public MeleeData(AssetVfs vfs, IEnumerable<I76.Formats.Shell.CarRow> rows, string addonDir, bool hidden = false)
-        : this(vfs, WithHidden(vfs, rows.Select(r => (r.ArtId, r.Stem, r.BuiltIn, (int?)Math.Min(r.ArtId, 36), false)).ToList(), hidden, 36, 36), addonDir, hidden) { }
+    public MeleeData(AssetVfs vfs, IEnumerable<I76.Formats.Shell.CarRow> rows, string addonDir, bool hidden = false, bool christmas = false)
+        : this(vfs, WithHidden(vfs, rows.Select(r => (r.ArtId, r.Stem, r.BuiltIn, (int?)Math.Min(r.ArtId, 36), false)).ToList(), hidden, christmas, 36, 36), addonDir, hidden, christmas) { }
 
     /// <summary>
     /// Hidden Weapons &amp; Cars: the complete hidden models after the list's own (docs/hidden-content.md), each with as many
     /// stock variants as the install has. They have no art of their own: the art index past the list's (23 on the base
     /// game, 36 on Nitro).
     /// </summary>
-    private static List<(int Id, string Stem, int Variants, int? Art, bool Hidden)> WithHidden(AssetVfs vfs, List<(int Id, string Stem, int Variants, int? Art, bool Hidden)> table, bool hidden, int artId, int? art)
+    private static List<(int Id, string Stem, int Variants, int? Art, bool Hidden)> WithHidden(AssetVfs vfs, List<(int Id, string Stem, int Variants, int? Art, bool Hidden)> table, bool hidden, bool christmas, int artId, int? art)
     {
+        // Santa's sleigh ends the list while the Christmas extras are out
+        if (christmas && I76.Sim.Trip.HiddenContent.StockVariants(vfs, I76.Formats.Festive.Christmas.SleighStem) is > 0 and var sleighs)
+            table.Add((artId, I76.Formats.Festive.Christmas.SleighStem, sleighs, art, true));
         if (!hidden) return table;
         var offered = new HashSet<string>(table.Select(t => t.Stem), StringComparer.OrdinalIgnoreCase);
         foreach (var stem in I76.Sim.Trip.HiddenContent.HiddenModels(vfs, offered))
         {
             // only the archive's own variants are stock: a saved one (the overlay, addon\) is the player's, to overwrite and delete
             int n = I76.Sim.Trip.HiddenContent.StockVariants(vfs, stem);
-            table.Add((artId, stem, n, art, true));
+            table.Insert(christmas && table.Count > 0 && I76.Formats.Festive.Christmas.IsCar(table[^1].Stem) ? table.Count - 1 : table.Count, (artId, stem, n, art, true));
         }
         return table;
     }
 
     /// <summary>Whether the list was built with Hidden Weapons &amp; Cars on.</summary>
     public bool Hidden { get; }
+    /// <summary>Whether it was built with the Christmas extras out.</summary>
+    public bool Christmas { get; }
 
     /// <summary>The models of the list itself, before any hidden ones (the A.I. drivers pick among these, as the original's).</summary>
     public int StockCount => Models.Count(m => !m.HiddenModel);
 
-    private MeleeData(AssetVfs vfs, List<(int Id, string Stem, int Variants, int? Art, bool Hidden)> table, string addonDir, bool hidden)
+    private MeleeData(AssetVfs vfs, List<(int Id, string Stem, int Variants, int? Art, bool Hidden)> table, string addonDir, bool hidden, bool christmas)
     {
         _vfs = vfs;
         AddonDir = addonDir;
-        Hidden = hidden;
+        (Hidden, Christmas) = (hidden, christmas);
         foreach (var (id, stem, n, art, hiddenModel) in table)
         {
             var names = new List<string>();

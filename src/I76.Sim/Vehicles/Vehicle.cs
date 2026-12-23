@@ -275,6 +275,8 @@ public sealed class Vehicle
     /// (an AI's honk, setSiren) it sounds until it is stopped, so the AI's honk turns the car's siren on.
     /// </summary>
     public bool HornLoops;
+    /// <summary>The car's own horn file in place of its engine row's (the Christmas sleigh's bells); null for every other car.</summary>
+    public string? HornFile;
     public Wheel FrontRight = new(), FrontLeft = new(), RearRight = new(), RearLeft = new();
     public IEnumerable<Wheel> Wheels => [FrontRight, FrontLeft, RearRight, RearLeft];
     /// <summary>

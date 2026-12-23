@@ -152,6 +152,12 @@ public sealed record ServerOptions
     public I76.Sim.Trip.WeaponRestrictions Restrictions { get; init; } = I76.Sim.Trip.WeaponRestrictions.None;
     /// <summary>The host's Hidden Weapons &amp; Cars (--hidden): the complete hidden models and weapons are allowed. Off, a car with any is refused.</summary>
     public bool AllowHidden { get; init; }
+    /// <summary>The Christmas extras (Santa's sleigh, the Present Dropper, the Snowball Cannon; docs/hidden-content.md §7) are unlocked on the host: by its date or its player. They play only with <see cref="AllowHidden"/> as well (<see cref="ChristmasOut"/>).</summary>
+    public bool ChristmasUnlocked { get; init; }
+    /// <summary>Asks the host again as each round starts (its date may have turned). Not handed on in a host migration: the successor keeps the rule the game was started with.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public Func<bool>? AskChristmas { get; init; }
+    /// <summary>The Christmas extras may play in this game: the host's Hidden Weapons &amp; Cars is on and they are unlocked there. Else a car with any is refused, whatever the date.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool ChristmasOut => AllowHidden && ChristmasUnlocked;
     /// <summary>The host's Unlim. Turrets (--turrets): a car may carry several turrets, each on a roof mount. Off, a joining car with a second one is refused and a bot's car loses the extras.</summary>
     public bool AllowTurrets { get; init; }
     /// <summary>
@@ -554,7 +560,7 @@ public sealed partial class MeleeHost : IModeHost
         try { car = I76.Sim.Trip.TripCar.FromVcf(vcf); }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException) { return $"{file} is not a car file"; }
         var guns = car.Weapons.Select(w => w.Gdf).ToList();
-        if (I76.Sim.Trip.HiddenContent.Check(Vfs, OfferedModels, Vfs.Install.IsNitro, Options.AllowHidden, stem ?? StemOf(file), guns, car.Specials) is { } why)
+        if (I76.Sim.Trip.HiddenContent.Check(Vfs, OfferedModels, Vfs.Install.IsNitro, Options.AllowHidden, stem ?? StemOf(file), guns, car.Specials, Options.ChristmasOut) is { } why)
             return $"{file} refused: {why}";
         if (I76.Sim.Trip.HiddenContent.CheckHand(car.Hand, Options.AllowHidden) is { } whyHand) return $"{file} refused: {whyHand}";
         if (CarConfigCheck.Strict(Vfs, car, stem ?? StemOf(file), Options.AllowTurrets || anyTurrets) is { } strict) return $"{file} refused: {strict}";
@@ -643,6 +649,7 @@ public sealed partial class MeleeHost : IModeHost
     {
         var stems = new HashSet<string>(OfferedModels, StringComparer.OrdinalIgnoreCase);
         if (Options.AllowHidden) stems.UnionWith(I76.Sim.Trip.HiddenContent.HiddenModels(Vfs, OfferedModels));
+        if (Options.ChristmasOut) stems.Add(I76.Formats.Festive.Christmas.SleighStem);
         var l = new List<string>();
         foreach (var name in Vfs.Names)
             if (StemOf(name) is { } stem && stems.Contains(stem) && !Vfs.InArchive(name)) l.Add(name.ToLowerInvariant());
@@ -703,7 +710,7 @@ public sealed partial class MeleeHost : IModeHost
         [.. _seats.Select(s => Listed(s.Name, s.Actor.CarFile, s.Actor.Team)), .. Mode.Bots.Select(b => Listed(b.Name, b.Player.CarFile, b.Player.Team))],
         Mode.Rules.Kind, Mode.Rules.Goal, Mode.Rules.GoalValue, Mode.Rules.CtfTeams,
         MapOffer?.Hash, MapOffer?.Shared ?? false, (uint)(MapOffer?.TotalSize ?? 0), Options.Password.Length > 0,
-        Options.Restrictions.IsEmpty ? null : Options.Restrictions, Options.AllowHidden, Coop: Options.Coop is not null, Turrets: Options.AllowTurrets, RateHz: (byte)Session.Rate.Label, CarReset: Options.AllowCarReset, Cb: Options.AllowCb, Crosshair: Options.AllowCrosshair, CoopDamage: Options.Coop is null ? 1f : Options.CoopDamage, CoopScale: Options.Coop is null ? 0 : Math.Clamp(Options.CoopScale, 0, CoopSetup.MaxExtraEnemies), RollingStart: Options.Coop is not null && Options.CoopRollingStart, IgnitionStaysOn: Options.IgnitionStaysOn, Turrets1997: Options.Turrets1997, SmoothTerrain: Options.SmoothTerrain,
+        Options.Restrictions.IsEmpty ? null : Options.Restrictions, Options.AllowHidden, Coop: Options.Coop is not null, Turrets: Options.AllowTurrets, RateHz: (byte)Session.Rate.Label, CarReset: Options.AllowCarReset, Cb: Options.AllowCb, Crosshair: Options.AllowCrosshair, CoopDamage: Options.Coop is null ? 1f : Options.CoopDamage, CoopScale: Options.Coop is null ? 0 : Math.Clamp(Options.CoopScale, 0, CoopSetup.MaxExtraEnemies), RollingStart: Options.Coop is not null && Options.CoopRollingStart, IgnitionStaysOn: Options.IgnitionStaysOn, Turrets1997: Options.Turrets1997, SmoothTerrain: Options.SmoothTerrain, Christmas: Options.ChristmasOut,
         ArenaName: ArenaTitle);
 
     private string? _arenaTitle;
@@ -861,7 +868,7 @@ public sealed partial class MeleeHost : IModeHost
         [.. Setup.World.Vehicles.Select(Info)],
         [.. _structureSerial.Where(kv => kv.Key.Destroyed || kv.Key.Thrown || kv.Key.Nodes.Any(n => n.Destroyed)).Select(kv => new StructureState(kv.Value, kv.Key.DestroyedMask()))],
         Mode.Rules.Kind, Mode.Rules.Goal, Mode.Rules.GoalValue, Mode.Rules.CtfTeams, (byte)Session.Rate.Label,
-        Map?.MissionSize ?? 0, Map?.MissionCrc ?? 0, Map?.TerrainSize ?? 0, Map?.TerrainCrc ?? 0, MapSet?.Hash) { Coop = Mode.JoinState(s), Cb = Options.AllowCb, Crosshair = Options.AllowCrosshair, IgnitionStaysOn = Options.IgnitionStaysOn, Turrets1997 = Options.Turrets1997, SmoothTerrain = Options.SmoothTerrain, GroundHash = GroundHash };
+        Map?.MissionSize ?? 0, Map?.MissionCrc ?? 0, Map?.TerrainSize ?? 0, Map?.TerrainCrc ?? 0, MapSet?.Hash) { Coop = Mode.JoinState(s), Cb = Options.AllowCb, Crosshair = Options.AllowCrosshair, IgnitionStaysOn = Options.IgnitionStaysOn, Turrets1997 = Options.Turrets1997, SmoothTerrain = Options.SmoothTerrain, Christmas = Options.ChristmasOut, GroundHash = GroundHash };
 
     internal CarInfo? CarInfoFor(int serial) =>
         Setup.World.Vehicles.FirstOrDefault(v => v.NetId != 0 && Id(v) == serial) is { } car ? Info(car) : null;

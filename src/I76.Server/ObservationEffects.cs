@@ -840,7 +840,7 @@ public sealed partial class MeleeHost
     {
         if (!_motorRows.TryGetValue(car.EngineNumber, out var row))
             _motorRows[car.EngineNumber] = row = (VehicleFactory.EngineSound(Vfs, car.EngineNumber),
-                VehicleFactory.EngineRevable(Vfs, car.EngineNumber), VehicleFactory.HornSound(Vfs, car.EngineNumber));
+                VehicleFactory.EngineRevable(Vfs, car.EngineNumber), VehicleFactory.HornSound(Vfs, car));
         return row;
     }
     private readonly List<string> _tyreSounds = [];

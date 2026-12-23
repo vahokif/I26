@@ -123,7 +123,7 @@ public partial class DamageView : Node3D
             if (dying) Burn(car);
             if (v.IsEmplacement) car.HideWeapon(0);
         }
-        if (slumped && dying && I76.Sim.Vehicles.VehicleFactory.HornSound(Builder.Vfs, v.EngineNumber) is { } horn) car.StartHorn(Audio?.Get(horn, loop: true));
+        if (slumped && dying && I76.Sim.Vehicles.VehicleFactory.HornSound(Builder.Vfs, v) is { } horn) car.StartHorn(Audio?.Get(horn, loop: true));
         if (changed) Rebuild(car);
         // the loop as the restored state has it: a car brought back to life or woken since the node last ran has its loop again
         if (EngineSoundPitch.LoopRuns(f, v.IsEmplacement, v.IsHeli)) car.RestartEngine();
@@ -594,7 +594,7 @@ public partial class DamageView : Node3D
                     if (k.DriverKilled)
                     {
                         // the .45's kill (the vehicle's .45-kill flag): no explosion and no wreck, the car as it was, its horn stuck on
-                        if (I76.Sim.Vehicles.VehicleFactory.HornSound(Builder.Vfs, k.Vehicle.EngineNumber) is { } horn)
+                        if (I76.Sim.Vehicles.VehicleFactory.HornSound(Builder.Vfs, k.Vehicle) is { } horn)
                             car.StartHorn(Audio?.Get(horn, loop: true));
                         break;
                     }

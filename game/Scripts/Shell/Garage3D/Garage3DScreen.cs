@@ -254,7 +254,7 @@ public sealed class Garage3DScreen : ShellScreen, IChassisForm
         _model = _data.Models[model];
         var car = TripCar.FromVcf(vfs.Read(_data.Vcf(model, variant)), n => I76.Sim.Vehicles.VehicleFactory.EngineCompId(vfs, n));
         if (System.Environment.GetEnvironmentVariable("I76_GARAGE_WDF") is { Length: > 0 } wdf) car.Wdf = [wdf, car.Wdf[1], wdf];   // a capture hook: the car on this wheel file
-        _m = new ChassisModel(car, Shell.Parts, vfs, Shell.Install.IsNitro, Shell.Settings.HiddenContent, _data.Colours(model, variant)) { UnlimTurrets = Shell.UnlimTurrets };
+        _m = new ChassisModel(car, Shell.Parts, vfs, Shell.Install.IsNitro, Shell.Settings.HiddenContent, _data.Colours(model, variant)) { UnlimTurrets = Shell.UnlimTurrets, Christmas = ChristmasUnlock.On };
         // a capture hook: a turret on every roof mount
         if (System.Environment.GetEnvironmentVariable("I76_GARAGE_TURRETS") == "1")
             foreach (var t in _m.Mounts().Where(x => _m.Inv.Slots[x.Slot].MountStyle == 1).ToList())

@@ -802,7 +802,7 @@ public sealed class GarageScreen : GarageBase, IChassisForm
     /// droppers without the banned ones; the nine specials. Bare names, no "Empty". Hidden Weapons &amp; Cars adds the
     /// complete hidden weapons and the restored cut specials (docs/hidden-content.md).
     /// </summary>
-    private List<PartNode> Catalogue(int type) => ChassisRules.Catalogue(Shell.Parts, type, Shell.Install.IsNitro, Shell.Settings.HiddenContent, Inv.Car.Variant);
+    private List<PartNode> Catalogue(int type) => ChassisRules.Catalogue(Shell.Parts, type, Shell.Install.IsNitro, Shell.Settings.HiddenContent, Inv.Car.Variant, ChristmasUnlock.On);
 
     /// <summary>Region 10: bank-0x24 sprite 15 at (234, 156), five rows at (+18, +48), every paint scheme sharing the .vtf's first four letters.</summary>
     private void PaintPicker()

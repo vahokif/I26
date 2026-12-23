@@ -293,7 +293,7 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
                 }
         }
         // Wheels without their own mesh: synthesised (see Wheels).
-        else if (wheels && model.Kind == "vcf" && resolver.FindByStem(Wheels.DefaultTexture) is { } wheelTex)
+        else if (wheels && !model.Runners && model.Kind == "vcf" && resolver.FindByStem(Wheels.DefaultTexture) is { } wheelTex)
         {
             var mat = materials.ForTexture(wheelTex, car: paint);
             if (!surfaces.TryGetValue(mat, out var s)) surfaces[mat] = s = new Surface();
@@ -401,8 +401,9 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
     /// </summary>
     private static HashSet<(int, I76.Formats.Geo.GeoFace)> BackToBack(AssembledModel model, Func<ModelPart, bool>? include, System.Numerics.Vector3 origin)
     {
-        var all = PlanarFaces(model, include, origin);
         var paired = new HashSet<(int, I76.Formats.Geo.GeoFace)>();
+        if (model.Runners) return paired;
+        var all = PlanarFaces(model, include, origin);
         for (int i = 0; i < all.Count; i++)
             for (int j = i + 1; j < all.Count; j++)
             {
@@ -525,6 +526,7 @@ public sealed class MeshBuilder(TextureResolver resolver, MaterialLibrary materi
     /// <summary>One wheel (WLOC slot) centred on itself, to spin and steer as its own node.</summary>
     public ArrayMesh? BuildWheel(AssembledModel model, int slot, bool blown = false)
     {
+        if (model.Runners) return null;
         // the .wdf's own wheel mesh, about the wheel's centre
         if (model.WheelGeos.TryGetValue(slot, out var w))
         {

@@ -43,6 +43,8 @@ public sealed class AssembledModel
     public Dictionary<ModelPart, int> GizmoOf { get; } = new(ReferenceEqualityComparer.Instance);
     /// <summary>For vehicles: each WLOC slot's wheel mesh from its .wdf WGEO (right wheels RWL, left LWL), intact and blown ('A').</summary>
     public Dictionary<int, (GeoMesh Intact, GeoMesh? Blown, Affine Node)> WheelGeos { get; } = [];
+    /// <summary>For vehicles: the wheels are simulated and not drawn (the Christmas sleigh, on its runners).</summary>
+    public bool Runners { get; init; }
 }
 
 /// <summary>A turret's moving part, the gun (GN): it yaws about the mount's up through its own origin and pitches about its own x; the base (TU) stays.</summary>
@@ -169,11 +171,11 @@ public sealed class ModelAssembler(AssetVfs vfs)
             tmts.AddRange(VtfTmtNames(vtf));
             maps.AddRange(vtf.References().Where(r => r.EndsWith(".map")).Order(StringComparer.Ordinal));
         }
-        var m = AssembleTree(definition, "vcf", vdf, "VGEO", VehicleVariantOk, tmts);
+        var m = AssembleTree(definition, "vcf", vdf, "VGEO", VehicleVariantOk, tmts, Festive.Christmas.IsSleighBody(f.Vdf));
         m.VtfMaps.AddRange(maps);
         m.Locations.AddRange(vdf.Locations());
         AddGizmos(m, vcf, vdf);
-        AddWheels(m, vcf);
+        if (!m.Runners) AddWheels(m, vcf);
         return m;
     }
 
@@ -297,7 +299,7 @@ public sealed class ModelAssembler(AssetVfs vfs)
     /// </summary>
     public static bool CarFrameNode(string kind, string name) => kind == "vcf" && name.Length >= 4 && name[2] == '5' && char.IsDigit(name[3]);
 
-    private AssembledModel AssembleTree(string definition, string kind, Bwd2File def, string chunk, Func<string, bool>? variantOk, List<string>? tmts)
+    private AssembledModel AssembleTree(string definition, string kind, Bwd2File def, string chunk, Func<string, bool>? variantOk, List<string>? tmts, bool runners = false)
     {
         var nodes = def.SceneNodes().Where(t => t.Tag == chunk).SelectMany(t => t.Nodes).ToList();
         var seen = new HashSet<(string, string)>();
@@ -316,7 +318,7 @@ public sealed class ModelAssembler(AssetVfs vfs)
         }
 
         var code = unique.Select(n => n.Name).FirstOrDefault(n => n.Length >= 4 && char.IsDigit(n[2]))?[..2].ToUpperInvariant();
-        var m = new AssembledModel { Definition = definition, Kind = kind, ObjectCode = code };
+        var m = new AssembledModel { Definition = definition, Kind = kind, ObjectCode = code, Runners = runners };
         if (chunk == "SGEO")
         {
             m.Lots.UnionWith(def.NodesOfType(0x51));

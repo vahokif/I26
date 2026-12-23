@@ -28,9 +28,13 @@ public static class PropMaterial
     /// <summary>What the definition using a texture is, as far as its materials go.</summary>
     public enum Family { General, Wreck, Plant, Figure }
 
-    /// <summary>A part that is a person, not a car or building part: a car's driver (…DRVR, the army jeep's soldier).</summary>
+    /// <summary>
+    /// A part that is a person, not a car or building part: a car's driver (…DRVR, the army jeep's soldier); or, on the Christmas
+    /// sleigh, the reindeer and the sack: hide and cloth too.
+    /// </summary>
     public static bool IsFigure(string nodeName) =>
-        nodeName.Length >= 8 && nodeName[4..8].Equals("DRVR", StringComparison.OrdinalIgnoreCase);
+        nodeName.Length >= 8 && (nodeName[4..8].Equals("DRVR", StringComparison.OrdinalIgnoreCase)
+            || Festive.Christmas.TeamPart(nodeName) is not null || nodeName.Equals("JY11SACK", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The family from an assembled model's definition name: akwreck* wrecks, n* plants.</summary>
     public static Family FamilyOf(string? definition)

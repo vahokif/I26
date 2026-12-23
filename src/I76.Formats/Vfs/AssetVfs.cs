@@ -79,8 +79,11 @@ public sealed class AssetVfs
         if (install.MapDir is { } dl && Directory.Exists(dl)) AddLoose(dl);
     }
 
-    /// <summary>Whether the install's archive (the ZFS and its paks) has a file of this name: stock data, whatever overrides it on disk.</summary>
-    public bool InArchive(string name) => _archive.Contains(name);
+    /// <summary>
+    /// Whether the install's archive (the ZFS and its paks) has a file of this name: stock data, whatever overrides it on disk. The Christmas sleigh's
+    /// own variants count: every machine makes the same ones (<see cref="Festive.Christmas"/>).
+    /// </summary>
+    public bool InArchive(string name) => _archive.Contains(name) || (Festive.Christmas.IsStockCar(name) && Cut(name) is not null);
 
     private void AddLoose(string dir)
     {
@@ -112,7 +115,7 @@ public sealed class AssetVfs
 
     public IReadOnlyDictionary<string, List<string>> PakDuplicates => _pakDup;
     public IEnumerable<string> Names => _map.Keys.Union(Addon.Keys, StringComparer.OrdinalIgnoreCase)
-        .Union(Bwd2.CutWeapons.Builders.Keys.Where(n => Cut(n) is not null), StringComparer.OrdinalIgnoreCase);
+        .Union(Bwd2.CutWeapons.Builders.Keys.Concat(Festive.Christmas.Listed).Where(n => Cut(n) is not null), StringComparer.OrdinalIgnoreCase);
     public bool Exists(string name) => Addon.ContainsKey(name) || _map.ContainsKey(name) || Cut(name) is not null;
     public AssetSource? Locate(string name) => Addon.TryGetValue(name, out var a) ? new AssetSource.Memory(name, a)
         : _map.GetValueOrDefault(name) ?? (name.Equals("vuchuey.vdf", StringComparison.OrdinalIgnoreCase) ? _map.GetValueOrDefault("vuhuey.vdf") : null)
@@ -122,10 +125,11 @@ public sealed class AssetVfs
 
     /// <summary>
     /// A restored cut weapon's definition (<see cref="Bwd2.CutWeapons"/>: the Smoke Screen, the Devolver and the Unhappiness Delivery
-    /// System with their turrets, the Craterizer), made the first time it is asked for from this install's own files; null for any
-    /// other name or when the install lacks what it is made from. A file of the name on disk or in the archive comes first.
+    /// System with their turrets, the Craterizer) or a Christmas extra's file (<see cref="Festive.Christmas"/>), made the first time it is
+    /// asked for from this install's own files; null for any other name or when the install lacks what it is made from. A file of the name on
+    /// disk or in the archive comes first.
     /// </summary>
-    private byte[]? Cut(string name) => Bwd2.CutWeapons.Builders.TryGetValue(name, out var build)
+    private byte[]? Cut(string name) => Bwd2.CutWeapons.Builders.TryGetValue(name, out var build) || Festive.Christmas.Builders.TryGetValue(name, out build)
         ? _cut.GetOrAdd(name, _ => build(n => Addon.TryGetValue(n, out var a) ? a : _map.GetValueOrDefault(n) is { } s ? Read(s) : null))
         : null;
 

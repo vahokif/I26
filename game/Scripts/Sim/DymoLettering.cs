@@ -14,6 +14,8 @@ public static class DymoLettering
     public static readonly IReadOnlyDictionary<string, string> Missing = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["craterizer"] = "CRATERIZER",
+        // the Christmas weapons' (no shipped plate has a W for a snowball)
+        ["presents"] = "PRESENTS", ["sno_ball"] = "SNO-BALL", ["sno_trt"] = "SNO-BALL TRT",
     };
 
     /// <summary>

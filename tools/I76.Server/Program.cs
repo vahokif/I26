@@ -30,6 +30,8 @@ using I76.Server;
 //       [--no-smooth-terrain]     Smooth Terrain off: the cars drive and collide on the original's heightfield, and every client draws the classic terrain over it.
 //                                 On by default: the cars on the modern look's smoothed ground, which every client draws (--smooth-terrain, still taken, says so).
 //       [--hidden]                Hidden Weapons & Cars: the complete hidden models and weapons may play (off: a car with any is refused).
+//       [--hohoho]                the Christmas extras (docs/hidden-content.md §7) unlocked at any time of the year, as HOHOHO typed on a host's main menu; without it by this
+//                                 machine's date (20 December to 6 January) as a round starts. Either way they play only with --hidden.
 //       [--invite-only]           INVITE ONLY: each join waits for an answer on this console ("Let NAME join the game?": y, n, or
 //                                 s to ask about the next first); one unanswered for 30 s is turned away, as the original's.
 //       [--share-maps | --no-share-maps] [--map-max-mb 16] [--map-rate 256]
@@ -99,7 +101,7 @@ string? Arg(string name) => a.IndexOf(name) is >= 0 and var i && i + 1 < a.Count
 int IntArg(string name, int d) => Arg(name) is { } s ? int.Parse(s, CultureInfo.InvariantCulture) : d;
 if (a.Contains("--help") || a.Contains("-h"))
 {
-    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--map-minutes N] [--max-extend 30] [--no-votes] [--once] [--round-pause 15] [--campaign] [--loop] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain|--no-smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--control-status-on-request|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry] [--spectator-feed] [--spectator-readers 4] [--spectator-rate 256]");
+    Console.WriteLine("i26-server [--install DIR] [--game i76|nitro] [--coop MISSION] [--arena m05] [--port 7676] [--max 32] [--autostart] [--start-when N] [--ai N] [--teams] [--max-score S] [--time-limit SECONDS] [--name NAME] [--kind combat|race|ctf] [--goal laps|captures|points|kills] [--goal-value N|unlimited] [--ctf-teams 2-4] [--rate 20|24|25|28|30|40|60] [--upload MBIT] [--seed N] [--password WORD] [--restrict a,b,c] [--hidden] [--hohoho (ho ho?)] [--bot-car N=MODEL[:VARIANT]]... [--bot-cars-file PATH] [--invite-only] [--rotate a,b,c] [--map-minutes N] [--max-extend 30] [--no-votes] [--once] [--round-pause 15] [--campaign] [--loop] [--anet HOST[:PORT]]... [--share-maps|--no-share-maps] [--no-car-reset] [--no-cb] [--crosshair] [--coop-damage F] [--coop-scale N] [--coop-rolling-start] [--no-ignition-off] [--turrets-1997] [--smooth-terrain|--no-smooth-terrain] [--map-max-mb 16] [--map-rate 256] [--control-status|--control-status-on-request|--no-control-status] [--observe-incremental] [--observe-scenery-changes] [--no-vehicle-telemetry] [--spectator-feed] [--spectator-readers 4] [--spectator-rate 256]");
     return 0;
 }
 if (new[] { "--control-status", "--control-status-on-request", "--no-control-status" }.Count(a.Contains) > 1)
@@ -168,6 +170,7 @@ foreach (var line in a.Select((x, i) => (x, i)).Where(t => t.x == "--bot-car" &&
     while (botChoices.Count < seat) botChoices.Add("");
     botChoices[seat - 1] = kv[1].Trim();
 }
+bool ChristmasNow() => I76.ServerTool.ServerSwitches.Christmas(a, Environment.GetEnvironmentVariable(I76.Formats.Festive.Christmas.ForceVariable), DateTime.Now);
 var o = new ServerOptions
 {
     Kind = Arg("--kind") is { } k ? Enum.Parse<I76.Sim.Missions.MeleeKind>(k, true) : arenaKind,
@@ -205,6 +208,7 @@ var o = new ServerOptions
     Password = Arg("--password") ?? "",
     Restrictions = restrictions,
     AllowHidden = a.Contains("--hidden"),
+    ChristmasUnlocked = ChristmasNow(), AskChristmas = ChristmasNow,
     AllowTurrets = a.Contains("--turrets"),
     AllowCarReset = !a.Contains("--no-car-reset"),
     AllowCb = !a.Contains("--no-cb"),
@@ -242,6 +246,7 @@ var control = new I76.ServerTool.ControlChannel(server,
     // off unless asked for: --control-status on from the start, --control-status-on-request once a supervisor's control-status turns it on
     o.Observe ? I76.ServerTool.ControlAvailability.On : a.Contains("--control-status-on-request") ? I76.ServerTool.ControlAvailability.Available : I76.ServerTool.ControlAvailability.Refused,
     a.Contains("--observe-incremental"), a.Contains("--observe-scenery-changes"), Console.Out, Log);
+if (I76.ServerTool.ServerSwitches.ChristmasNotice(a) is { } ho) Log(ho);
 if (campaign) Log($"co-op campaign: {(rotation.Count > 0 ? string.Join(", ", rotation) : coop)}; a failed mission is played again, and after the last is won {(o.Loop ? "the first follows" : "the game ends")}");
 else if (rotation.Count > 0) Log($"rounds rotate through {string.Join(", ", rotation)}{(o.MapMinutes > 0 ? $", every {o.MapMinutes} min" : "")}");
 if (coop is not null)

@@ -1689,6 +1689,7 @@ public partial class Main : Node3D
         // a turret's gun on its own node; its base is among the weapon's fixed parts
         foreach (var (w, m, pivot) in parts.Turrets) node.AddTurret(w, m, pivot);
         node.AddDrums(model2);
+        node.AddTeam(parts.Team);
         if (vehicle.IsHeli && parts.Rotors is { } rm)
         {
             // a helicopter's blades are the animated flat discs; the modern look draws a spinning, blurred disc instead
@@ -1729,7 +1730,7 @@ public partial class Main : Node3D
             node.SetEngineSound(_audio?.Get(snd, loop: true), player, I76.Sim.Vehicles.VehicleFactory.EngineRevable(builder.Vfs, vehicle.EngineNumber), _audio?.Volume(snd) ?? 100);
         if (!vehicle.IsEmplacement)
             Voice3D.Trace($"car {vehicle.Definition}{(player ? " (player)" : "")}: engsnd row {vehicle.EngineNumber}, engine {I76.Sim.Vehicles.VehicleFactory.EngineSound(builder.Vfs, vehicle.EngineNumber) ?? "none"}"
-                + $"{(I76.Sim.Vehicles.VehicleFactory.EngineRevable(builder.Vfs, vehicle.EngineNumber) ? "" : " (not revable)")}, horn and siren {I76.Sim.Vehicles.VehicleFactory.HornSound(builder.Vfs, vehicle.EngineNumber) ?? "none"}");
+                + $"{(I76.Sim.Vehicles.VehicleFactory.EngineRevable(builder.Vfs, vehicle.EngineNumber) ? "" : " (not revable)")}, horn and siren {I76.Sim.Vehicles.VehicleFactory.HornSound(builder.Vfs, vehicle) ?? "none"}");
         _sim.Cars.Add(node);
         Lap("audio");
         if (I76.Game.Hitch.LimitMs < 200) GD.Print($"spawn {carDef} frame {Engine.GetProcessFrames()}:{tl}");

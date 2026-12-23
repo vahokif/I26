@@ -18,11 +18,11 @@ public static class LookGeometry
     public static bool IsRotor(ModelPart p) =>
         p.Mesh.Faces.Length > 0 && p.Mesh.Faces.All(f => f.Texture.StartsWith("BLADE", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The body mesh's parts: all but the turrets, the lamps and the weapons' gizmos, which are nodes of their own.</summary>
+    /// <summary>The body mesh's parts: all but the turrets, the lamps, the weapons' gizmos and the sleigh's reindeer, which are nodes of their own.</summary>
     public static Func<ModelPart, bool> BodyParts(AssembledModel m)
     {
         var turrets = m.Turrets.Select(t => t.Node).ToHashSet();
-        return p => !turrets.Contains(p.NodeName) && !IsLamp(p.NodeName) && !m.GizmoOf.ContainsKey(p) && !IsRotor(p);
+        return p => !turrets.Contains(p.NodeName) && !IsLamp(p.NodeName) && !m.GizmoOf.ContainsKey(p) && !IsRotor(p) && !(m.Runners && I76.Formats.Festive.Christmas.TeamPart(p.NodeName) is not null);
     }
 
     /// <summary>The lamps' half of the geometry (CarNode.BuildLamps): the lamp faces the body no longer holds, each lamp's face pairings.</summary>

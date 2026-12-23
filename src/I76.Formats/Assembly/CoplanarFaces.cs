@@ -27,8 +27,9 @@ public static class CoplanarFaces
 
     public static HashSet<(int, GeoFace)> Overlays(AssembledModel model, Func<ModelPart, bool>? include = null, Vector3 origin = default)
     {
-        var all = Faces(model, include, origin);
         var lifted = new HashSet<(int, GeoFace)>();
+        if (model.Runners) return lifted;      // the sleigh (Festive.Christmas) is made without any
+        var all = Faces(model, include, origin);
         foreach (var a in all)
             foreach (var b in all)
             {

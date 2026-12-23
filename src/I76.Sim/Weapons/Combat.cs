@@ -741,7 +741,8 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         {
             float t = tier == 0 ? 0.3f : tier == 2 ? 0.4f : 0.25f;
             // the shooter advances by its velocity x t; the target is predicted t + 0.09 s ahead (TargetPredictor)
-            var land = shooter.Pos.ToVector3() + shooter.Vel * t + f * 80f;
+            // (the port's Snowball Cannon throws half as far)
+            var land = shooter.Pos.ToVector3() + shooter.Vel * t + f * (I76.Formats.Festive.Christmas.IsSnowball(def) ? I76.Formats.Festive.Christmas.SnowReach : 80f);
             var at = tv is not null ? TargetPredictor.Predict(tv, t) : tc;
             float r2 = tier == 2 ? 150 : 400;
             return (land.X - at.X) * (land.X - at.X) + (land.Z - at.Z) * (land.Z - at.Z) < r2;
@@ -1498,7 +1499,8 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             // (0x14) turns the same way but never lets go: it follows its target through a jam and death
             if (r.Kind == 8 && r.Target is Vehicle lost && (IsJamming(lost) || !IsLive(lost) || Obscured(r.Pos, AimPoint(lost)))) r.Target = null;
             if (r.Kind is 8 or 0x14 && r.Target is { } t) Guide(r, AimPointOf(t));
-            if (!HandWeapons.Lobbed(r.Def)) Approach(r, kf);   // (the port's lobbed hand-helds: no easing to a speed)
+            bool arc = HandWeapons.Lobbed(r.Def) || I76.Formats.Festive.Christmas.IsSnowball(r.Def);
+            if (!arc) Approach(r, kf);   // (the port's lobbed hand-helds and snowballs: no easing to a speed)
             var vw = r.Rot.ToWorld(r.LocalVel);
             var disp = (vw + acc * (dt / 2)) * dt;
             r.Pos += disp;
@@ -1511,8 +1513,8 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
             r.LocalVel = r.Rot.ToLocal(vw);
             // the bullet step (1, 6, 0x12 and the Ball O'Flame 0x15) never re-aims the pose
             if (r.Kind is not (1 or 6 or 0x12 or 0x15)) r.Rot = LookAlong(disp, r.Rot);
-            // the port's lobbed hand-helds keep the world velocity through the re-aim: a true ballistic arc (theirs is solved on one)
-            if (HandWeapons.Lobbed(r.Def)) r.LocalVel = r.Rot.ToLocal(vw);
+            // the port's lobbed hand-helds and snowballs keep the world velocity through the re-aim: a true ballistic arc (the hand-helds' aim is solved on one)
+            if (arc) r.LocalVel = r.Rot.ToLocal(vw);
             if (r.Kind is 8 or 0x14)
             {
                 float g = World.Ground.BareHeight(r.Pos.X, r.Pos.Z) + 0.5f;
@@ -1786,6 +1788,9 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         return p;
     }
 
+    /// <summary>How long a car hit by a snowball has no grip, seconds (an oil slick: <see cref="OilSeconds"/>).</summary>
+    public const float SnowSlip = 0.7f;
+
     /// <param name="bomblet">A cluster bomb's bomblet going off: the impact alone, no more bomblets.</param>
     private void OnHit(Round r, object? victim, Vector3 at, Vector3 n, Vector3 dir, int node = -1, bool bomblet = false)
     {
@@ -1817,6 +1822,8 @@ public sealed partial class Combat(SimWorld world, Func<string, EffectDef?> effe
         // A cluster bomb's landing schedules its bomblets after its own impact
         if (r.Kind == 5 && !bomblet) ScheduleBomblets(r, at);
         if (r.Kind == 4 && HandWeapons.IsMolotov(r.Def)) MolotovBurst(r, at);
+        // a snowball's car slides for a moment, as on an oil slick but shorter (never cutting a slick's own time)
+        if (victim is Vehicle slid && slid.Timer < SnowSlip && I76.Formats.Festive.Christmas.IsSnowball(r.Def)) Oil(slid, null, SnowSlip);
     }
 
     private static Vector3 Local(object victim, Vector3 at) => victim switch

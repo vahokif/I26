@@ -16,7 +16,7 @@ public static class ChassisRules
     /// 2 engines, 3 suspensions, 4 brakes (types 1 and 4), 5 tyres, 7 weapons, 8 droppers, 0xc specials): bare names, no "Empty".
     /// Weapons are without the shell's banned ones (the base game's list or Nitro's shorter one, half of it open to a variant
     /// named "natk…"), sorted by class and number; Hidden Weapons &amp; Cars adds the complete hidden weapons and the restored cut specials,
-    /// <paramref name="christmas"/> the Christmas ones.
+    /// <paramref name="christmas"/> the Christmas ones and their special.
     /// </summary>
     public static List<PartNode> Catalogue(PartsDatabase db, int type, bool nitro, bool hidden, string variantName, bool christmas = false)
     {
@@ -28,7 +28,7 @@ public static class ChassisRules
             4 => p.Type is 1 or 4,
             7 => p.Type is 6 or 7 or 9 or 10 or 11 && Shown(p),
             8 => p.Type == 8 && Shown(p),
-            0xc => p.Type is 12 or 13 && (hidden || p.Type != 13 || !PartsDatabase.IsHiddenSpecial(p.Ordinal + 1)),
+            0xc => p.Type is 12 or 13 && (hidden || p.Type != 13 || !PartsDatabase.IsHiddenSpecial(p.Ordinal + 1)) && (christmas || p.Type != 13 || p.Ordinal + 1 != PartsDatabase.ReindeerDust),
             _ => false,
         }).Select(p => new PartNode(p, p.MaxHp, PartState.Van)).ToList();
         return type == 7 ? [.. l.OrderBy(n => WeaponClass(n.Part)).ThenBy(n => CodeNumber(n.Part))] : l;

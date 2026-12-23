@@ -116,6 +116,22 @@ public partial class ChristmasFx : Node3D
             });
     }
 
+    /// <summary>Reindeer Dust falling from a flying car at a point: gold and white sparks that hang in the air behind it.</summary>
+    public void Dust(Vector3 at, Vector3 vel)
+    {
+        for (int i = 0; i < 2; i++)
+            Add(new Piece
+            {
+                At = at + Any() * 0.18f, Vel = vel * 0.15f + Any() * 0.7f, Axis = Any(), Angle = GD.Randf() * Mathf.Tau, Spin = 9f, Size = 0.05f + 0.06f * GD.Randf(), Life = 0.8f + 1.1f * GD.Randf(),
+                Drag = 1.8f, Fall = 0.9f, Floor = at.Y - 200, Colour = GD.Randf() < 0.3f ? new Color(1f, 0.98f, 0.86f) : new Color(1f, 0.80f, 0.26f),
+            });
+        if (GD.Randf() < 0.35f)
+            Add(new Piece
+            {
+                At = at + Any() * 0.1f, Vel = vel * 0.1f, Axis = Any(), Size = 0.22f + 0.2f * GD.Randf(), Life = 0.7f, Drag = 2f, Fall = 0.2f, Floor = at.Y - 200, Colour = new Color(1f, 0.84f, 0.40f), Puff = true,
+            });
+    }
+
     /// <summary>Snow shaken off a ball in flight.</summary>
     public void Shed(Vector3 at) => Add(new Piece
     {

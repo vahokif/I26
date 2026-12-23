@@ -127,7 +127,7 @@ public partial class ModernPhysics : Node, ICraterAware
     /// <summary>Hand the car to the body or back to the original's model as the option and the script say.</summary>
     private void UpdateActive()
     {
-        bool want = Enabled && !Cutscene() && !Car.Wreck;
+        bool want = Enabled && !Cutscene() && !Car.Wreck && !I76.Sim.Vehicles.Specials.Flying(Car);      // (Reindeer Dust flies by the simulation's own step)
         if (want == Active) return;
         Active = want;
         // Jolt at 120 Hz while the body drives (the suspension and tyres want short steps), the project's rate otherwise

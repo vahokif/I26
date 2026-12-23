@@ -27,7 +27,7 @@ public sealed record WeaponRestrictions(bool All, IReadOnlyList<(int Class, int 
     /// </summary>
     public IReadOnlyList<int> Specials { get; init; } = [];
 
-    /// <summary>The highest special type (the port's restored Spiked Hubs).</summary>
+    /// <summary>The highest special type (the port's Reindeer Dust).</summary>
     public static int MaxSpecial => PartsDatabase.SpecialNames.Length;
 
     public bool IsEmpty => !All && Pairs.Count == 0 && Specials.Count == 0;
@@ -80,7 +80,7 @@ public sealed record WeaponRestrictions(bool All, IReadOnlyList<(int Class, int 
     [
         (1, ["jammer", "radar"]), (2, ["nitro", "nitrous"]), (3, ["blower"]), (4, ["exhaust", "xaust"]), (5, ["bumper", "structo"]),
         (6, ["curb", "feelers"]), (7, ["mudflaps", "mud"]), (8, ["seats", "heated"]), (9, ["cupholders", "cup"]), (10, ["mary", "dashboard"]),
-        (11, ["covers", "tirecovers"]), (12, ["fuzzbuster", "fuzz", "detector"]), (13, ["pipe", "dobbs"]), (14, ["hubs", "spikes", "spikedhubs"]),
+        (11, ["covers", "tirecovers"]), (12, ["fuzzbuster", "fuzz", "detector"]), (13, ["pipe", "dobbs"]), (14, ["hubs", "spikes", "spikedhubs"]), (15, ["dust", "reindeer"]),
     ];
 
     /// <summary>A special by a command-line name (<see cref="SpecialKeys"/>, the garage's name, spcNN), or 0.</summary>
@@ -139,7 +139,7 @@ public sealed record WeaponRestrictions(bool All, IReadOnlyList<(int Class, int 
             if (t == "all") { all = true; continue; }
             if (t is "specials" or "special")
             {
-                specials.AddRange(vfs is null ? Enumerable.Range(1, MaxSpecial) : PartsDatabase.SpecialTypes(vfs.Install.IsNitro, hidden: true));
+                specials.AddRange(vfs is null ? Enumerable.Range(1, MaxSpecial) : PartsDatabase.SpecialTypes(vfs.Install.IsNitro, hidden: true, christmas: true));
                 continue;
             }
             if (SpecialByName(t) is > 0 and var sp) { specials.Add(sp); continue; }
@@ -421,7 +421,8 @@ public sealed class SpecialChecklist
     public IReadOnlyList<int> Build()
     {
         bool all = Rows.Where((r, i) => r.IsHeader && !IsHand(r) && Checked[i]).Any();
-        return [.. Rows.Where((r, i) => !r.IsHeader && !IsHand(r) && (all || Checked[i])).Select(r => r.Tier)];
+        // (the Christmas special has no box: no specials means it too)
+        return [.. Rows.Where((r, i) => !r.IsHeader && !IsHand(r) && (all || Checked[i])).Select(r => r.Tier).Concat(all ? [PartsDatabase.ReindeerDust] : [])];
     }
 
     /// <summary>Ticks the boxes a list stands for: NO SPECIALS IN GAME alone when it restricts every special of the page, else each one's row.</summary>

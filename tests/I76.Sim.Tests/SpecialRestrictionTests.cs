@@ -11,7 +11,7 @@ public class SpecialRestrictionTests
     [Fact]
     public void SpecialsAreTheirOwnPartOfTheList()
     {
-        var w = WeaponRestrictions.None.WithSpecials([3, 1, 3, 0, 15]);
+        var w = WeaponRestrictions.None.WithSpecials([3, 1, 3, 0, 16]);
         Assert.Equal([1, 3], w.Specials);                // ascending, each once, only real types
         Assert.False(w.IsEmpty);
         Assert.True(w.NoWeapons);
@@ -60,7 +60,7 @@ public class SpecialRestrictionTests
         Assert.Equal(both, WeaponRestrictions.Parse(both.ToSpec(), null, out _));
         var all = WeaponRestrictions.Parse("all,specials", null, out _)!;
         Assert.True(all.All);
-        Assert.Equal(Enumerable.Range(1, 14), all.Specials);       // no install: every type, the restored cut ones too
+        Assert.Equal(Enumerable.Range(1, 15), all.Specials);       // no install: every type, the restored cut ones too
         Assert.Equal(all, WeaponRestrictions.Parse(all.ToSpec(), null, out _));
         Assert.Equal("none", WeaponRestrictions.None.ToString());
         Assert.Null(WeaponRestrictions.Parse("jammer,lasers", null, out err));
@@ -75,7 +75,7 @@ public class SpecialRestrictionTests
     {
         if (Environment.GetEnvironmentVariable(env) is not { Length: > 0 } dir || !Directory.Exists(dir)) return;
         var vfs = new AssetVfs(new GameInstall(dir));
-        Assert.Equal(Enumerable.Range(1, count).Concat([12, 13, 14]), WeaponRestrictions.Parse("specials", vfs, out _)!.Specials);
+        Assert.Equal(Enumerable.Range(1, count).Concat([12, 13, 14, 15]), WeaponRestrictions.Parse("specials", vfs, out _)!.Specials);
     }
 
     /// <summary>The list travels to a host migration's successor in the options (JSON, as the savestate's extras carry them).</summary>
@@ -121,7 +121,7 @@ public class SpecialRestrictionTests
         c.Toggle(1); c.Toggle(3);                       // Radar Jammer, Blower
         Assert.Equal([1, 3], c.Build());
         c.Toggle(0);                                    // NO SPECIALS IN GAME: every one, ticking nothing else
-        Assert.Equal(Enumerable.Range(1, 14), c.Build());
+        Assert.Equal(Enumerable.Range(1, 15), c.Build());   // the Christmas one too, which has no box
         Assert.False(c.Checked[2]);
         c.Toggle(1);                                    // a row off clears it
         Assert.False(c.Checked[0]);
@@ -134,7 +134,7 @@ public class SpecialRestrictionTests
         d.Load(WeaponRestrictions.None.WithSpecials(Enumerable.Range(1, 14)));
         Assert.True(d.Checked[0]);
         Assert.Equal(1, d.Checked.Count(x => x));
-        Assert.Equal(Enumerable.Range(1, 14), d.Build());
+        Assert.Equal(Enumerable.Range(1, 15), d.Build());
         d.Load(WeaponRestrictions.None);
         Assert.Empty(d.Build());
     }

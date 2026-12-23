@@ -158,6 +158,7 @@ public static class HiddenContent
         // the restored cut specials (§6.8), and none the install's garage does not know (Nitro's two on the base game are its plates alone, and harmless)
         var sps = (specials ?? []).Where(t => t != 0).Distinct().ToList();
         if (sps.FirstOrDefault(t => t < 0 || t > WeaponRestrictions.MaxSpecial) is var bad && bad != 0) return $"an unknown special ({bad})";
+        if (!christmas && sps.Contains(PartsDatabase.ReindeerDust)) return $"{WeaponRestrictions.SpecialName(PartsDatabase.ReindeerDust)} is {ChristmasOff}";
         var cut = sps.Where(PartsDatabase.IsHiddenSpecial).ToList();
         if (!allow && cut.Count > 0) return $"hidden specials ({string.Join(", ", cut.Select(WeaponRestrictions.SpecialName))}) and {off}";
         return null;

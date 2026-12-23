@@ -16,7 +16,7 @@ namespace I76.Sim.Vehicles;
 /// The skid marks' rand() draws are the original's; the marks
 /// and their CHUNK3 debris are drawn by the game layer.
 /// </summary>
-public sealed class VehicleStep(IGround ground, CrtRand rand)
+public sealed partial class VehicleStep(IGround ground, CrtRand rand)
 {
     public const float Gravity = -9.8f;
 
@@ -186,6 +186,16 @@ public sealed class VehicleStep(IGround ground, CrtRand rand)
     public void Step(Vehicle v, float dt, bool isPlayer)
     {
         Damage?.Timer(v, dt);     // once per substep before the step
+        // the port's Reindeer Dust: the car flies while it is on and the car and the special live
+        if ((v.Flags & VehicleFlags.Weightless) != 0)
+        {
+            if (Specials.Flying(v))
+            {
+                if (v.Rec.Hit) Collide(v, dt);      // a car or a structure met in the air; the ground is kept off
+                if (Specials.Flying(v)) { Fly(v, dt); return; }
+            }
+            v.Flags &= ~VehicleFlags.Weightless;
+        }
         Collide(v, dt);
         Rollover(v);
         // A dying (0x8000) or dead (0x20) car brakes, every substep

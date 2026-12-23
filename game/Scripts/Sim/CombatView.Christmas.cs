@@ -4,7 +4,7 @@ using I76.Sim.Weapons;
 
 namespace I76.Game.Sim;
 
-/// <summary>The Christmas weapons in the views (docs/hidden-content.md §7): the wrappings of the presents lying about, the snowball's flakes, and the bursts of both.</summary>
+/// <summary>The Christmas weapons in the views (docs/hidden-content.md §7): the wrappings of the presents lying about, the snowball's flakes, the bursts of both, and the dust a flying car trails.</summary>
 public partial class CombatView
 {
     private ChristmasFx? _xmas;
@@ -60,10 +60,26 @@ public partial class CombatView
         else Flash(x.At + new System.Numerics.Vector3(0, 0.3f, 0), 1.6f, 0.12);
     }
 
+    private double _dustDue;
+
+    /// <summary>The gold trail of every car with its Reindeer Dust on, from its two rear corners, thirty times a second.</summary>
+    private void FlyingDust()
+    {
+        if (_t < _dustDue) return;
+        _dustDue = _t + 1.0 / 30;
+        foreach (var v in Combat.World.Vehicles)
+        {
+            if ((v.Flags & I76.Sim.Vehicles.VehicleFlags.Weightless) == 0 || v.Wreck || CarOf?.Invoke(v) is not CarNode car || !car.IsInsideTree()) continue;
+            foreach (float side in new[] { v.BoxX[0], v.BoxX[3] })
+                Xmas.Dust(car.ToGlobal(Coords.ToGodot(new System.Numerics.Vector3(side * 0.7f, 0.1f, v.BoxZ[0]))), Coords.ToGodot(v.Vel));
+        }
+    }
+
     private void ChristmasFrame(bool modern)
     {
         if (_wrapping.Count > 0)
             foreach (var r in _wrapping.Keys.Where(r => !Combat.Rounds.Contains(r) && !Combat.PredictedRounds.Contains(r)).ToList()) _wrapping.Remove(r);
+        FlyingDust();
         if (_xmas is null) return;
         _xmas.Modern = modern;
         var o = Origin();

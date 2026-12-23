@@ -30,15 +30,15 @@ public class CutSpecialsTests
     public void TheTypesFollowNitrosElevenOnBothGames()
     {
         Assert.Equal([12, 13, 14], new[] { PartsDatabase.FuzzBuster, PartsDatabase.DobbsPipe, PartsDatabase.SpikedHubs });
-        Assert.Equal(Cut, PartsDatabase.SpecialNames[11..]);
-        Assert.Equal(14, WeaponRestrictions.MaxSpecial);
+        Assert.Equal(Cut, PartsDatabase.SpecialNames[11..14]);
+        Assert.Equal(15, WeaponRestrictions.MaxSpecial);      // the Christmas special after them (ChristmasTests)
         Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9], PartsDatabase.SpecialTypes(nitro: false, hidden: false));
         Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14], PartsDatabase.SpecialTypes(nitro: false, hidden: true));
         Assert.Equal(Enumerable.Range(1, 14), PartsDatabase.SpecialTypes(nitro: true, hidden: true));
         // the base game's catalogue has no Dashboard Mary or Tire Covers, and no special past the restored ones
         Assert.False(PartsDatabase.KnownSpecial(10, nitro: false));
         Assert.True(PartsDatabase.KnownSpecial(14, nitro: false));
-        Assert.False(PartsDatabase.KnownSpecial(15, nitro: true));
+        Assert.False(PartsDatabase.KnownSpecial(16, nitro: true));
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class CutSpecialsTests
         Assert.Equal(14, WeaponRestrictions.SpecialByName("spc14"));
         var r = WeaponRestrictions.Parse("fuzz,spikes", null, out _)!;
         Assert.Equal([12, 14], r.Specials);
-        Assert.Equal(Enumerable.Range(1, 14), WeaponRestrictions.Parse("specials", null, out _)!.Specials);
+        Assert.Equal(Enumerable.Range(1, 15), WeaponRestrictions.Parse("specials", null, out _)!.Specials);
         foreach (bool nitro in new[] { false, true })
         {
             var rows = SpecialChecklist.ChecklistRows(nitro);
@@ -99,7 +99,7 @@ public class CutSpecialsTests
         var offered = I76.Formats.Shell.CarTable.OfferedStems(vfs.Install);
         Assert.Contains("hidden specials (Spiked Hubs, Fuzz-Buster, Dobbs Pipe)", HiddenContent.Check(vfs, offered, false, allow: false, "vppirna", [], car.Specials));
         Assert.Null(HiddenContent.Check(vfs, offered, false, allow: true, "vppirna", [], car.Specials));
-        Assert.Contains("unknown special", HiddenContent.Check(vfs, offered, false, allow: true, "vppirna", [], [15]));
+        Assert.Contains("unknown special", HiddenContent.Check(vfs, offered, false, allow: true, "vppirna", [], [16]));
         // a stock car passes as before
         Assert.Null(HiddenContent.Check(vfs, offered, false, allow: false, "vppirna", [], [1, 2, 0]));
     }

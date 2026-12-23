@@ -36,7 +36,7 @@ public sealed class PartsDatabase
     /// </summary>
     public static readonly string[] SpecialNames =
         ["Radar Jammer", "NitrousOxide", "Blower", "X-Aust Brake", "Structo Bmpr", "Curb Feelers", "Mud Flaps", "Heated Seats", "Cup Holders", "Dashboard Mary", "Tire Covers",
-         "Fuzz-Buster", "Dobbs Pipe", "Spiked Hubs"];
+         "Fuzz-Buster", "Dobbs Pipe", "Spiked Hubs", "Reindeer Dust"];
 
     /// <summary>How many specials a shell's catalogue has.</summary>
     public static int SpecialCount(bool nitro) => nitro ? 11 : 9;
@@ -50,12 +50,15 @@ public sealed class PartsDatabase
     /// <summary>A cut special the port restored (<see cref="FuzzBuster"/>, <see cref="DobbsPipe"/>, <see cref="SpikedHubs"/>).</summary>
     public static bool IsHiddenSpecial(int type) => type is >= FuzzBuster and <= SpikedHubs;
 
-    /// <summary>The special types a garage offers: the shell's catalogue, then with <paramref name="hidden"/> the restored cut ones.</summary>
-    public static IEnumerable<int> SpecialTypes(bool nitro, bool hidden) =>
-        Enumerable.Range(1, SpecialCount(nitro)).Concat(hidden ? Enumerable.Range(FuzzBuster, SpikedHubs - FuzzBuster + 1) : []);
+    /// <summary>The Christmas special (docs/hidden-content.md §7): keyed on and off, the car flies while it is on. Offered with the other Christmas extras, never with Hidden Weapons &amp; Cars alone.</summary>
+    public const int ReindeerDust = 15;
+
+    /// <summary>The special types a garage offers: the shell's catalogue, then with <paramref name="hidden"/> the restored cut ones, and with <paramref name="christmas"/> the Christmas one.</summary>
+    public static IEnumerable<int> SpecialTypes(bool nitro, bool hidden, bool christmas = false) =>
+        Enumerable.Range(1, SpecialCount(nitro)).Concat(hidden ? Enumerable.Range(FuzzBuster, SpikedHubs - FuzzBuster + 1) : []).Concat(christmas ? [ReindeerDust] : []);
 
     /// <summary>Whether a car of this install may carry special <paramref name="type"/> at all (the restored ones whatever the setting; who may fit them is the caller's).</summary>
-    public static bool KnownSpecial(int type, bool nitro) => type >= 1 && (type <= SpecialCount(nitro) || IsHiddenSpecial(type));
+    public static bool KnownSpecial(int type, bool nitro) => type >= 1 && (type <= SpecialCount(nitro) || IsHiddenSpecial(type) || type == ReindeerDust);
 
     /// <summary>The repair cost by part type.</summary>
     public static readonly int[] RepairCost = [0, 1, 4, 3, 2, 1, 2, 2, 2, 1, 1, 2, 5, 5, 0];
@@ -108,7 +111,7 @@ public sealed class PartsDatabase
             Components("SUSP", "STBL", 3, 0x0c, 0x10);
         }
         // the restored cut specials are parts of every install: the catalogue offers them with Hidden Weapons & Cars alone
-        foreach (int t in SpecialTypes(vfs.Install.IsNitro, hidden: true)) db.Parts.Add(new PartDef(SpecialNames[t - 1], 13, 0, $"spc{t:00}", $"spc{t:00}", t - 1, 0, 0));
+        foreach (int t in SpecialTypes(vfs.Install.IsNitro, hidden: true, christmas: true)) db.Parts.Add(new PartDef(SpecialNames[t - 1], 13, 0, $"spc{t:00}", $"spc{t:00}", t - 1, 0, 0));
         return db;
     }
 

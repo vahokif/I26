@@ -255,4 +255,192 @@ public class ChristmasTests
             Assert.Contains(combat.Events, e => e is Impact { Effect: Christmas.GiftBurst });
         }
     }
+
+    // ---- Reindeer Dust ----
+
+    /// <summary>Level ground with a hill (a cosine bump 30 m high, 60 m across the middle) at z 400.</summary>
+    private sealed class Hill : IGround
+    {
+        public static float Height(double x, double z)
+        {
+            double d = System.Math.Sqrt(x * x + (z - 400) * (z - 400)) / 60;
+            return d >= 1 ? 0 : (float)(15 * (1 + System.Math.Cos(d * System.Math.PI)));
+        }
+        public (float Height, Vector3 Normal) Query(double x, double y, double z) => (Height(x, z), Vector3.UnitY);
+        public int SurfaceId(double x, double z) => 0;
+        public Surface Surface(int id) => new(2f, 0.03f, 0, 0, 0);
+    }
+
+    private static (SimWorld World, I76.Sim.Damage.DamageModel Damage, Vehicle Car) Flyer(AssetVfs vfs, string vcf = "vsleigh1.vcf")
+    {
+        var world = new SimWorld(new Hill(), new CrtRand(1));
+        var combat = new Combat(world, n => vfs.TryRead(n) is { } d ? EffectDef.Read(n, d) : null);
+        var damage = new I76.Sim.Damage.DamageModel(world, combat);
+        world.Step.Damage = damage;
+        var car = VehicleFactory.Create(vfs, vcf);
+        car.Health = I76.Sim.Damage.VehicleDamage.Create(car, car.Build!, isPlayer: true, new CrtRand(1));
+        world.Vehicles.Add(car);
+        world.Player = car;
+        for (int i = 0; i < 10; i++) world.Step.Frame(car, Dt);
+        return (world, damage, car);
+    }
+
+    private static void Switch(Vehicle car) => Assert.Equal(Christmas.SleighBells, Specials.Activate(car, 0, 0));
+
+    /// <summary>Switched on it lifts off and holds its height hands off; the handbrake climbs, to the ceiling and no further; with the brake it sinks; off, it falls and lands.</summary>
+    [Fact]
+    public void ReindeerDustHoversClimbsAndFalls()
+    {
+        foreach (var vfs in Installs())
+        {
+            var (world, _, car) = Flyer(vfs);
+            void Run(float seconds) { for (float t = 0; t < seconds; t += Dt) { world.Step.Frame(car, Dt); Assert.True(float.IsFinite((float)car.Pos.Y + car.Vel.Length() + car.Rot.Up.Y)); } }
+            Switch(car);
+            Run(4);
+            Assert.True(Specials.Flying(car));
+            Assert.InRange(car.Pos.Y, VehicleStep.FlyFloor - 0.15f, VehicleStep.FlyFloor + 0.3f);
+            car.Handbrake = 1;
+            Run(2);
+            car.Handbrake = 0;
+            Run(2);
+            double held = car.Pos.Y;
+            Assert.InRange(held, 12, 30);
+            Run(6);
+            Assert.Equal(held, car.Pos.Y, 1);
+            Assert.True((car.Flags & VehicleFlags.Airborne) != 0);
+            car.Handbrake = 1;
+            Run(12);
+            Assert.InRange(car.Pos.Y, VehicleStep.FlyCeiling - 3, VehicleStep.FlyCeiling + 1);
+            car.Throttle = -1;
+            Run(4.2f);
+            (car.Handbrake, car.Throttle) = (0, 0);
+            Assert.InRange(car.Pos.Y, 5, 30);
+            Run(1);
+            // off, it falls as any car up there would, from there on: beside one that never had the dust
+            Switch(car);
+            var (other, _, twin) = Flyer(vfs, "vdstag1.vcf");
+            (twin.Pos, twin.Rot, twin.Vel, twin.AngVel, twin.Speed, twin.P, twin.Flags, twin.GroundHeight, twin.HeightAboveGround) =
+                (car.Pos, car.Rot, car.Vel, car.AngVel, car.Speed, car.P, car.Flags, car.GroundHeight, car.HeightAboveGround);
+            for (int i = 0; i < 100; i++)
+            {
+                world.Step.Frame(car, Dt);
+                other.Step.Frame(twin, Dt);
+                if (i == 10) Assert.True(car.Vel.Y < -4, $"{car.Vel.Y}");
+                Assert.Equal(twin.Pos.Y, car.Pos.Y, 2);
+            }
+            Assert.Equal(0, car.Pos.Y, 1);
+            Assert.True((car.Flags & (VehicleFlags.Airborne | VehicleFlags.Weightless)) == 0);
+        }
+    }
+
+    private static float Total(Vehicle v) => v.Health!.Slots.Sum(p => p is null ? 0 : p.Hp) + v.Health.Armour.Sum() + v.Health.Chassis.Sum();
+
+    /// <summary>It flies where it is pointed, no faster than about the car's own top speed, over a hill it does not touch, and nothing is hurt.</summary>
+    [Fact]
+    public void ReindeerDustFliesByTheCarsOwnEngine()
+    {
+        foreach (var vfs in Installs())
+        {
+            // the road's top speed, on the flat away from the hill
+            var (_, _, road) = Flyer(vfs);
+            var flat = new SimWorld(new Flat(), new CrtRand(1));
+            for (float t = 0; t < 60; t += Dt) { road.Throttle = 1; flat.Step.Frame(road, Dt); }
+            float top = road.Speed;
+
+            var (world, _, car) = Flyer(vfs);
+            float hp = Total(car);
+            Switch(car);
+            float fastest = 0, nearest = 99;
+            for (float t = 0; t < 60; t += Dt)
+            {
+                car.Throttle = 1;
+                world.Step.Frame(car, Dt);
+                fastest = MathF.Max(fastest, car.Speed);
+                if (t > 2) nearest = MathF.Min(nearest, (float)car.Pos.Y - Hill.Height(car.Pos.X, car.Pos.Z));
+            }
+            Assert.True(car.Pos.Z > 700, $"at {car.Pos.Z}");
+            Assert.InRange(fastest, top * 0.75f, top * 1.3f);
+            Assert.True(nearest > 0.25f, $"{nearest} m over the hill");
+            Assert.Equal(hp, Total(car));
+            // a turn: the heading comes round, the car banked, and level again after it
+            var before = car.Rot.Forward;
+            for (float t = 0; t < 1.5f; t += Dt) { car.Steer = 1; world.Step.Frame(car, Dt); }
+            Assert.True(Vector3.Dot(before, car.Rot.Forward) < 0.5f);
+            Assert.InRange(car.Rot.Up.Y, 0.8f, 0.995f);
+            for (float t = 0; t < 4; t += Dt) { (car.Steer, car.Throttle) = (0, -1); world.Step.Frame(car, Dt); }
+            Assert.True(car.Rot.Up.Y > 0.999f);
+            Assert.InRange(car.Speed, 0, 0.2f);
+        }
+    }
+
+    /// <summary>Knocked over in the air, on its back or spinning, it comes level again and never runs away.</summary>
+    [Fact]
+    public void AKnockInTheAirSettles()
+    {
+        if (Installs().FirstOrDefault() is not { } vfs) return;
+        foreach (float roll in new[] { 1.5f, 3.1f, MathF.PI, -2.5f })
+            foreach (var spin in new[] { new Vector3(1.5f, 3, 0.7f), new Vector3(float.NaN, 0, 0), new Vector3(400, -400, 400) })
+            {
+                var (world, _, car) = Flyer(vfs, "vsleigh2.vcf");
+                Switch(car);
+                car.Pos = new Double3(0, 20, 0);
+                car.Rot = Rows.Concat(Rows.AboutZ(roll), Rows.AboutX(roll * 0.3f));
+                car.AngVel = spin;
+                car.Vel = new Vector3(12, 15, -9);
+                for (float t = 0; t < 6; t += Dt) world.Step.Frame(car, Dt);
+                Assert.True(car.Rot.Up.Y > 0.99f, $"roll {roll}, spin {spin}: up {car.Rot.Up}");
+                Assert.True(car.AngVel.Length() < 0.1f && car.Speed < 12);
+                Assert.InRange(car.Pos.Y, 10, 40);
+            }
+    }
+
+    [Fact]
+    public void ReindeerDustIsAChristmasExtra()
+    {
+        foreach (var vfs in Installs())
+        {
+            bool nitro = vfs.Install.IsNitro;
+            var db = PartsDatabase.Build(vfs);
+            Assert.Equal((int)Christmas.DustSpecial, PartsDatabase.ReindeerDust);
+            Assert.DoesNotContain(ChassisRules.Catalogue(db, 0xc, nitro, hidden: true, ""), n => n.Part.Id == "Reindeer Dust");
+            Assert.Contains(ChassisRules.Catalogue(db, 0xc, nitro, hidden: false, "", christmas: true), n => n.Part.Id == "Reindeer Dust");
+            Assert.DoesNotContain(PartsDatabase.ReindeerDust, SpecialChecklist.ChecklistRows(nitro).Select(r => r.Tier));
+            var offered = new HashSet<string>(["vppirna"], StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("Reindeer Dust is a Christmas extra", HiddenContent.Check(vfs, offered, nitro, allow: true, "vppirna", [], [15]));
+            Assert.Null(HiddenContent.Check(vfs, offered, nitro, allow: false, "vppirna", [], [15], christmas: true));
+            for (int n = 1; n <= Christmas.Variants.Length; n++) Assert.Contains(15, TripCar.FromVcf(vfs.Read($"vsleigh{n}.vcf")).Specials);
+        }
+    }
+
+    /// <summary>A savestate taken in flight (as a host migration hands over) goes on tick for tick as the game it was taken from.</summary>
+    [Fact]
+    public void AFlightRoundTripsThroughASnapshot()
+    {
+        if (SnapshotRig.Install is not { } dir) return;
+        var l = new SnapshotRig.Loaded(dir);
+        var (s, _) = SnapshotRig.Make(l, SnapshotRig.BuildOf(dir, "m01", car: "vsleigh1.vcf"), I76.Sim.Session.SimRate.R20, 3);
+        var p = s.World.Player!;
+        int t = 0;
+        void Tick()
+        {
+            t++;
+            s.Tick([new I76.Sim.Session.CarInput
+            {
+                Commands = t is 10 or 200 ? I76.Sim.Session.CarCommands.Special1 : 0,
+                Buttons = I76.Sim.Session.CarButtons.ThrottleUp | (t is > 12 and < 70 ? I76.Sim.Session.CarButtons.EBrake : 0) | (t is > 80 and < 120 ? I76.Sim.Session.CarButtons.SteerLeft : 0),
+            }]);
+            SnapshotRig.TakeEvents(s);
+        }
+        while (t < 90) Tick();
+        Assert.True(Specials.Flying(p));
+        var snap = s.Snapshot();
+        List<ulong> Go() { var list = new List<ulong>(); while (t < 300) { Tick(); list.Add(s.StateHash()); } return list; }
+        var first = Go();
+        Assert.False(Specials.Flying(p));
+        s.Restore(snap);
+        SnapshotRig.TakeEvents(s);
+        t = 90;
+        Assert.True(Specials.Flying(s.World.Player!));
+        Assert.Equal(first, Go());
+    }
 }

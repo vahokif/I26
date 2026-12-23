@@ -53,6 +53,10 @@ public static class Specials
                 nitro.Charges--;
                 return "bnitro.wav";
             case 4: p.ExhaustBrake = 1; return null;                       // for good, no test at all
+            case Trip.PartsDatabase.ReindeerDust:                          // the port's: on, off, as often as the driver likes
+                if (p.ObjectClass != 1 || sp.Hp <= 0) return null;
+                p.Flags ^= VehicleFlags.Weightless;
+                return I76.Formats.Festive.Christmas.SleighBells;
         }
         return null;
     }
@@ -94,6 +98,9 @@ public static class Specials
         for (int i = 17; i < 20; i++) if (h.Slots[i] is SpecialPart { Hp: > 0 } sp && sp.Type == type) return sp;
         return null;
     }
+
+    /// <summary>Reindeer Dust at work: switched on, the special whole, the car neither dying (0x8000) nor dead (0x20).</summary>
+    public static bool Flying(Vehicle v) => (v.Flags & VehicleFlags.Weightless) != 0 && ((uint)v.Flags & 0x8020) == 0 && !v.Wreck && Working(v, Trip.PartsDatabase.ReindeerDust) is not null;
 
     /// <summary>
     /// The Fuzz-Buster's reach for the cars it listens for (<see cref="RadarEmitter"/>): the radar's range times this, so a police

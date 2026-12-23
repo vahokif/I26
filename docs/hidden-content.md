@@ -436,7 +436,7 @@ The spikes' wear is the special's own hit points, saved with the car.
 
 ## 7. The Christmas extras (the port's)
 
-Santa's sleigh as a car and two weapons, the Present Dropper and the Snowball Cannon (with a turret), for fun and hidden: with them put away no
+Santa's sleigh as a car, two weapons, the Present Dropper and the Snowball Cannon (with a turret), and a special, Reindeer Dust, for fun and hidden: with them put away no
 list or form names them, and nothing else changes.
 
 **When they are unlocked** (`Christmas.Unlocked`; the game's side is `ChristmasUnlock`):
@@ -450,7 +450,7 @@ Only the menus and a host's setup look at the date; the simulation is told nothi
 
 **Single player** (instant melee) has them by the unlock alone. **A network game** has them only when its host's **Hidden Weapons & Cars** is on as well
 (`ServerOptions.ChristmasOut` = `AllowHidden` and `ChristmasUnlocked`; `i26-server --hidden`, which prints a line when `--hohoho` is given without it). Else the server refuses the
-sleigh and any car with one of the weapons, bots get none, and no list shows them. A joiner's own date or password never counts in it:
+sleigh and any car with one of the weapons or the special, bots get none, and no list shows them. A joiner's own date or password never counts in it:
 
 - the session answer says so (after Smooth Terrain: 0 not said, 1 no, 2 yes) and the join accept's last byte (protocol 36): the join form lists them for a highlighted game that has them, and a client's Reconfigure goes by the game it is in; the host form lists them as its own HIDDEN WPNS & CARS row stands;
 - each new round asks the host's unlock again (`ServerOptions.AskChristmas`); a player whose car a round no longer has gets the default one;
@@ -473,4 +473,11 @@ install's names (the parts database reads them there), the car's own files open 
   and the leader's nose glows (in the modern look it lights what is near). The body has its zones' three damage states and a burnt shell; a wreck has no driver, load or team.
 - **A present** is a mine (kind 0xf) in one of six wrappings, picked by the round's network number; it goes off as a mine does, with a burst of coloured paper (`ChristmasFx`).
 - **A snowball** is a mortar round (kind 4). A car it hits has no grip for 0.7 s (`Combat.SnowSlip`), by the oil slick's own rule and timer.
-- **Not covered:** a respray changes nothing on the sleigh (it has no textures); the restrictions' checklist has no box for the weapons (All Droppers, All Arc-Fire Launchers and All Weapons cover them, and `--restrict gpresent,gsnowbal,tsnowbal` names them); the campaign and co-op never offer them.
+- **Reindeer Dust** (special type 15, `PartsDatabase.ReindeerDust`; plate DEER DUST) fits any car and comes on the sleigh. Its key (6, 7 or 8, by its slot) switches it on and off, as often as the
+  driver likes: no charge, fuel or time limit, since a flying car is an easy target over open ground and drops from the air when it dies. While it is on (`VehicleFlags.Weightless`) gravity leaves the car alone and
+  `VehicleStep.Fly` moves it in place of the road's forces: throttle and brake along the nose, by the car's own engine; steering turns it, 1.25 rad/s at full lock, banked; the **handbrake climbs, and with the brake sinks** (11 m/s); hands off, it holds
+  its height and comes to a stop slowly. Every control is one the keyboard and a pad have already. It lifts off by itself to 1.6 m, keeps that much over the ground here and just ahead (so it rides up a hillside), and goes no
+  higher than 60 m over it. A knock's spin dies away and the car comes level from any attitude. The ground does it no harm; a structure or another car met in the air hurts as on the road. Off, it falls from where it is, the fall counted from there
+  (35 m kills, as ever). It adds no state: the flag is among the flags the snapshots, the prediction and its hash, the savestate and a host migration carry already, height and attitude are the car's own. Modern Physics hands the car over while it flies. The A.I. and
+  the bots leave it off. The view trails gold sparks (`ChristmasFx.Dust`) and the reindeer gallop.
+- **Not covered:** a respray changes nothing on the sleigh (it has no textures); the restrictions' checklist has no box for the weapons (All Droppers, All Arc-Fire Launchers and All Weapons cover them, No Specials the special, and `--restrict gpresent,gsnowbal,tsnowbal,dust` names them); the campaign and co-op never offer them.

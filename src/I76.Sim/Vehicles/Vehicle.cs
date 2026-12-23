@@ -234,6 +234,8 @@ public enum VehicleFlags : uint
     Disabled = 0x8000,
     /// <summary>The horn key is held (set by honk_horn in a network game only, the caller); remote clients play the horn from it.</summary>
     Honking = 0x200000,
+    /// <summary>The port's Reindeer Dust special is on: no gravity, and the car flies (<see cref="VehicleStep"/>, docs/hidden-content.md §7).</summary>
+    Weightless = 0x400000,
 }
 
 /// <summary>Where the vehicle step hands damage to the damage model.</summary>

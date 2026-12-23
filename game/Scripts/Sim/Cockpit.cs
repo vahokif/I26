@@ -624,7 +624,7 @@ public partial class Cockpit : Node
 
     // the port's restored cut specials (12..14): the Fuzz-Buster's and the Dobbs Pipe's plates are lettered (PlateLettering), the
     // Spiked Hubs' ships in the sheet, which the original's plate table skips
-    private static readonly string[] SpecialNames = ["sp_empty", "radar", "nitrous", "blower", "xaust", "structo", "curb", "mud", "heated", "cuphldr", "dash_mary", "tire_covr", "fuzz", "dobbs", "spiked"];
+    private static readonly string[] SpecialNames = ["sp_empty", "radar", "nitrous", "blower", "xaust", "structo", "curb", "mud", "heated", "cuphldr", "dash_mary", "tire_covr", "fuzz", "dobbs", "spiked", "dust"];
     private Row[]? _specRows;
 
     private void SpecialsPanel()
@@ -638,7 +638,8 @@ public partial class Cockpit : Node
         for (int i = 0; i < 3; i++)
         {
             var s = specs[i]; var row = _specRows[i];
-            bool on = s is not null && (s.Charges >= 1 && s.SwitchedOn != 0 || s.Type == I76.Sim.Trip.PartsDatabase.FuzzBuster && s.Hp > 0 && _fuzzLit);
+            bool on = s is not null && (s.Charges >= 1 && s.SwitchedOn != 0 || s.Type == I76.Sim.Trip.PartsDatabase.FuzzBuster && s.Hp > 0 && _fuzzLit
+                || s.Type == I76.Sim.Trip.PartsDatabase.ReindeerDust && I76.Sim.Vehicles.Specials.Flying(Car));
             int diode = s is null ? -1 : Band(s.Max <= 0 ? 0 : (int)((float)s.Hp / s.Max * 100));
             if (on != row.On || diode != row.Diode) { row.On = on; row.Diode = diode; dirty = true; }
             if (Roll(row.Digits, s?.Charges ?? 0, force)) dirty = true;

@@ -48,7 +48,7 @@ public static partial class Christmas
     {
         var (name, guns) = Variants[variant];
         int mount = 0;
-        return Remake(read, DonorVcf, (tag, p) =>
+        var made = Remake(read, DonorVcf, (tag, p) =>
         {
             if (tag == "VCFC")
             {
@@ -57,7 +57,17 @@ public static partial class Christmas
             else if (tag == "WEPN" && mount < guns.Length) { U32(p, 0, (uint)mount); Str(p, 4, 13, guns[mount++]); }
             return p;
         });
+        if (made is null) return null;
+        // its special after the car's own chunk, as a garage's variant has it
+        var c = new Bwd2File(made).First("VCFC")!.Value;
+        var spec = new byte[12];
+        System.Text.Encoding.Latin1.GetBytes("SPEC", spec);
+        U32(spec, 4, 12); U32(spec, 8, DustSpecial);
+        return [.. made.AsSpan(0, c.Offset + c.Size), .. spec, .. made.AsSpan(c.Offset + c.Size)];
     }
+
+    /// <summary>The Reindeer Dust special's type in a car's SPEC (the simulation's PartsDatabase.ReindeerDust), which the stock sleigh carries.</summary>
+    public const uint DustSpecial = 15;
 
     private static byte[]? BuildSleighVtf(Func<string, byte[]?> read) => Remake(read, DonorVtf, (tag, p) =>
     {

@@ -3,7 +3,7 @@ using I76.Formats.Bwd2;
 namespace I76.Formats.Festive;
 
 /// <summary>
-/// The Christmas extras (docs/hidden-content.md §7): Santa's sleigh, a car, and two weapons, the Present Dropper and the Snowball Cannon with its turret. Like
+/// The Christmas extras (docs/hidden-content.md §7): Santa's sleigh, a car, two weapons, the Present Dropper and the Snowball Cannon with its turret, and a special, Reindeer Dust (I76.Sim's Specials and VehicleStep). Like
 /// the restored cut weapons (<see cref="CutWeapons"/>) their files are made in memory, from a shipped donor's where one gives
 /// the numbers and from code for everything seen or heard, and served by <see cref="Vfs.AssetVfs"/> under their own names;
 /// nothing is written to an install, and a donor the install lacks makes nothing. They are offered only while the extras are unlocked: the menus and

@@ -52,10 +52,11 @@ public partial class CarNode
         ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1f, 0.10f, 0.06f), EmissionEnabled = true, Emission = new Color(1f, 0.06f, 0.03f), EmissionEnergyMultiplier = 2.2f,
     };
 
-    /// <summary>Moves the team: <paramref name="speed"/> m/s along the nose, signed.</summary>
-    private void TrotTeam(float speed, float dt)
+    /// <summary>Moves the team: <paramref name="speed"/> m/s along the nose, signed; flying (Reindeer Dust) it gallops on the air however slow.</summary>
+    private void TrotTeam(float speed, float dt, bool flying)
     {
         if (_team.Count == 0) return;
+        if (flying) speed = MathF.Max(speed, 15f);
         bool shown = !Wrecked;
         // the legs take their stride up to a gallop's cadence; faster than that only the ground goes by quicker
         float pace = MathF.Abs(speed), gallop = Mathf.Clamp((pace - 9f) / 6f, 0f, 1f);

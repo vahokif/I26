@@ -131,6 +131,59 @@ public partial class CombatEffectsTests
         Assert.True(server.Options.ChristmasOut);
     }
 
+    /// <summary>
+    /// A sleigh flying on another machine: its driver's own prediction agrees with the server while it climbs, turns and speeds with the snapshots late, and
+    /// the other player sees it up there. The dust is refused with the other extras.
+    /// </summary>
+    [Fact]
+    public void AFlyingSleighIsPredictedAndSeen()
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        var dusted = TripCar.FromVcf(ChristmasHost(install, true, true).Vfs.Read("vppirna1.vcf"));
+        dusted.Specials = [PartsDatabase.ReindeerDust, 0, 0];
+        Assert.Contains("Reindeer Dust", ChristmasHost(install, hidden: false, unlocked: true).CheckJoin("vppirna9.vcf", dusted.ToVcf()));
+        Assert.Contains("Reindeer Dust", ChristmasHost(install, hidden: true, unlocked: false).CheckJoin("vppirna9.vcf", dusted.ToVcf()));
+
+        var host = ChristmasHost(install, hidden: true, unlocked: true);
+        Assert.Null(host.CheckJoin("vppirna9.vcf", dusted.ToVcf()));
+        var a = host.Join("a", "vsleigh2.vcf", 0);
+        var b = host.Join("b", "vppirna1.vcf", 0);
+        var ca = Connect(host, a, HostTests.Mirror("m01"));
+        var cb = Connect(host, b, HostTests.Mirror("m01"));
+        var rig = new Rig(host, late: 4);
+        rig.Clients.Add(ca);
+        rig.Clients.Add(cb);
+        for (int i = 0; i < 20; i++) rig.Tick(_ => default);
+        // the server's car after each input tick, against what the driver's machine had when it first ran that tick
+        var predicted = new Dictionary<uint, (System.Numerics.Vector3 P, VehicleFlags F)>();
+        float worst = 0, high = 0;
+        for (int i = 0; i < 160; i++)
+        {
+            var input = new CarInput
+            {
+                Commands = i == 5 ? CarCommands.Special1 : 0,
+                Buttons = (i < 140 ? CarButtons.ThrottleUp : 0) | (i is > 10 and < 60 ? CarButtons.EBrake : 0) | (i is > 60 and < 100 ? CarButtons.SteerLeft : 0),
+            };
+            rig.Tick(c => c == ca ? input : default);
+            predicted[rig.T] = (ca.Mirror.Own!.Vehicle.Pos.ToVector3(), ca.Mirror.Own.Vehicle.Flags);
+            var now = a.Player.Car.Pos.ToVector3();
+            if (i > 6) worst = MathF.Max(worst, (predicted[rig.T].P - now).Length());
+            high = MathF.Max(high, now.Y - host.Setup.World.Ground.BareHeight(now.X, now.Z));
+        }
+        output.WriteLine($"worst {worst:0.000} m apart, {high:0.0} m up");
+        Assert.True(Specials.Flying(a.Player.Car) && Specials.Flying(ca.Mirror.Own!.Vehicle));
+        Assert.True(high > 12, $"{high} m up");
+        Assert.InRange(worst, 0, 0.1f);
+        var seen = cb.Mirror.Car(a.CarSerial)!;
+        Assert.True((seen.Flags & VehicleFlags.Weightless) != 0);
+        Assert.InRange((seen.Pos.ToVector3() - a.Player.Car.Pos.ToVector3()).Length(), 0, 12);
+        // off: both fall
+        rig.Tick(c => c == ca ? new CarInput { Commands = CarCommands.Special1 } : default);
+        for (int i = 0; i < 100; i++) rig.Tick(_ => default);
+        Assert.True((a.Player.Car.Flags & (VehicleFlags.Weightless | VehicleFlags.Airborne)) == 0);
+        Assert.True((ca.Mirror.Own!.Vehicle.Flags & VehicleFlags.Weightless) == 0);
+    }
+
     /// <summary>A sleigh's presents and snowballs on another player's machine, and its own prediction of the sleigh against the server's.</summary>
     [Fact]
     public void ASleighIsTheSameOnEveryMachine()

@@ -2,7 +2,7 @@ namespace I76.Game.Sim;
 
 /// <summary>
 /// The dash plates of the port's restored cut specials that the original never lettered (docs/hidden-content.md §6.8): the
-/// Fuzz-Buster's and the Dobbs Pipe's (the Spiked Hubs' ships with the game, <c>spiked_on</c> / <c>spiked_off</c>). Each is made at
+/// Fuzz-Buster's and the Dobbs Pipe's (the Christmas Reindeer Dust's too, docs/hidden-content.md §7; the Spiked Hubs' ships with the game, <c>spiked_on</c> / <c>spiked_off</c>). Each is made at
 /// run time from the specials sheet the install has (zdse.map, or a pack's upscale of it), in the shipped plates' own Dymo
 /// lettering: a blank tape (BLOWER's plate, whose short word leaves both ends and the backlight's three glows bare, the middle glow
 /// the left one moved over), then each letter's ink cut out of a shipped plate where it has it and laid on, centred, one pixel
@@ -12,7 +12,7 @@ namespace I76.Game.Sim;
 public static class PlateLettering
 {
     /// <summary>The plates' texts by sprite stem (the stamp names are stem + "_on" / "_off").</summary>
-    public static readonly IReadOnlyDictionary<string, string> Texts = new Dictionary<string, string> { ["fuzz"] = "FUZZ-BUSTER", ["dobbs"] = "DOBBS PIPE" };
+    public static readonly IReadOnlyDictionary<string, string> Texts = new Dictionary<string, string> { ["fuzz"] = "FUZZ-BUSTER", ["dobbs"] = "DOBBS PIPE", ["dust"] = "DEER DUST" };
 
     /// <summary>Each letter's columns on a shipped plate (the plate's own pixels, its stem), and whether it is laid mirrored.</summary>
     private static readonly Dictionary<char, (string Plate, int X0, int X1, bool Mirror)> Glyphs = new()

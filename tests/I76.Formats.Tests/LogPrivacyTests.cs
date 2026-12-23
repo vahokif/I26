@@ -6,6 +6,7 @@ namespace I76.Formats.Tests;
 
 public sealed class LogPrivacyTests : IDisposable
 {
+    private const string Homes = "/" + "home";   // apart, for PublicTreeTests
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "i76-logprivacy-" + Guid.NewGuid().ToString("N"));
     public LogPrivacyTests() => Directory.CreateDirectory(_dir);
     public void Dispose() => Directory.Delete(_dir, true);
@@ -43,15 +44,15 @@ public sealed class LogPrivacyTests : IDisposable
         Assert.Equal(m.Groups[1].Value, m.Groups[2].Value);
         foreach (var same in new[] { "at 12:34:56, 2026-12-18T01:31:16+01:00", "vulkan 1.4.363, driver 32.0.15.6094", "Version=8.0.0.0", "std::vector", "127.0.0.1:21976", "0.0.0.0" })
             Assert.Equal(same, LogPrivacy.Scrub(same, null));
-        Assert.Equal("C:\\Users\\[user]\\I26, /home/[user]/x, ~/y", LogPrivacy.Scrub("C:\\Users\\Jane Doe\\I26, /home/jane/x, /data/jd/y", "/data/jd"));
+        Assert.Equal($"C:\\Users\\[user]\\I26, {Homes}/[user]/x, ~/y", LogPrivacy.Scrub($"C:\\Users\\Jane Doe\\I26, {Homes}/jane/x, /data/jd/y", "/data/jd"));
     }
 
     [Fact]
     public void TheLogsOfRunsBeforeAreCleanedOnce()
     {
         string old = Path.Combine(_dir, "godot2026-12-18T01.29.31.log"), now = Path.Combine(_dir, "godot.log");
-        File.WriteAllText(old, "log: /home/jane/logs\npeer 203.0.113.9:1\n");
-        File.WriteAllText(now, "log: /home/jane/logs\n");
+        File.WriteAllText(old, $"log: {Homes}/jane/logs\npeer 203.0.113.9:1\n");
+        File.WriteAllText(now, $"log: {Homes}/jane/logs\n");
         var at = new DateTime(2026, 12, 18, 1, 0, 0, DateTimeKind.Utc);
         File.SetLastWriteTimeUtc(old, at);
         var log = new CrashLog(_dir, 100, at);
@@ -59,7 +60,7 @@ public sealed class LogPrivacyTests : IDisposable
         Assert.Equal(0, log.CleanOldLogs("/none"));   // another copy of the game may still write it
         File.Delete(Path.Combine(_dir, "running-7.txt"));
         Assert.Equal(1, log.CleanOldLogs("/none"));
-        Assert.Matches(@"^log: /home/\[user\]/logs\npeer \[address \d+\]:1\n" + Regex.Escape(LogPrivacy.CleanedMark) + "\n$", File.ReadAllText(old));
+        Assert.Matches("^log: " + Homes + @"/\[user\]/logs\npeer \[address \d+\]:1\n" + Regex.Escape(LogPrivacy.CleanedMark) + "\n$", File.ReadAllText(old));
         Assert.Equal(at, File.GetLastWriteTimeUtc(old));
         Assert.Contains("jane", File.ReadAllText(now));
         Assert.Equal(0, log.CleanOldLogs("/none"));

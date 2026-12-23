@@ -105,7 +105,8 @@ bookmark is for this version of I26: after an update the bookmark still loads, a
 - Windows: `%APPDATA%\I26\logs` (paste it into Explorer's address bar; usually `C:\Users\<you>\AppData\Roaming\I26\logs`)
 - Linux: `~/.local/share/I26/logs`
 
-`godot.log` is the run going on now (or the last one); the four before it are kept as `godot<date and time>.log`. Each
+`godot.log` is the run going on now (or the last one); the 19 before it are kept as `godot<date and time>.log`
+(older ones are deleted at a start, any file named `godot...log` among them: copy one elsewhere to keep it). Each
 log starts with the version, the system, the graphics card and driver, the renderer, the look and Smooth Terrain. When
 the game meets an error it cannot go on from, or one a network game's server or a background job ran into, it also
 writes `crash-<date and time>.txt` beside them: the error, what the game was doing (the mission or arena, host or

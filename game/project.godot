@@ -26,7 +26,7 @@ driver/enable_input=false
 
 file_logging/enable_file_logging=false
 file_logging/enable_file_logging.pc=true
-file_logging/max_log_files=5
+file_logging/max_log_files=20
 
 [display]
 

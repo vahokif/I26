@@ -268,6 +268,34 @@ public class VoiceTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>The microphone's sound comes in pieces of any length, and the voice is the same as in one piece: no sample lost or thrown on at a seam (a click).</summary>
+    [Theory]
+    [InlineData(48000, 8000)]
+    [InlineData(44100, 8000)]
+    [InlineData(96000, 8000)]
+    [InlineData(8000, 48000)]
+    public void AVoiceInPiecesIsTheVoiceInOne(int from, int to)
+    {
+        var rng = new Random(7);
+        var input = new float[from];
+        for (int i = 0; i < input.Length; i++) input[i] = MathF.Sin(i * 2 * MathF.PI * 440 / from) * 0.5f;
+        var whole = new List<float>();
+        new VoiceResampler(from, to).Process(input, whole);
+        foreach (int most in new[] { 1, 7, 13, 800, 2048 })
+        {
+            var pieces = new List<float>();
+            var r = new VoiceResampler(from, to);
+            for (int at = 0; at < input.Length;)
+            {
+                int n = Math.Min(rng.Next(1, most + 1), input.Length - at);
+                r.Process(input.AsSpan(at, n), pieces);
+                at += n;
+            }
+            Assert.InRange(pieces.Count, whole.Count - 1, whole.Count + 1);   // (the last, by the rounding of the position)
+            for (int i = 0; i < Math.Min(whole.Count, pieces.Count); i++) Assert.Equal(whole[i], pieces[i], 3);
+        }
+    }
+
     [Fact]
     public void TheResamplerKeepsAToneAndKeepsAliasesOut()
     {

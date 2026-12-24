@@ -10,6 +10,8 @@ config/use_custom_user_dir=true
 config/custom_user_dir_name="I26"
 config/project_settings_override="user://log_settings.cfg"
 run/main_scene="res://Scenes/Main.tscn"
+; every line of the log is on the disk at once, in the release too: a crash of the engine's own would lose the last few KB, the ones that matter
+run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 boot_splash/bg_color=Color(0, 0, 0, 1)
 boot_splash/image="res://Assets/boot_splash.png"

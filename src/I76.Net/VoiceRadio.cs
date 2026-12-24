@@ -150,7 +150,8 @@ public sealed class VoiceResampler
             output.Add(y1 + 0.5f * t * (y2 - y0 + t * (2 * y0 - 5 * y1 + 4 * y2 - y3 + t * (3 * (y1 - y2) + y3 - y0))));
             _pos += _step;
         }
-        int drop = (int)_pos - 1;
+        // (going down, the next output can lie past all that is here: what is dropped then is all of it, and _pos counts on into what comes)
+        int drop = Math.Min((int)_pos - 1, _buf.Count);
         if (drop > 0) { _buf.RemoveRange(0, drop); _pos -= drop; }
     }
 }

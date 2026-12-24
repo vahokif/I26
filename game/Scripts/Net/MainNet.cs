@@ -790,6 +790,7 @@ public partial class Main
         PrewarmCars(kinds);
         foreach (var m in mirror.Cars.Values) AddCar(m);
         AddChild(damageView);
+        AddSnowfall(setup.Statics);
         damageView.PrewarmWrecks(kinds, !_opt.Mode1997);   // and their burnt looks, so that no car's first death builds one
         if (accept.Coop is not null) _damageView = damageView;
         // the gates the host's script slides (type-7 nodes): their meshes follow the mirror's colliders, which the snapshots move

@@ -4,7 +4,7 @@ using I76.Game.Sim;
 namespace I76.Game.World;
 
 /// <summary>
-/// Falling snow on the maps whose ground is snow (<see cref="I76.Formats.Festive.Christmas.IsSnowGround"/>) while the Christmas extras are out
+/// Falling snow on the maps whose ground is snow (<see cref="I76.Formats.Festive.Christmas.IsSnowGround"/>) while the Christmas extras are out for this player
 /// (docs/hidden-content.md §7), in single player's missions too. The picture's alone. One mesh of quads the shaders place
 /// (snowfall.gdshader, snowfall_1997.gdshader) from the eye's place in the world, so the flakes stand in the falling air: the car drives
 /// through them, and the floating origin's shifts do not move them. Nothing is worked out on the processor but a few numbers a frame.

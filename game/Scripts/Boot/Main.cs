@@ -1069,6 +1069,13 @@ public partial class Main : Node3D
         return (setup, randSeed, roster);
     }
 
+    /// <summary>The Christmas extras' falling snow, where the ground is snow (docs/hidden-content.md §7), by this player's own date or password in a network game too: it is the picture's alone.</summary>
+    private void AddSnowfall(I76.Sim.Collision.StaticWorld? statics)
+    {
+        if (!I76.Game.Shell.ChristmasUnlock.Own || !I76.Formats.Festive.Christmas.IsSnowGround(_builder!.Settings?.Ground)) return;
+        AddChild(new Snowfall { Name = "Snowfall", Origin = () => _origin, Modern = () => !_mode1997, Statics = statics, SceneLight = Mathf.Clamp(_builder.Light.Intensity * 1.5f, 0.25f, 1f) });
+    }
+
     /// <summary>
     /// <see cref="SpawnCar"/> as steps, a null between them: a mission loading under its briefing (<paramref name="sliced"/>) draws a
     /// frame of the movie at each, and takes what the build thread made ahead (the setup, the cars' meshes, the sounds).
@@ -1169,9 +1176,7 @@ public partial class Main : Node3D
         var damageView = new DamageView { Damage = setup.Damage, Origin = () => _origin, Builder = _builder, Cars = carNodes, PlacementOf = setup.PlacementOf, LinksOf = setup.LinksOf, Audio = audio, Ground = setup.Ground, Name = "Damage", Wrecks = _ahead?.Wrecks };
         AddChild(damageView);
         _damageView = damageView;
-        // the Christmas extras' falling snow, where the ground is snow (docs/hidden-content.md §7)
-        if (I76.Game.Shell.ChristmasUnlock.On && I76.Formats.Festive.Christmas.IsSnowGround(_builder!.Settings?.Ground))
-            AddChild(new Snowfall { Name = "Snowfall", Origin = () => _origin, Modern = () => !_mode1997, Statics = setup.Statics, SceneLight = Mathf.Clamp(_builder.Light.Intensity * 1.5f, 0.25f, 1f) });
+        AddSnowfall(setup.Statics);
         MissionBuilder.Trace("spawn: damage view");
         if (_car is { } warm) damageView.Prewarm(warm);
         MissionBuilder.Trace("spawn: car prewarmed");

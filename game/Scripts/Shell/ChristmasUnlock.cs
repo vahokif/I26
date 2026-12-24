@@ -5,7 +5,7 @@ namespace I76.Game.Shell;
 /// <summary>
 /// Whether the Christmas extras (<see cref="Christmas"/>, docs/hidden-content.md §7) are out for this player: by the local date, by the password typed on the
 /// main menu (for the run), or forced by --christmas / --no-christmas or I76_CHRISTMAS. That alone decides in single player. A network game has them
-/// only with its host's Hidden Weapons &amp; Cars on and unlocked there; a joiner's own date or password never counts in it. Only the menus and a host's setup ask; the simulation never does.
+/// only with its host's Hidden Weapons &amp; Cars on and unlocked there; a joiner's own date or password never counts in it. The falling snow alone goes by <see cref="Own"/> everywhere. Only the menus, a host's setup and that snow ask; the simulation never does.
 /// </summary>
 public static class ChristmasUnlock
 {

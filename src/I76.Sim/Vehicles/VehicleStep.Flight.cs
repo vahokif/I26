@@ -20,14 +20,15 @@ public sealed partial class VehicleStep
     /// <summary>One substep of a flying car; the flag is on and the car alive.</summary>
     private void Fly(Vehicle v, float dt)
     {
-        var p = v.Pos.ToVector3();
+        // no vector is held across a call here, only numbers: .NET 8's ARM64 code can lose a vector's z there (tools/arm64-vector-check.py)
+        float px = (float)v.Pos.X, py = (float)v.Pos.Y, pz = (float)v.Pos.Z;
         var vel = v.Vel;
         if (!float.IsFinite(vel.X + vel.Y + vel.Z)) vel = Vector3.Zero;
         var fwd = Level(v.Rot.Forward, v.Rot.Up);
-        var right = Vector3.Cross(Vector3.UnitY, fwd);
+        float fx = fwd.X, fz = fwd.Z, vy = vel.Y;   // (level: its right is (fz, 0, -fx))
 
         // ahead: the engine as on the road, without the tyres' grip; the brake; the air. Sideways drift dies away
-        float ahead = Vector3.Dot(vel, fwd), across = Vector3.Dot(vel, right);
+        float ahead = vel.X * fx + vel.Z * fz, across = vel.X * fz - vel.Z * fx;
         bool lift = v.Handbrake != 0;
         float throttle = lift && v.Throttle < 0 ? 0 : v.Throttle;
         if (throttle > 0 && (v.Flags & VehicleFlags.EngineOn) != 0 && v.GearLever is not (0 or 2))
@@ -43,19 +44,19 @@ public sealed partial class VehicleStep
         across -= across * MathF.Min(1, 2.2f * dt);
 
         // up and down: held where it is but for the driver's word, never into the ground here or just ahead, never past the ceiling
-        float here = ground.Query(p.X, p.Y, p.Z).Height;
-        var soon = p + (fwd * ahead + right * across) * 0.7f;
-        float below = MathF.Max(here, ground.Query(soon.X, p.Y, soon.Z).Height);
+        float vx = fx * ahead + fz * across, vz = fz * ahead - fx * across;
+        float here = ground.Query(px, py, pz).Height;
+        float below = MathF.Max(here, ground.Query(px + vx * 0.7f, py, pz + vz * 0.7f).Height);
         float climb = !lift ? 0 : v.Throttle < -0.1f ? -FlyClimb : FlyClimb;
-        climb = MathF.Max(climb, (below + FlyFloor - p.Y) * 2.5f);
-        climb = MathF.Min(climb, (here + FlyCeiling - p.Y) * 1.5f);
+        climb = MathF.Max(climb, (below + FlyFloor - py) * 2.5f);
+        climb = MathF.Min(climb, (here + FlyCeiling - py) * 1.5f);
         climb = System.Math.Clamp(climb, -FlyClimb, FlyClimb * 2);
-        float up = vel.Y + (climb - vel.Y) * MathF.Min(1, 3f * dt);
+        float up = vy + (climb - vy) * MathF.Min(1, 3f * dt);
 
-        vel = fwd * ahead + right * across + Vector3.UnitY * up;
-        p += vel * dt;
-        float g = ground.Query(p.X, p.Y, p.Z).Height;
-        if (p.Y < g + 0.3f) { p.Y = g + 0.3f; vel.Y = MathF.Max(vel.Y, 0); }
+        vy = up;
+        px += vx * dt; py += vy * dt; pz += vz * dt;
+        float g = ground.Query(px, py, pz).Height;
+        if (py < g + 0.3f) { py = g + 0.3f; vy = MathF.Max(vy, 0); }
 
         // the attitude: a knock's spin dies away as the car comes level, banked into its turn and its nose with the climb
         float turn = Ease(v.AngVel.Y, System.Math.Clamp(v.Steer, -1f, 1f) * FlyTurn, 4f * dt);
@@ -64,7 +65,7 @@ public sealed partial class VehicleStep
         v.AngVel = new Vector3(Bound(spin.X, 2f), Bound(turn, 3f), Bound(spin.Z, 2f));
         var rot = Rotate(v.Rot, v.AngVel, dt);
         fwd = Level(rot.Forward, rot.Up);
-        right = Vector3.Cross(Vector3.UnitY, fwd);
+        var right = Vector3.Cross(Vector3.UnitY, fwd);
         float lean = System.Math.Clamp(-turn * MathF.Abs(ahead) * 0.022f, -0.45f, 0.45f), nose = System.Math.Clamp(up / MathF.Max(12f, MathF.Abs(ahead)) * 0.6f, -0.35f, 0.35f);
         var wantFwd = Vector3.Normalize(fwd + Vector3.UnitY * nose);
         var wantUp = Vector3.Normalize(Vector3.UnitY + right * lean);
@@ -76,12 +77,12 @@ public sealed partial class VehicleStep
         v.Rot = new Rows(Vector3.Cross(newUp, newFwd), newUp, newFwd).Orthonormalized();
 
         v.Accel = Vector3.Zero;
-        v.Vel = vel;
-        v.Pos = Double3.From(p);
+        v.Vel = new Vector3(vx, vy, vz);
+        v.Pos = Double3.From(new Vector3(px, py, pz));
         // what a fall from here is counted from, once the dust is off
-        v.HeightAboveGround = p.Y - g;
-        v.GroundHeight = p.Y;
-        v.Speed = vel.Length();
+        v.HeightAboveGround = py - g;
+        v.GroundHeight = py;
+        v.Speed = v.Vel.Length();
         v.Flags = (v.Flags & ~(VehicleFlags.Sliding | VehicleFlags.Blending | VehicleFlags.Settling | (VehicleFlags)0x10)) | VehicleFlags.Airborne;
         Skid(v.RearLeft, false);
         Skid(v.RearRight, false);

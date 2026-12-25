@@ -187,6 +187,7 @@ public partial class Cockpit : Node
         if (shown && !_wasShown) ResetPanels();
         _wasShown = shown;
         if (pit) Head(dt);
+        else HeadTracker.Step(dt, true);   // out of the car the tracker stands aside (and its timeout runs on)
         if (shown)
         {
             Gear();
@@ -289,10 +290,16 @@ public partial class Cockpit : Node
     private readonly FreeLook _look = new();
     private readonly I76.Sim.Views.MouseCockpitOffset _mouseHead = new();
     private FreeLook.Pose _pose;
+    private bool _eyeMoved;
     private bool _freeLooking;
 
     /// <summary>A glance key held, or the look stick pushed hard into its pose.</summary>
-    private bool Glance(string command, FreeLook.Pose pose) => Controls.Down(command) || _pose == pose;
+    private bool Glance(string command, FreeLook.Pose pose) => Controls.Down(command) || _pose == pose
+        || pose switch { FreeLook.Pose.Left => _tracked.Left, FreeLook.Pose.Right => _tracked.Right, FreeLook.Pose.Dash => _tracked.Down, _ => false };
+
+    // the head tracker (HeadLook): digital's glances this frame, and the head as drawn (the glance machine's blended with analog's)
+    private (bool Left, bool Right, bool Down, bool Rear) _tracked;
+    private float _viewYaw, _viewPitch = -13 * Mathf.Pi / 180, _viewRoll;
 
     // ---- the 2D dash (dash3d == 0): what Hud draws over the driver's view ----
 
@@ -337,10 +344,15 @@ public partial class Cockpit : Node
         var (sx, sy) = Controls.LookStick;
         _pose = _look.Update(sx, sy);
         _freeLooking = false;
+        // a glance key or the look stick wins over the head tracker while held
+        bool own = Controls.Down("pilot_glance_left") || Controls.Down("pilot_glance_right") || Controls.Down("pilot_glance_up") || Controls.Down("pilot_glance_down")
+            || Controls.Down("pilot_glance_target") || _pose != FreeLook.Pose.Free || FreeLook.Head(sx, sy) is not null;
+        var track = HeadTracker.Step(dt, own || Binoculars || !I76.Formats.Input.DashToggle.FreeLookAllowed(Node3D.Dash3D));
+        _tracked = HeadTracker.Look.Glances(own);
         if (Binoculars) { BinoHead(dt); return; }
         bool l = Glance("pilot_glance_left", FreeLook.Pose.Left);
         bool r = Glance("pilot_glance_right", FreeLook.Pose.Right);
-        bool up = Controls.Down("pilot_glance_up");       // towards the back (the stick's rear look is aimed below, over the shoulder on its side)
+        bool up = Controls.Down("pilot_glance_up") || _tracked.Rear;       // towards the back (the stick's rear look is aimed below, over the shoulder on its side)
         bool down = Glance("pilot_glance_down", FreeLook.Pose.Dash);   // forward, tipped 6° down (the dash and the wheel)
         int col = (l, r, up, down) switch
         {
@@ -414,10 +426,19 @@ public partial class Cockpit : Node
         if (MathF.Abs(dy) >= 0.005f) _yaw += MathF.Min(1f, k) * dy;
         _pitch = k <= 0.95f && MathF.Abs(pitchT - _pitch) >= 0.005f ? _pitch + k * (pitchT - _pitch) : pitchT;
         _roll = k <= 0.95f && MathF.Abs(rollT - _roll) >= 0.005f ? _roll + k * (rollT - _roll) : rollT;
+        // the head tracker's analog head, followed as it comes (the tracker smooths it) and blended over the glance machine's
+        float w = track.Weight, d2r = Mathf.Pi / 180;
+        _viewYaw = _yaw + w * Mathf.Wrap(track.Yaw * d2r - _yaw, -Mathf.Pi, Mathf.Pi);
+        _viewPitch = _pitch + w * (track.Pitch * d2r - _pitch);
+        _viewRoll = _roll + w * (track.Roll * d2r - _roll);
+        if (w > 0.5f && (MathF.Abs(track.Yaw) > 15 || MathF.Abs(track.Pitch - FreeLook.Rest) > 10)) _freeLooking = true;
         if (Node3D.CockpitCamera is { } cam)
         {
             // game yaw is to the right and Godot's Z is mirrored: a right turn is a negative Y rotation here
-            cam.Basis = Sway(dt) * Basis.FromEuler(new Vector3(-_pitch, -_yaw, _roll), EulerOrder.Yxz);   // the Z mirror negates pitch and yaw, not roll
+            cam.Basis = Sway(dt) * Basis.FromEuler(new Vector3(-_viewPitch, -_viewYaw, _viewRoll), EulerOrder.Yxz);   // the Z mirror negates pitch and yaw, not roll
+            // the tracked head's own move, up to 10 cm each way ([port] head_track_position; nothing when off)
+            bool moved = track.Offset != (0f, 0f, 0f);
+            if (moved || _eyeMoved) { cam.Position = Node3D.Eye + new Vector3(track.Offset.X, track.Offset.Y, -track.Offset.Z); _eyeMoved = moved; }
             cam.Fov = I76.Sim.Views.ViewFov.Main;
         }
         // arms rise past ±58° / 53° to the side windows (the handguns): the sim moves them with the next tick

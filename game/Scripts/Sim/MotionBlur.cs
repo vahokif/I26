@@ -272,7 +272,9 @@ public partial class MotionBlur : Node
 
     private static void Dispatch(RenderingDevice rd, int pass, RDUniform[] uniforms, uint x, uint y, int argsAt)
     {
-        var set = UniformSetCacheRD.GetCache(_shaders[pass], 0, new Godot.Collections.Array<RDUniform>(uniforms));
+        var held = new Godot.Collections.Array<RDUniform>(uniforms);
+        var set = UniformSetCacheRD.GetCache(_shaders[pass], 0, held);
+        GC.KeepAlive(held);   // held past the call (see MeshArrays)
         long list = rd.ComputeListBegin();
         rd.ComputeListBindComputePipeline(list, _pipelines[pass]);
         rd.ComputeListBindUniformSet(list, set, 0);

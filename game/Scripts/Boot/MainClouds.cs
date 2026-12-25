@@ -154,6 +154,7 @@ public partial class Main
             slices.Add(Image.CreateFromData(n, n, false, Image.Format.R8, data[(z * n * n)..((z + 1) * n * n)]));
         var t = new ImageTexture3D();
         t.Create(Image.Format.R8, n, n, n, false, slices);
+        GC.KeepAlive(slices);   // held past the call (see MeshArrays)
         return t;
     }
 }

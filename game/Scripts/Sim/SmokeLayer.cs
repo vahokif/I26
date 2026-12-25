@@ -455,13 +455,17 @@ public partial class SmokeLayer : Node3D
         {
             if (_set.IsValid && rd.UniformSetIsValid(_set)) rd.FreeRid(_set);
             _setNoise = noise; _setDist = _distRd;
-            _set = rd.UniformSetCreate([Buf(0, RenderingDevice.UniformType.UniformBuffer, _ubo), Buf(1, RenderingDevice.UniformType.StorageBuffer, _ssbo), Tex(2, _noiseSampler, noise), Tex(3, _sampler, _distRd)], _shader, 0);
+            Godot.Collections.Array<RDUniform> uniforms = [Buf(0, RenderingDevice.UniformType.UniformBuffer, _ubo), Buf(1, RenderingDevice.UniformType.StorageBuffer, _ssbo), Tex(2, _noiseSampler, noise), Tex(3, _sampler, _distRd)];
+            _set = rd.UniformSetCreate(uniforms, _shader, 0);
+            GC.KeepAlive(uniforms);   // held past the call (see MeshArrays)
         }
         if (!_distSet.IsValid || depth != _distSetDepth || variant != _distSetVariant || !rd.UniformSetIsValid(_distSet))
         {
             if (_distSet.IsValid && rd.UniformSetIsValid(_distSet)) rd.FreeRid(_distSet);
             _distSetDepth = depth; _distSetVariant = variant;
-            _distSet = rd.UniformSetCreate([Buf(0, RenderingDevice.UniformType.UniformBuffer, _ubo), Tex(3, _sampler, depth)], _distShaders[variant], 0);
+            Godot.Collections.Array<RDUniform> uniforms = [Buf(0, RenderingDevice.UniformType.UniformBuffer, _ubo), Tex(3, _sampler, depth)];
+            _distSet = rd.UniformSetCreate(uniforms, _distShaders[variant], 0);
+            GC.KeepAlive(uniforms);
         }
         // a release build of the engine draws without checking the pipeline and the uniforms are there (a debug build refuses
         // the draw): a draw without either is the GPU's to fault on, so none then, and the layer stays clear
@@ -667,14 +671,18 @@ public partial class SmokeLayer : Node3D
         };
         _t0Rd = rd.TextureCreate(fmt, new RDTextureView());
         _t1Rd = rd.TextureCreate(fmt, new RDTextureView());
-        _fb = rd.FramebufferCreate([_t0Rd, _t1Rd]);
+        Godot.Collections.Array<Rid> targets = [_t0Rd, _t1Rd];
+        _fb = rd.FramebufferCreate(targets);
+        GC.KeepAlive(targets);   // held past the call (see MeshArrays)
         // the depth pass's distances: metres, full float (a far ridge's tens of kilometres and a near car's centimetres both)
         _distRd = rd.TextureCreate(new RDTextureFormat
         {
             Width = (uint)size.X, Height = (uint)size.Y, Format = RenderingDevice.DataFormat.R32Sfloat,
             UsageBits = RenderingDevice.TextureUsageBits.ColorAttachmentBit | RenderingDevice.TextureUsageBits.SamplingBit,
         }, new RDTextureView());
-        _distFb = rd.FramebufferCreate([_distRd]);
+        Godot.Collections.Array<Rid> distTarget = [_distRd];
+        _distFb = rd.FramebufferCreate(distTarget);
+        GC.KeepAlive(distTarget);
         var fbFormat = rd.FramebufferGetFormat(_fb);
         if (fbFormat != _fbFormat || !_pipeline.IsValid)
         {

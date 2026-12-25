@@ -158,4 +158,31 @@ public class TerrainEditStressTests(ITestOutputHelper log)
             .ToList();
         Assert.True(offenders.Count == 0, "use MeshArrays.AddSurfaceArrays: " + string.Join(", ", offenders));
     }
+
+    /// <summary>
+    /// The renderer's calls that take a collection hold it past the call too (GC.KeepAlive in the lines after): the motion blur's uniform
+    /// sets, five a frame, and the smoke layer's were handed over with nothing holding them.
+    /// </summary>
+    [Fact]
+    public void NoRendererCallPassesItsCollectionUnheld()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !Directory.Exists(Path.Combine(dir, "game", "Scripts"))) dir = Path.GetDirectoryName(dir);
+        Assert.NotNull(dir);
+        string[] calls = [".UniformSetCreate(", "UniformSetCacheRD.GetCache(", ".FramebufferCreate(", ".CreateFromImages(", ", false, slices)"];
+        int found = 0;
+        var offenders = new List<string>();
+        foreach (var f in Directory.EnumerateFiles(Path.Combine(dir!, "game", "Scripts"), "*.cs", SearchOption.AllDirectories))
+        {
+            var lines = File.ReadAllLines(f);
+            for (int n = 0; n < lines.Length; n++)
+            {
+                if (!calls.Any(lines[n].Contains)) continue;
+                found++;
+                if (!lines.Skip(n + 1).Take(4).Any(l => l.Contains("GC.KeepAlive("))) offenders.Add($"{Path.GetRelativePath(dir!, f)}:{n + 1}");
+            }
+        }
+        Assert.True(found >= 10, $"{found} calls found");
+        Assert.True(offenders.Count == 0, "GC.KeepAlive the collection after the call: " + string.Join(", ", offenders));
+    }
 }

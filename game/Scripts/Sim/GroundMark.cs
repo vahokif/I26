@@ -103,7 +103,9 @@ public partial class GroundMark : Node3D
         }
         if (_mesh is null) return;
         _mesh.GlobalTransform = new Transform3D(Basis.Identity, at);
-        _mesh.Mesh = Drape(basis.X, basis.Z, at, width, length, Spacing, Lift, GroundAt, null);
+        var draped = Drape(basis.X, basis.Z, at, width, length, Spacing, Lift, GroundAt, null);
+        _mesh.Mesh = draped;
+        GC.KeepAlive(draped);   // held past the call that hands it over (see MeshArrays)
     }
 
     /// <summary>

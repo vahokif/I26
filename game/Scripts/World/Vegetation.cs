@@ -731,6 +731,7 @@ public partial class VegetationNode : Node3D, ICraterAware
                 Multimesh = mm, MaterialOverride = _shadeMaterial, Position = Coords.ToGodot(c.Cx * side, 0, c.Cz * side), Layers = TerrainNode.TerrainLayer,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled,
             };
+            GC.KeepAlive(mm);
             AddChild(c.ShadeNode);
         }
         Retier(c, eye);
@@ -814,17 +815,18 @@ public partial class VegetationNode : Node3D, ICraterAware
             return;
         }
         float side = ChunkSize(c.Layer);
+        MultiMesh m;   // held from here to the last use: an export's bindings keep no hold on what is handed to the engine (see MeshArrays)
         if (node is null)
         {
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = _meshes[g.Species][g.Variant].Tiers[tier] };
+            m = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = _meshes[g.Species][g.Variant].Tiers[tier] };
             node = g.Nodes[tier] = new MultiMeshInstance3D
             {
-                Multimesh = mm, MaterialOverride = _mats[Kind(c.Layer, g.Species)][tier], Position = Coords.ToGodot(c.Cx * side, 0, c.Cz * side),
+                Multimesh = m, MaterialOverride = _mats[Kind(c.Layer, g.Species)][tier], Position = Coords.ToGodot(c.Cx * side, 0, c.Cz * side),
                 Layers = TerrainNode.TerrainLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled,
             };
             AddChild(node);
         }
-        var m = node.Multimesh;
+        else m = node.Multimesh;
         if (m.InstanceCount != count) m.InstanceCount = count;
         m.Buffer = count * 16 == buffer.Length ? buffer : buffer[..(count * 16)];
         // the bounds set outright: the chunk's square, from its lowest plant's foot to its highest plus a tall plant

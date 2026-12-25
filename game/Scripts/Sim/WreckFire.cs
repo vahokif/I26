@@ -87,15 +87,16 @@ public partial class WreckFire : Node3D
 
     private GpuParticles3D Emitter(ParticleProcessMaterial proc, Mesh mesh, int amount, double life, Vector3 box, float y)
     {
+        // each emitter its own box: a shared process material with the car's size set per instance would need one each
+        var own = (ParticleProcessMaterial)proc.Duplicate();
+        own.EmissionBoxExtents = box;
         var p = new GpuParticles3D
         {
-            ProcessMaterial = proc, DrawPass1 = mesh, Amount = amount, Lifetime = life, LocalCoords = false,
+            ProcessMaterial = own, DrawPass1 = mesh, Amount = amount, Lifetime = life, LocalCoords = false,
             Position = new Vector3(0, y, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             VisibilityAabb = new Aabb(new Vector3(-12, -3, -12), new Vector3(24, 34, 24)), Emitting = true,
         };
-        // each emitter its own box: a shared process material with the car's size set per instance would need one each
-        p.ProcessMaterial = (ParticleProcessMaterial)proc.Duplicate();
-        ((ParticleProcessMaterial)p.ProcessMaterial).EmissionBoxExtents = box;
+        GC.KeepAlive(own);   // held past the call that hands it over (see MeshArrays)
         AddChild(p);
         return p;
     }

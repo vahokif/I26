@@ -26,12 +26,14 @@ public partial class CarBurnFx : Node3D
 
     private GpuParticles3D Emitter(ParticleProcessMaterial proc, Mesh mesh, int amount, double life, Vector3 box)
     {
+        var own = (ParticleProcessMaterial)proc.Duplicate();
+        own.EmissionBoxExtents = box;
         var p = new GpuParticles3D
         {
-            ProcessMaterial = (ParticleProcessMaterial)proc.Duplicate(), DrawPass1 = mesh, Amount = amount, Lifetime = life, LocalCoords = false,
+            ProcessMaterial = own, DrawPass1 = mesh, Amount = amount, Lifetime = life, LocalCoords = false,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityAabb = new Aabb(new Vector3(-8, -3, -8), new Vector3(16, 20, 16)), Emitting = false,
         };
-        ((ParticleProcessMaterial)p.ProcessMaterial).EmissionBoxExtents = box;
+        GC.KeepAlive(own);   // held past the call that hands it over (see MeshArrays)
         AddChild(p);
         return p;
     }

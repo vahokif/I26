@@ -185,4 +185,28 @@ public class TerrainEditStressTests(ITestOutputHelper log)
         Assert.True(found >= 10, $"{found} calls found");
         Assert.True(offenders.Count == 0, "GC.KeepAlive the collection after the call: " + string.Join(", ", offenders));
     }
+
+    /// <summary>
+    /// A resource made in play and handed to a node as its last use was let go by the bindings before the engine had its own hold on it:
+    /// a collection then freed it (a plants' MultiMesh, as a respawn brought the chunks of another place into view). Each such place
+    /// holds it past the call.
+    /// </summary>
+    [Theory]
+    [InlineData("World/Vegetation.cs", "Multimesh = mm, MaterialOverride = _shadeMaterial, Position", "GC.KeepAlive(mm);")]
+    [InlineData("World/Vegetation.cs", "Multimesh = m, MaterialOverride", "m.CustomAabb = ")]
+    [InlineData("World/OutsideTerrain.cs", "p.Mi.Mesh = mesh;", "GC.KeepAlive(mesh);")]
+    [InlineData("World/BrushImpacts.cs", "ProcessMaterial = own,", "GC.KeepAlive(own);")]
+    [InlineData("Sim/WreckFire.cs", "ProcessMaterial = own,", "GC.KeepAlive(own);")]
+    [InlineData("Sim/CarBurnFx.cs", "ProcessMaterial = own,", "GC.KeepAlive(own);")]
+    [InlineData("Sim/GroundMark.cs", "_mesh.Mesh = draped;", "GC.KeepAlive(draped);")]
+    public void AResourceMadeInPlayIsHeldPastTheCallThatHandsItOver(string file, string handed, string held)
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !Directory.Exists(Path.Combine(dir, "game", "Scripts"))) dir = Path.GetDirectoryName(dir);
+        Assert.NotNull(dir);
+        string text = File.ReadAllText(Path.Combine(dir!, "game", "Scripts", file));
+        int at = text.IndexOf(handed, StringComparison.Ordinal);
+        Assert.True(at >= 0, $"{file}: \"{handed}\" not found");
+        Assert.InRange(text.IndexOf(held, at, StringComparison.Ordinal) - at, 0, 1500);
+    }
 }

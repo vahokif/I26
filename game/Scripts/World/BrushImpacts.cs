@@ -294,6 +294,7 @@ public partial class BrushImpacts : Node3D
             ProcessMaterial = own, DrawPass1 = mesh, Amount = amount, Lifetime = life, LocalCoords = false,
             VisibilityAabb = new Aabb(new Vector3(-6, -2, -6), new Vector3(12, 14, 12)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
+        GC.KeepAlive(own);   // held past the call that hands it over (see MeshArrays)
         AddChild(p);
         p.GlobalPosition = at;
         p.Emitting = true;

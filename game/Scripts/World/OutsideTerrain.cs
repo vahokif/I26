@@ -411,6 +411,7 @@ public partial class OutsideTerrain : Node3D
         p.Mi ??= new MeshInstance3D { Name = $"outside_{key.X}_{key.Z}", Layers = TerrainNode.TerrainLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         if (!p.Mi.IsInsideTree()) AddChild(p.Mi);
         p.Mi.Mesh = mesh;
+        GC.KeepAlive(mesh);   // held past the call that hands it over (see MeshArrays)
         p.Mi.MaterialOverride = MaterialFor(key, level);
         if (level < 0)
             p.Mi.Position = new Vector3(key.X * ChunkSize, 0, -key.Z * ChunkSize);

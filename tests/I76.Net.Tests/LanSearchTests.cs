@@ -58,10 +58,11 @@ public class LanSearchTests
         catch (SocketException) { return; }
         using (there)
         {
-            there.Client.ReceiveTimeout = 3000;
+            there.Client.ReceiveTimeout = 10000;
             int port = ((IPEndPoint)there.Client.LocalEndPoint!).Port;
             using var browser = new SessionBrowser { Subnets = () => [net] };
-            browser.SearchLan(port - 1);   // the second of the ports searched
+            // (the networks are looked up in the background: the searches after it ask them, as the roster's do, one a second)
+            for (int i = 0; i < 100 && there.Available == 0; i++) { browser.SearchLan(port - 1); Thread.Sleep(20); }   // the second of the ports searched
             var from = new IPEndPoint(IPAddress.Loopback, 0);
             // (on Windows the limited broadcast of a socket on loopback may arrive here too, as LiteNetLib's Broadcast, 12: passed over)
             var got = there.Receive(ref from);

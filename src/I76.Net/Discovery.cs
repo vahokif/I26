@@ -418,8 +418,10 @@ public sealed class SessionBrowser : IDisposable
     public void SearchLan(int basePort = Protocol.DefaultPort)
     {
         double now = _clock.Elapsed.TotalSeconds;
-        // the networks are looked up again every few seconds (a cable plugged in, Wi-Fi joined while the roster is open)
-        if (now >= _subnetsAt) { _subnetsAt = now + 5; _subnets = Subnets(); }
+        // the networks are looked up again every few seconds (a cable plugged in, Wi-Fi joined while the roster is open), in the
+        // background (the roster asks from the game's main thread, and Windows can take tens of milliseconds): asked from the next search on
+        if (_lookup is { IsCompleted: true } found) { if (found.IsCompletedSuccessfully) _subnets = found.Result; _lookup = null; }
+        if (now >= _subnetsAt && _lookup is null) { _subnetsAt = now + 5; _lookup = Task.Run(Subnets); }
         for (int p = basePort; p < basePort + Discovery.PortsSearched; p++)
         {
             _net.SendBroadcast(_query, p);
@@ -432,6 +434,7 @@ public sealed class SessionBrowser : IDisposable
     /// <summary>The networks' broadcast addresses a LAN search asks: this machine's, unless the tests give theirs.</summary>
     public Func<List<IPAddress>> Subnets { get; init; } = Discovery.SubnetBroadcasts;
     private List<IPAddress> _subnets = [];
+    private Task<List<IPAddress>>? _lookup;
     private double _subnetsAt;
 
     /// <summary>

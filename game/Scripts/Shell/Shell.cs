@@ -1317,6 +1317,8 @@ public sealed class ShellSettings
     public int Vegetation { get; set; } = 1;
     /// <summary>The port's own: the modern sky's clouds shade what hangs under them (Graphic Detail; World/CloudShadow.cs, docs/cloud-shadows.md; shell.cfg [port] cloud_shadows, written only when off). On unless the player chose.</summary>
     public bool CloudShadows { get; set; } = true;
+    /// <summary>The port's own: Graphic Detail's Side Mirrors (SideMirrorRow); [port] side_mirrors, written only when not off. Off unless the player chose.</summary>
+    public I76.Game.Sim.SideMirrorMode SideMirrors { get; set; } = I76.Game.Sim.SideMirrorMode.Off;
     /// <summary>The port's own: the modern look's tyre dust (Graphic Detail; Sim/TyreDust.cs; shell.cfg [port] tyre_dust, written only when off). On unless the player chose.</summary>
     public bool TyreDust { get; set; } = true;
     /// <summary>Tyre Dust from shell.cfg's [port] tyre_dust (null when absent): on, because the feature ships on; off only when the file says off.</summary>
@@ -1470,6 +1472,8 @@ public sealed class ShellSettings
         s.DrawDistance = I76.Formats.Imaging.DrawDistance.Parse(c.HasSectionKey("port", "draw_distance") ? (int)c.GetValue("port", "draw_distance") : null);
         // the modern look's cloud shadows (docs/cloud-shadows.md): no version step, a file without the key has them on
         s.CloudShadows = CloudShadowsFrom(c.HasSectionKey("port", "cloud_shadows") ? c.GetValue("port", "cloud_shadows").ToString() : null);
+        // no version step: a file without the key has the door mirrors painted, as they were
+        s.SideMirrors = I76.Game.Sim.SideMirrorRow.Parse(c.HasSectionKey("port", "side_mirrors") ? c.GetValue("port", "side_mirrors").ToString() : null);
         // the modern look's tyre dust: no version step, a file without the key has it on
         s.TyreDust = TyreDustFrom(c.HasSectionKey("port", "tyre_dust") ? c.GetValue("port", "tyre_dust").ToString() : null);
         // no version step: a file without these keys has them off, which is what they were before they existed
@@ -1656,6 +1660,7 @@ public sealed class ShellSettings
         if (!Garage3D) c.SetValue("port", "garage_3d", false);
         if (!BrushImpacts) c.SetValue("port", "brush_impacts", "off");
         if (!CloudShadows) c.SetValue("port", "cloud_shadows", "off");
+        if (I76.Game.Sim.SideMirrorRow.Word(SideMirrors) is { } sideMirrors) c.SetValue("port", "side_mirrors", sideMirrors);
         if (!TyreDust) c.SetValue("port", "tyre_dust", "off");
         if (!CarInteriors) c.SetValue("port", "car_interiors", false);
         if (!CameraReturn) c.SetValue("port", "camera_return", false);

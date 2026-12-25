@@ -184,7 +184,7 @@ public sealed class MapCache(string root)
     /// The maps downloaded and whole (#207): each hash folder whose files are map files (<see cref="MapFileSet.IsSafeName"/>, at most
     /// <see cref="MapFileSet.MaxFiles"/>) and hash, with one of them as the mission, to the folder's name (<see cref="MapFileSet.HashOf"/>).
     /// A download not finished (its .part folder), a folder whose files were changed, lost or added to, and anything else in the folder
-    /// are left out. In the folders' name order.
+    /// are left out. In the folders' name order. A folder is hashed once a run, and again when its files change: the forms ask each time they open.
     /// </summary>
     public IReadOnlyList<CachedMap> Maps()
     {
@@ -199,6 +199,9 @@ public sealed class MapCache(string root)
             {
                 var files = Directory.GetFiles(dir);
                 if (files.Length == 0 || files.Length > MapFileSet.MaxFiles || !files.All(f => MapFileSet.IsSafeName(Path.GetFileName(f)))) continue;
+                string stamp = string.Join('|', files.Select(f => new FileInfo(f)).Select(f => $"{f.Name}*{f.Length}*{f.LastWriteTimeUtc.Ticks}"));
+                if (Checked.TryGetValue(dir, out var known) && known.Stamp == stamp) { if (known.Map is { } was) o.Add(was); continue; }
+                CachedMap? map = null;
                 var set = files.Select(f =>
                 {
                     using var s = File.OpenRead(f);
@@ -207,14 +210,19 @@ public sealed class MapCache(string root)
                 foreach (var m in set.Where(f => GameInstall.IsMissionFile(f.Name)).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
                     if (Convert.ToHexString(MapFileSet.HashOf(m.Name, set)).Equals(name, StringComparison.OrdinalIgnoreCase))
                     {
-                        o.Add(new CachedMap(m.Name, dir, name, set.Sum(f => f.Size)));
+                        map = new CachedMap(m.Name, dir, name, set.Sum(f => f.Size));
                         break;
                     }
+                Checked[dir] = (stamp, map);
+                if (map is not null) o.Add(map);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         return o;
     }
+
+    /// <summary>The download folders hashed this run, by their files' names, sizes and times: the map each is, or null.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Stamp, CachedMap? Map)> Checked = new();
 
     /// <summary>
     /// The downloaded maps a host can offer beside its install's own (#207): <see cref="Maps"/> of the given mission file kinds, less those

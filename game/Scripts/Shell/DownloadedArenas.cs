@@ -29,7 +29,7 @@ public static class DownloadedArenas
         {
             string? name = null;
             try { name = WorldSettings.ArenaName(new MissionFile(Path.Combine(m.Dir, m.Mission))); }
-            catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException or IOException)
+            catch (Exception ex)   // (another host's file, read on the menu: whatever is wrong with it, it is left out)
             {
                 GD.PrintErr($"downloaded map {m.Mission}: {ex.Message}");
                 continue;

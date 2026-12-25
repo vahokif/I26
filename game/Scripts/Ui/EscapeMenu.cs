@@ -495,6 +495,7 @@ public sealed partial class EscapeMenu : Control
             case GraphicsRow.MaxFps: return Setting(Cycle, "Max FPS", 0, I76.Sim.Views.FrameLimit.Names.Length, I76.Sim.Views.FrameLimit.Names, s => s.MaxFps, (s, v) => s.MaxFps = v, apply: live);
             // the modern look's plants, live
             case GraphicsRow.Vegetation: return Setting(Cycle, "Vegetation", 0, 3, offLowHigh, s => s.Vegetation, (s, v) => s.Vegetation = v, apply: live);
+            case GraphicsRow.PlantDensity: return Setting(Cycle, I76.Formats.Vegetation.VegetationDensity.Label, 0, I76.Formats.Vegetation.VegetationDensity.Steps.Length, I76.Formats.Vegetation.VegetationDensity.Names, s => I76.Formats.Vegetation.VegetationDensity.Index(s.VegetationDensity), (s, v) => s.VegetationDensity = I76.Formats.Vegetation.VegetationDensity.Steps[v], apply: live);
             // the modern look's clouds: volumetric (the default) or the flat layer (Forward+ and Mobile), live
             case GraphicsRow.Clouds: return Setting(Cycle, "Clouds", 0, 2, I76.Formats.Imaging.CloudNoise.Names, s => Math.Clamp(s.Clouds, 0, 1), (s, v) => s.Clouds = v, apply: live);
             // the modern look's tyre dust, live

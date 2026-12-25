@@ -850,6 +850,10 @@ public partial class Main : Node3D
         _shadowDetail = s.Graphics[0x6];
         _terrainDetail = s.Graphics[0x2];
         _antialias = s.Graphics[0x8];
+        // Graphic Detail's Gunsight Ring and Dash Lamps, the modern look's (off: the original's sprite and needles)
+        I76.Game.Ui.ReticleArt.Drawn = s.CrosshairDrawn;
+        I76.Game.Sim.DashLight.Percent = s.DashLight;
+        I76.Game.Sim.DashLight.Refresh();
         MouseCamera.Apply(s);
         FrameLimiter.Apply(s);
         RenderScale.Apply(s);
@@ -929,10 +933,7 @@ public partial class Main : Node3D
     /// <summary>The audio levels on their buses: Music, SFX and Voice, level 1 off, 8 as recorded; Music 2 dB a step, SFX and Voice the original's 4 dB per halving (AudioLevels); the driver's cues at the SFX level. Makes the buses (AudioMix) the first time.</summary>
     public static void ApplyAudio(I76.Game.Shell.ShellSettings s)
     {
-        // the buses sum past full scale (an explosion over the engine peaks at +18 dB, ordinary driving at +1): with nothing on
-        // Master the output stage hard-clips them, which is a crackle, loudest on headphones. A look-ahead limiter keeps the peak under -1 dB
-        if (!Enumerable.Range(0, AudioServer.GetBusEffectCount(0)).Any(e => AudioServer.GetBusEffect(0, e) is AudioEffectHardLimiter))
-            AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = AudioMix.CeilingDb, PreGainDb = 0f, Release = 0.1f }, 0);
+        MasterLimiter();
         foreach (var (name, send) in AudioMix.Buses)
         {
             if (AudioServer.GetBusIndex(name) >= 0) continue;
@@ -955,6 +956,48 @@ public partial class Main : Node3D
         Level(AudioMix.Voice, AudioLevels.EffectDb(s.Audio[2]), s.Audio[2] < 2);
         Level(AudioMix.Cues, AudioLevels.EffectDb(s.Audio[1]), s.Audio[1] < 2);   // the driver's cues at the SFX level
         if (_soundHeld) HoldGameSound(true);   // a bus made during a load behind the card
+        ApplyLoudness(s.Loudness);
+    }
+
+    /// <summary>
+    /// Master's limiter, made the first time, and where it is. The buses sum past full scale (an explosion over the engine peaks at
+    /// +18 dB, ordinary driving at +1): with nothing on Master the output stage hard-clips them, which is a crackle, loudest on
+    /// headphones. A look-ahead limiter keeps the peak under -1 dB.
+    /// </summary>
+    private static int MasterLimiter()
+    {
+        for (int k = 0; k < AudioServer.GetBusEffectCount(0); k++)
+            if (AudioServer.GetBusEffect(0, k) is AudioEffectHardLimiter) return k;
+        AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = AudioMix.CeilingDb, PreGainDb = 0f, Release = 0.1f }, 0);
+        return 0;
+    }
+
+    /// <summary>
+    /// Audio Control's Loudness ([port] loudness, LoudnessEq), live: a trim and a low and a high shelf on Master ahead of its
+    /// limiter, so the lifted bass cannot clip; bypassed for Off, and not made until first turned on.
+    /// </summary>
+    public static void ApplyLoudness(int level)
+    {
+        var c = I76.Formats.Audio.LoudnessEq.At(level);
+        bool on = level != I76.Formats.Audio.LoudnessEq.Off;
+        if (!on && !Enumerable.Range(0, AudioServer.GetBusEffectCount(0)).Any(k => AudioServer.GetBusEffect(0, k).ResourceName == "loudness_trim")) return;
+        var (trim, trimAt) = BusEffect<AudioEffectAmplify>(0, "loudness_trim", MasterLimiter());
+        var (low, lowAt) = BusEffect<AudioEffectLowShelfFilter>(0, "loudness_low", trimAt + 1);
+        var (high, highAt) = BusEffect<AudioEffectHighShelfFilter>(0, "loudness_high", lowAt + 1);
+        trim.VolumeDb = c.TrimDb;
+        low.CutoffHz = c.Low.Hz; low.Gain = c.Low.GodotGain;
+        high.CutoffHz = c.High.Hz; high.Gain = c.High.GodotGain;
+        foreach (int k in new[] { trimAt, lowAt, highAt }) AudioServer.SetBusEffectEnabled(0, k, on);
+    }
+
+    /// <summary>The bus's effect of that name (made at <paramref name="at"/> the first time) and where it is.</summary>
+    private static (T Effect, int At) BusEffect<T>(int bus, string name, int at) where T : AudioEffect, new()
+    {
+        for (int k = 0; k < AudioServer.GetBusEffectCount(bus); k++)
+            if (AudioServer.GetBusEffect(bus, k) is T e && e.ResourceName == name) return (e, k);
+        at = Math.Min(at, AudioServer.GetBusEffectCount(bus));
+        AudioServer.AddBusEffect(bus, new T { ResourceName = name }, at);
+        return ((T)AudioServer.GetBusEffect(bus, at), at);
     }
 
     private void EndMission(bool won)
@@ -1813,6 +1856,7 @@ public partial class Main : Node3D
                         if (needleMesh.SurfaceGetMaterial(si) is ShaderMaterial needleMat && builder.Materials?.StripCopy(needleMat) is { } own)
                         {
                             own.SetShaderParameter("albedo_color_software", Color.Color8(nr, ng, nb));
+                            own.SetShaderParameter(I76.Game.Sim.DashLight.Uniform, true);   // the modern look's dash lamps (DashLight)
                             needleMesh.SurfaceSetMaterial(si, own);
                         }
                 }
@@ -1942,7 +1986,7 @@ public partial class Main : Node3D
 
     /// <summary>The same brackets and health bar inside the rear-view mirror (inMirror = 1), on the cockpit there is.</summary>
     private void AddMirrorTarget(I76.Sim.Weapons.Combat combat) =>
-        _pit?.AddMirrorOverlay(new TargetIndicator { Player = () => _car?.Sim, Combat = combat, Origin = () => _origin, CarOf = v => _carNodes.GetValueOrDefault(v), Name = "MirrorTarget", Mirror = true,
+        _pit?.AddMirrorOverlay(new TargetIndicator { Player = () => _car?.Sim, Combat = combat, Origin = () => _origin, CarOf = v => _carNodes.GetValueOrDefault(v), Name = "MirrorTarget", Mirror = true, Material = I76.Game.Ui.HudToneMaterial.Material,
             Look1997 = new TargetIndicator1997 { On = () => _mode1997, Combat = combat, Origin = () => _origin, CarOf = v => _carNodes.GetValueOrDefault(v), Texture = n => _builder?.Resolver?.FindByStem(n) is { } m ? _builder.Textures?.Get(m)?.Texture : null, Palette = _builder?.ActPalette } });
 
     /// <summary>
@@ -2273,6 +2317,7 @@ public partial class Main : Node3D
         _lightDir = l;
         I76.Game.World.ObjectLight.Set("i76_light_intensity", light.Intensity);
         I76.Game.Sim.Daylight.Current = I76.Game.Sim.Daylight.Of(light.IsDay, light.Intensity);
+        I76.Game.Sim.DashLight.Refresh();
         I76.Game.World.ObjectLight.Set("i76_ambient", light.Ambient);
         I76.Game.World.ObjectLight.Set("i76_night", !light.IsDay);
         I76.Game.World.ObjectLight.Set("i76_fade", new Vector2(I76.Formats.Mission.Lighting.FadeA, I76.Formats.Mission.Lighting.FadeB));
@@ -3666,13 +3711,13 @@ public partial class Main : Node3D
 
         private void Record()
         {
-            // I76_AUDIO_REC_PRE=file.f32: the same taken ahead of Master's limiter (first on the bus, once the limiter is there), so a
+            // I76_AUDIO_REC_PRE=file.f32: the same taken just ahead of Master's limiter (after Loudness's EQ when that is on), so a
             // recording beside I76_AUDIO_REC's shows what the limiter took off (the two start a mix block or so apart: align them)
             if (_recPre is null && System.Environment.GetEnvironmentVariable("I76_AUDIO_REC_PRE") is { Length: > 0 } prePath
                 && Enumerable.Range(0, AudioServer.GetBusEffectCount(0)).Any(e => AudioServer.GetBusEffect(0, e) is AudioEffectHardLimiter))
             {
                 var pre = new AudioEffectCapture { BufferLength = 1f };
-                AudioServer.AddBusEffect(0, pre, 0);
+                AudioServer.AddBusEffect(0, pre, MasterLimiter());
                 _recPre = (pre, Godot.FileAccess.Open(prePath, Godot.FileAccess.ModeFlags.Write));
             }
             bool stereo = System.Environment.GetEnvironmentVariable("I76_AUDIO_REC_STEREO") == "1";

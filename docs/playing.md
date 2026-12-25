@@ -125,6 +125,13 @@ network (host, joiner or dedicated server), and the look. A log names no players
 Graphic Detail's Log (restart) switch turns the log off from the next start; `--log` (or `I76_LOG=1`) forces it on for one
 run. Older versions kept no log unless it was switched on.
 
+**Loudness.** A row of Audio Control (the main menu's, on the sheet's first line over Music Level, and the Esc menu's), for
+playing quietly: turned down, the ear hears the bass much less and the top a little less, so the game sounds thin. Off (the
+default) plays the sound as recorded, as the original; Low, Medium and High lift the bass with a low shelf at 120 Hz (+3, +6,
++9 dB well under it) and the top with a high shelf at 8 kHz (+1, +2, +3 dB), leave the middle alone, and take the whole mix
+down by the bass's lift (-3, -6, -9 dB) so nothing can clip: turn your speakers or headphones up to match. It applies at once.
+In shell.cfg it is `[port] loudness` (`off`, `low`, `medium`, `high`; written when not off).
+
 **Custom maps.** Install community maps as for the original game: unzip them into the game's own folders. For the
 Nitro Pack, the map files (`.cbt` combat, `.rac` race, `.cf2`/`.cf3`/`.cf4` capture the flag, with their `.ter`) go
 into `miss16` (and `miss8`), or into `addon`; for Interstate '76, a level's `.lvl` and `.ter` go into `addon`. Car
@@ -150,6 +157,8 @@ are for another game and are not listed.
 | Draw Distance | Original | Far | Far | Far |
 | Vegetation | Off | Low | High | High |
 | Tyre Dust | Off | On | On | On |
+
+**Gunsight** and **Dash Lamps** (Graphic Detail, Car & Cockpit; the modern look's, off by default). Gunsight at Drawn draws the cockpit's gunsight ring as smooth vector geometry at your window's resolution instead of the game's 32x32 sprite, in the mission palette's colours, and on the 3D dash in the light where it stands: darker in a shadow and at night, as the hood under it; the chase crosshair's bars are drawn smooth with it. Dash Lamps lights the speedometer's and tachometer's needles as by lamps behind the dials, warm white, in full at night and a little by day (50%, 100%, 150%); the original shows them by the scene's light alone, a dark maroon at night. The 1997 look keeps the original's ring and needles either way.
 
 **Resolution.** Graphic Detail's **Resolution** row steps through Desktop (the game's borderless fullscreen at the desktop's size, as it starts) and the common window sizes that fit the screen; a size is a centred window, applied at once with no restart, and is kept for the next start. Alt+Enter still toggles fullscreen. A `--windowed`, `--fullscreen` or `--resolution` on the command line decides that start. Exclusive fullscreen is not offered.
 

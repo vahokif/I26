@@ -7,6 +7,8 @@ namespace I76.Game.Ui;
 /// What is drawn over the view: the external instruments outside the car
 /// (with Ext. Instrum. Disp.), the target brackets, the CB handset and the
 /// line on the CB. The cockpit's own instruments are its textures (Cockpit).
+/// The original's overlays reach the screen through the same display as the
+/// 3D view; here they draw with <see cref="HudToneMaterial"/> for that.
 /// </summary>
 public partial class Hud : CanvasLayer
 {
@@ -68,10 +70,11 @@ public partial class Hud : CanvasLayer
     {
         // the crosshair under the 2D instrument panels, the target brackets over them, the handset over all
         if (Combat is not null && Origin is not null)
-            AddChild(new ChaseCrosshair { Player = () => Car?.Invoke(), Combat = Combat, Origin = Origin, CarOf = CarOf, Pit = Pit, InCockpit = () => InCockpit?.Invoke() == true, Faithful = () => Faithful?.Invoke() == true, Name = "Crosshair" });
+            AddChild(new ChaseCrosshair { Player = () => Car?.Invoke(), Combat = Combat, Origin = Origin, CarOf = CarOf, Pit = Pit, InCockpit = () => InCockpit?.Invoke() == true, Faithful = () => Faithful?.Invoke() == true, Name = "Crosshair", Material = HudToneMaterial.Material });
+        if (Pit is not null) AddChild(new CockpitReticle { Pit = Pit, InCockpit = () => InCockpit?.Invoke() == true, Name = "CockpitReticle" });   // its own material: the HUD's curve and the light (reticle_lit.gdshader)
         yield return null;
         if (Pit is not null) AddChild(_instruments = new ExtInstruments { Pit = Pit, InCockpit = () => InCockpit?.Invoke() == true, Name = "ExtInstruments", Visible = false,
-            RowScale = () => ChaseScale?.Invoke() ?? (1f, 1f), Position = () => ChasePosition?.Invoke() ?? I76.Sim.Views.ChaseHudPosition.Original });
+            RowScale = () => ChaseScale?.Invoke() ?? (1f, 1f), Position = () => ChasePosition?.Invoke() ?? I76.Sim.Views.ChaseHudPosition.Original, Material = HudToneMaterial.Material });
         _cb = Label(18);
         _cb.HorizontalAlignment = HorizontalAlignment.Left;
         _cb.AnchorTop = _cb.AnchorBottom = 1;
@@ -79,7 +82,7 @@ public partial class Hud : CanvasLayer
         AddChild(_cb);
         yield return null;
         if (Combat is not null && Origin is not null)
-            AddChild(new TargetIndicator { Player = () => Car?.Invoke(), Combat = Combat, Origin = Origin, CarOf = CarOf, Name = "Target",
+            AddChild(new TargetIndicator { Player = () => Car?.Invoke(), Combat = Combat, Origin = Origin, CarOf = CarOf, Name = "Target", Material = HudToneMaterial.Material,
                 Look1997 = new TargetIndicator1997 { On = () => Faithful?.Invoke() == true, Combat = Combat, Origin = Origin, CarOf = CarOf, Texture = n => Texture?.Invoke(n), Palette = Palette } });
         yield return null;
         // the binoculars' frame: over the view, the brackets and the handset, under the text (drawn after the
@@ -154,7 +157,7 @@ public partial class Hud : CanvasLayer
             _handsetHalf = Upright(Texture?.Invoke($"ZCBH6{Variant}01"));
             _handsetUp = Upright(Texture?.Invoke($"ZCBH6{Variant}02"));
             if (_handsetUp is null) return;
-            _handset = new TextureRect { Name = "Handset", StretchMode = TextureRect.StretchModeEnum.Scale, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+            _handset = new TextureRect { Name = "Handset", StretchMode = TextureRect.StretchModeEnum.Scale, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false, Material = HudToneMaterial.Material };
             AddChild(_handset);
             if (_binoMask is not null) MoveChild(_handset, _binoMask.GetIndex());
         }
@@ -327,9 +330,14 @@ public partial class ChaseCrosshair : Control
         var size = GetViewportRect().Size;
         var pos = cam.UnprojectPosition(aimG);
         if (pos.X < 0 || pos.Y < 0 || pos.X > size.X || pos.Y > size.Y) return;
+        float u = Mathf.Max(1f, size.Y / 480f);
+        if (ReticleArt.Drawn && Faithful?.Invoke() != true)
+        {
+            DrawBars(pos, u, onTarget);   // the modern look's drawn reticles: the same four bars at the exact point, smooth edges (ReticleArt)
+            return;
+        }
         pos = pos.Round();
 
-        float u = Mathf.Max(1f, size.Y / 480f);
         float gap = Mathf.Round(3.5f * u), len = Mathf.Round(4f * u), hw = Mathf.Max(1f, Mathf.Round(0.85f * u));
         var col = onTarget ? new Color(1f, 0.25f, 0.2f, 0.72f) : new Color(0.95f, 0.95f, 0.95f, 0.48f);
         var border = new Color(0f, 0f, 0f, onTarget ? 0.35f : 0.22f);
@@ -345,6 +353,21 @@ public partial class ChaseCrosshair : Control
         {
             DrawRect(b.Grow(1f), border);
             DrawRect(b, col);
+        }
+    }
+
+    /// <summary>The crosshair's bars, unrounded and antialiased: gap, length and half-width scale with the window (u pixels per original row).</summary>
+    private void DrawBars(Vector2 pos, float u, bool onTarget)
+    {
+        float gap = 3.5f * u, len = 4f * u, hw = Mathf.Max(0.5f, 0.85f * u);
+        var col = onTarget ? new Color(1f, 0.25f, 0.2f, 0.72f) : new Color(0.95f, 0.95f, 0.95f, 0.48f);
+        var border = new Color(0f, 0f, 0f, onTarget ? 0.35f : 0.22f);
+        for (int k = 0; k < 4; k++)
+        {
+            var d = new Vector2(k == 0 ? -1 : k == 1 ? 1 : 0, k == 2 ? -1 : k == 3 ? 1 : 0);
+            Vector2 a = pos + d * gap, b = pos + d * (gap + len);
+            DrawLine(a - d, b + d, border, hw * 2f + 2f, true);
+            DrawLine(a, b, col, hw * 2f, true);
         }
     }
 }

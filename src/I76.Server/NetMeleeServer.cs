@@ -1165,8 +1165,7 @@ public sealed partial class NetMeleeServer : IDisposable
                 catch (Exception ex)
                 {
                     // as a failed tick: on this thread an escaping exception ends the whole process
-                    Fault = ex;
-                    if (!_stop) { Log?.Invoke($"network poll failed: {ex}"); I76.Formats.Diagnostics.CrashLog.Report("the server thread's network poll failed; the server stopped", ex); TellStopped(); }
+                    StopOn(ex, "network poll", "the server thread's network poll");
                     break;
                 }
                 Thread.Sleep(Math.Clamp((int)((next - now) / NetClock.Scale * 1000) - 1, 0, 5));
@@ -1179,8 +1178,7 @@ public sealed partial class NetMeleeServer : IDisposable
             catch (Exception ex)
             {
                 // a bug in the game: logged, and the server stops rather than run on in a broken state
-                Fault = ex;
-                if (!_stop) { Log?.Invoke($"tick {Host.Tick} failed: {ex}"); I76.Formats.Diagnostics.CrashLog.Report($"the server's tick {Host.Tick} failed; the server stopped", ex); TellStopped(); }
+                StopOn(ex, $"tick {Host.Tick}", $"the server's tick {Host.Tick}");
                 break;
             }
             TickMs = clock.Elapsed.TotalMilliseconds - t0;
@@ -1188,6 +1186,19 @@ public sealed partial class NetMeleeServer : IDisposable
             Summarize(NetClock.Seconds(clock));
             next += Host.Session.TickSeconds;
         }
+    }
+
+    /// <summary>The server thread's last act on an error of its own: logged, reported, the players told.</summary>
+    private void StopOn(Exception ex, string what, string where)
+    {
+        // read before the fault is seen: the listen host's game closes a faulted server (Stop) in the very next frame, and the log's
+        // line, the crash report and the players' word must not be lost to that
+        bool closing = _stop;
+        Fault = ex;
+        if (closing) return;
+        Log?.Invoke($"{what} failed: {ex}");
+        I76.Formats.Diagnostics.CrashLog.Report($"{where} failed; the server stopped", ex);
+        TellStopped();
     }
 
     /// <summary>What the players hear when the server stops on an error and nobody takes the game over.</summary>
@@ -1205,11 +1216,12 @@ public sealed partial class NetMeleeServer : IDisposable
             d.Put(_mig is { Successor: not null } && !_lobbyOpen && !(Host.Over && !CarriesOn) ? I76.Net.HostMigration.HostLeavingReason : StoppedReason);
             lock (_lock)
             {
+                // (the players first: the listing's own code may be what failed)
+                _net.DisconnectAll(d.Data, 0, d.Length);
+                _net.TriggerUpdate();
                 Anet?.Dispose();
                 Anet = null;
-                _net.DisconnectAll(d.Data, 0, d.Length);
             }
-            _net.TriggerUpdate();
         }
         catch (Exception) { }   // (on the way out already)
     }

@@ -539,14 +539,16 @@ public partial class Main : Node3D
     /// <summary>
     /// A step of the load after the world was built threw (the car's files, the look, the first tick; <see cref="FinishSteps"/>, run
     /// through <see cref="GuardedSteps"/>): out of the steps it faulted the load's task and left the loading card up over a paused tree
-    /// for good. Now back to the shell saying why, a network game back through its own way out, and one named on the command line
-    /// ended with exit code 2 (nothing to go back to; a capture's run ends at once rather than at its timeout).
+    /// for good. Now reported (<see cref="CrashReport"/>) and back to the shell saying why, a network game back through its own way out, the
+    /// map editor's playtest back to the editor and its edits, and a mission named on the command line ended with exit code 2 (nothing to
+    /// go back to; a capture's run ends at once rather than at its timeout).
     /// </summary>
     private void FailAttach(System.Exception ex, LoadingScreen? loading)
     {
         _attachFailed = true;
         _status = $"failed to load: {ex.Message}";
         GD.PrintErr(ex.ToString());
+        I76.Formats.Diagnostics.CrashLog.Report($"the load of {_opt.Mission}, after its world was built", ex);
         var why = ex is System.IO.FileNotFoundException ? ex.Message : $"{_opt.Mission} could not be loaded: {ex.Message}";
         _holdFromTick0 = false;
         GetTree().Paused = false;
@@ -554,7 +556,9 @@ public partial class Main : Node3D
         if (loading is not null && IsInstanceValid(loading)) loading.QueueFree();
         _loading = false;
         if (_net is not null) BackFromNetwork([], why);
-        else if (_launch is not null) BackFromLoadFailure(why);
+        else if (_shaderWarmup) GetTree().ReloadCurrentScene();   // the first start's warm-up arena (once a run): on to the menu without it
+        else if (I76.Game.Editor.EditorSession.Playtest) { I76.Game.Editor.EditorSession.Playtest = false; BackFromLoadFailure(why); }
+        else if (_launch is not null || !_cmdLine) { I76.Game.Editor.EditorSession.End(); BackFromLoadFailure(why); }
         else
         {
             GD.PrintErr($"{why}: a command-line mission ends the program");

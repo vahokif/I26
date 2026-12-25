@@ -833,6 +833,7 @@ public partial class Main : Node3D
         I76.Game.Sim.MuzzleReach.Percent = s.MuzzleReach;
         I76.Game.Sim.LampRamp.Setting = s.LampRamp;
         I76.Game.Sim.LampHalo.Percent = s.LampHalo;
+        I76.Game.Sim.HeadlampThrow.Percent = s.HeadlampThrow;
         I76.Game.Assets.MaterialLibrary.ApplyCarInteriors(s.CarInteriors);
         I76.Game.World.BrushImpacts.Enabled = s.BrushImpacts;
         // the modern sky's cloud shadows (docs/cloud-shadows.md); the 1997 look ignores it

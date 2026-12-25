@@ -56,8 +56,8 @@ public static class VegLevels
         return w * w * MathF.Pow(MathF.Max(d, 0.0001f), -attenuation);
     }
 
-    /// <summary>The modern look's headlamps' visible reach (CarNode's beam): about 90 m.</summary>
-    public static float LampReach => VisibleReach(I76.Game.Sim.CarNode.HeadRange, I76.Game.Sim.CarNode.HeadAttenuation);
+    /// <summary>The modern look's headlamps' visible reach at the Headlamp Throw in force: about 90 m at Normal.</summary>
+    public static float LampReach => I76.Game.Sim.HeadlampThrow.VisibleReach(I76.Game.Sim.HeadlampThrow.Current);
 
     // The levels' own reaches, the nearest they go: Low's shrubs and the ground layer's larger plants fade over 130-170 m
     // (the shrubs 120-160 m before, the larger ground plants 35-50 m: in the beam), High's over 190-250 m; a longer lamp

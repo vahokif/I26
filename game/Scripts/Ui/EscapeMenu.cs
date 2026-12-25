@@ -505,6 +505,7 @@ public sealed partial class EscapeMenu : Control
             case GraphicsRow.FieldOfView: return Setting(Cycle, "Field of View", 0, I76.Sim.Views.ViewFov.Names.Length, I76.Sim.Views.ViewFov.Names, s => Math.Clamp(s.FieldOfView, 0, I76.Sim.Views.ViewFov.Names.Length - 1), (s, v) => s.FieldOfView = v, apply: live);
             // the modern look's palette grade (SoftwareLook), live
             case GraphicsRow.PaletteGrade: return Setting(Cycle, "Palette Grade", 0, 2, offOn, s => s.PaletteGrade ? 1 : 0, (s, v) => s.PaletteGrade = v != 0, apply: live);
+            case GraphicsRow.HeadlampThrow: return Setting(Cycle, I76.Game.Sim.HeadlampThrow.Label, 0, I76.Game.Sim.HeadlampThrow.Steps.Length, I76.Game.Sim.HeadlampThrow.Names, s => I76.Game.Sim.HeadlampThrow.Index(s.HeadlampThrow), (s, v) => { s.HeadlampThrow = I76.Game.Sim.HeadlampThrow.Steps[v]; I76.Game.Sim.HeadlampThrow.Percent = s.HeadlampThrow; }, apply: live);
             // the software renderer's double image on a big cockpit hit (the original's in the 1997 look, smooth in the modern look), live
             case GraphicsRow.CrashBlur: return Setting(Cycle, "Crash Blur", 0, 2, I76.Sim.Views.CrashBlurMode.Names, s => Math.Clamp(s.CrashBlur, 0, 1), (s, v) => s.CrashBlur = v, apply: live);
             // the modern look's motion blur (Forward+ only), live

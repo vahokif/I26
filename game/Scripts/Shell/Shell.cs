@@ -1246,6 +1246,17 @@ public sealed class ShellSettings
     public bool PaletteGrade { get; set; }
     /// <summary>The port's own: Graphic Detail's Crash Blur, the software renderer's double image on a big cockpit hit (<see cref="I76.Sim.Views.CrashBlurMode"/>: On by default; the original's blit in the 1997 look, a smooth one in the modern look).</summary>
     public int CrashBlur { get; set; }
+    /// <summary>The port's own: Graphic Detail's Headlamp Throw, how far the modern look's headlamps reach, in percent (HeadlampThrow; [port] headlamp_throw, written when not Normal's 75).</summary>
+    public int HeadlampThrow { get; set; } = I76.Game.Sim.HeadlampThrow.Default;
+
+    /// <summary>[port] headlamp_throw; <paramref name="value"/> gives the key's text, or null (absent: the default).</summary>
+    public void ReadHeadlampThrow(Func<string, string?> value) => HeadlampThrow = I76.Game.Sim.HeadlampThrow.Parse(value("headlamp_throw"));
+
+    /// <summary>[port] headlamp_throw, only when not the default; <paramref name="set"/> writes a [port] key.</summary>
+    public void WriteHeadlampThrow(Action<string, int> set)
+    {
+        if (HeadlampThrow != I76.Game.Sim.HeadlampThrow.Default) set("headlamp_throw", HeadlampThrow);
+    }
     /// <summary>The port's own: Graphic Detail's Motion Blur, the modern look's (Forward+ only; the 1997 look has none). Off by default ([port] motion_blur).</summary>
     public bool MotionBlur { get; set; }
     /// <summary>The port's own: Graphic Detail's Clouds, the modern look's sky (<see cref="I76.Formats.Imaging.CloudNoise"/>: Volumetric, the default, or Flat; Volumetric on Forward+ and Mobile only, the Compatibility renderer draws Flat and the 1997 look keeps its dome). [port] clouds, always written; a file without it gets Volumetric.</summary>
@@ -1476,6 +1487,8 @@ public sealed class ShellSettings
         s.SoftwareRenderer = (bool)c.GetValue("port", "software_renderer", false);
         s.PaletteGrade = (bool)c.GetValue("port", "palette_grade", false);
         s.CrashBlur = I76.Sim.Views.CrashBlurMode.Parse((string)c.GetValue("port", "crash_blur", "on"));
+        // no version step: a file without the key has the beam as it was
+        s.ReadHeadlampThrow(k => c.HasSectionKey("port", k) ? c.GetValue("port", k).ToString() : null);
         // no version step: a file without the key has it on, the default
         s.MotionBlur = I76.Sim.Views.MotionBlurRules.From(c.HasSectionKey("port", "motion_blur") ? (bool)c.GetValue("port", "motion_blur") : null);
         // no version step: a file without the key has the flat clouds, which is all there was before it existed
@@ -1588,6 +1601,7 @@ public sealed class ShellSettings
         if (SoftwareRenderer) c.SetValue("port", "software_renderer", true);
         if (PaletteGrade) c.SetValue("port", "palette_grade", true);
         if (CrashBlur != I76.Sim.Views.CrashBlurMode.On) c.SetValue("port", "crash_blur", I76.Sim.Views.CrashBlurMode.Word(CrashBlur));
+        WriteHeadlampThrow((k, v) => c.SetValue("port", k, v));
         c.SetValue("port", "motion_blur", MotionBlur);
         c.SetValue("port", "clouds", I76.Formats.Imaging.CloudNoise.Word(Clouds));
         c.SetValue("port", "mouse_camera", MouseCamera);

@@ -808,6 +808,7 @@ public partial class Main : Node3D
         I76.Game.ForceFeedback.Mode = s.RumbleMode;
         I76.Game.ForceFeedback.Strength = s.RumbleStrength;
         I76.Game.ForceFeedback.Held = () => _menu is not null || _picture is not null || _ended || _loading;     // and nothing behind the loading card
+        I76.Game.BassShaker.Held = I76.Game.ForceFeedback.Held;
         // Modern Physics, flipped from Play Options as by F7 (EnableModern keeps a network session on the original's)
         if (_modernSetup is not null && s.ModernPhysics != (_modern?.Enabled == true)) EnableModern(s.ModernPhysics);
         // the cheats (Unlim. Ammo / Armor / Chas. Rein.) are for the player and never in a network session, as the original's
@@ -927,6 +928,37 @@ public partial class Main : Node3D
     private int _skippedTick = int.MinValue;
 
     /// <summary>The audio levels on their buses: Music, SFX and Voice, level 1 off, 8 as recorded; Music 2 dB a step, SFX and Voice the original's 4 dB per halving (AudioLevels); the driver's cues at the SFX level. Makes the buses (AudioMix) the first time.</summary>
+    /// <summary>I76_LFE_LEVEL=N: the LFE Level for the run (0 to 200), whatever the settings file says (a capture's or a log's).</summary>
+    private static readonly int? LfeHook = int.TryParse(System.Environment.GetEnvironmentVariable("I76_LFE_LEVEL"), out int lfeHook) ? I76.Formats.Input.AudioOutputs.ClampLevel(lfeHook) : null;
+
+    public static void ApplyOutput(I76.Game.Shell.ShellSettings s)
+    {
+        // Output and LFE Level: the shaker signal (BassShaker); mixed into stereo, the effects' bass under the crossover boosted by the level's
+        // share once more. Godot's low shelf gives the square of its gain well below the corner and the gain itself at it (measured:
+        // gain 2 is 4.0x at 20 Hz, 2.0x at the corner, 1.0x at 1 kHz), so it takes the factor's square root. At level 0 (the default)
+        // the shelf is not made and nothing plays
+        float crossover = I76.Formats.Input.AudioOutputs.ClampCrossover(s.Crossover);
+        int lfe = LfeHook ?? s.LfeLevel;
+        I76.Game.BassShaker.Apply(s.Output, lfe, I76.Formats.Input.TactileEq.Parse(s.TactileEq), crossover, s.LfeSources);
+        int sfx = AudioServer.GetBusIndex("SFX");
+        if (sfx < 0) return;
+        bool boost = !I76.Formats.Input.AudioOutputs.Discrete(s.Output) && I76.Formats.Input.AudioOutputs.Tactile(lfe);
+        int at = -1;
+        for (int k = 0; k < AudioServer.GetBusEffectCount(sfx) && at < 0; k++)
+            if (AudioServer.GetBusEffect(sfx, k) is AudioEffectLowShelfFilter { ResourceName: "lfe_boost" }) at = k;
+        if (at < 0)
+        {
+            if (!boost) return;
+            at = AudioServer.GetBusEffectCount(sfx);
+            AudioServer.AddBusEffect(sfx, new AudioEffectLowShelfFilter { ResourceName = "lfe_boost" }, at);
+        }
+        var low = (AudioEffectLowShelfFilter)AudioServer.GetBusEffect(sfx, at);
+        low.CutoffHz = crossover;
+        low.Gain = MathF.Sqrt(I76.Formats.Input.AudioOutputs.BassBoost(lfe));
+        AudioServer.SetBusEffectEnabled(sfx, at, boost);
+    }
+
+    /// <summary>Audio Control's Output and LFE Level (and [port] tactile_eq, crossover, lfe_engine and the other sources), live.</summary>
     public static void ApplyAudio(I76.Game.Shell.ShellSettings s)
     {
         // the buses sum past full scale (an explosion over the engine peaks at +18 dB, ordinary driving at +1): with nothing on
@@ -948,6 +980,7 @@ public partial class Main : Node3D
             AudioServer.SetBusVolumeDb(i, db);
         }
         I76.Game.Net.CbVoice.Active?.ApplyMic(s.CbMic);
+        ApplyOutput(s);
         I76.Game.Assets.HiFiAudio.Enabled = s.HiFiAudio;
         AudioServer.SetBusMute(0, LaunchOptions.Muted);   // --mute
         Level(AudioMix.Music, (s.Audio[0] - 8) * 2f, s.Audio[0] < 2);
@@ -1735,7 +1768,7 @@ public partial class Main : Node3D
         // a respray: the car's own colours (a network game's, from its car list), else the variant's sidecar (a local game's cars); the factory paint costs nothing
         if ((vehicle.Paint ?? (_net is null ? I76.Game.Shell.CarPaints.Of(builder.Vfs, carDef) : null)) is { IsNone: false } paint) builder.Meshes!.Paint(node, model2, paint);
         if (!vehicle.IsEmplacement && I76.Sim.Vehicles.VehicleFactory.EngineSound(builder.Vfs, vehicle.EngineNumber) is { } snd)
-            node.SetEngineSound(_audio?.Get(snd, loop: true), player, I76.Sim.Vehicles.VehicleFactory.EngineRevable(builder.Vfs, vehicle.EngineNumber), _audio?.Volume(snd) ?? 100);
+            node.SetEngineSound(_audio?.Get(snd, loop: true), player, I76.Sim.Vehicles.VehicleFactory.EngineRevable(builder.Vfs, vehicle.EngineNumber), _audio?.Volume(snd) ?? 100, rotor: vehicle.IsHeli);
         if (!vehicle.IsEmplacement)
             Voice3D.Trace($"car {vehicle.Definition}{(player ? " (player)" : "")}: engsnd row {vehicle.EngineNumber}, engine {I76.Sim.Vehicles.VehicleFactory.EngineSound(builder.Vfs, vehicle.EngineNumber) ?? "none"}"
                 + $"{(I76.Sim.Vehicles.VehicleFactory.EngineRevable(builder.Vfs, vehicle.EngineNumber) ? "" : " (not revable)")}, horn and siren {I76.Sim.Vehicles.VehicleFactory.HornSound(builder.Vfs, vehicle) ?? "none"}");
@@ -3059,6 +3092,7 @@ public partial class Main : Node3D
         _buildJob?.GiveUp();   // a mission building under its briefing: the thread stops at its next stage
         if (Controls.Held == _held) Controls.Held = null;   // (a reloaded scene may have set its own already)
         if (I76.Game.ForceFeedback.Held?.Target == this) I76.Game.ForceFeedback.Held = null;   // it would keep this scene, and all it built, alive
+        if (I76.Game.BassShaker.Held?.Target == this) I76.Game.BassShaker.Held = null;
         MouseCamera.Active = false;
         MouseCamera.CockpitActive = false;
         MouseCamera.WheelView = null;

@@ -29,7 +29,7 @@ public partial class CarNode : Node3D
     /// The engine loop: the car's own engsnd.dat sound. Its pitch follows the
     /// engine's rpm as the original's (EngineSoundPitch).
     /// </summary>
-    public void SetEngineSound(AudioStream? loop, bool player, bool revable = true, int volume = 100)
+    public void SetEngineSound(AudioStream? loop, bool player, bool revable = true, int volume = 100, bool rotor = false)
     {
         if (loop is null) return;
         _engineVolume = volume;
@@ -39,7 +39,7 @@ public partial class CarNode : Node3D
         // a DirectSound3D voice as the original's (a mode-1 loop, started at any range): min distance 10, held at
         // 400 m, parked past 600 m from the followed car (Voice3D). The player's own sits at the listener in the cockpit
         // (dead centre, GitHub #83); Godot's model cut a far helicopter's loop at 250 m, so it fell silent.
-        _engine = new Voice3D { Stream = loop, Autoplay = true, BaseDb = -6 + SoundFiles.VolumeDb(_engineVolume), Name = "Engine" };
+        _engine = new Voice3D { Stream = loop, Autoplay = true, BaseDb = -6 + SoundFiles.VolumeDb(_engineVolume), Name = "Engine", Rotor = rotor };
         AddChild(_engine);
         Voice3D.Trace($"engine loop on: {Name}{(_engine.Playing ? "" : " (parked, out of range)")}");
     }

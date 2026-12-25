@@ -1363,6 +1363,16 @@ public sealed class ShellSettings
     /// <summary>The port's own: the microphone CB Voice uses (shell.cfg [port] cb_mic; Play Options steps through the sound system's list). Empty is the system default.</summary>
     /// <summary>The CB voice chat's input device: empty is none, the default for anyone who has not chosen (the audio input is never opened); "Default" is the system's.</summary>
     public string CbMic { get; set; } = "";
+    /// <summary>The port's own: Audio Control's Output, Stereo (the default), Headphones (the same), 5.1 or 7.1 ([port] output, written when not Stereo; BassShaker).</summary>
+    public I76.Formats.Input.AudioOutput Output { get; set; }
+    /// <summary>The port's own: Audio Control's LFE Level, the shaker signal's (and the stereo mix's bass boost's) level, 0 (none, the default) to 200 % ([port] lfe_level, written when not 0).</summary>
+    public int LfeLevel { get; set; } = I76.Formats.Input.AudioOutputs.DefaultLevel;
+    /// <summary>The port's own, no row: each source's share of the shaker signal, percent in TactileSource order ([port] lfe_engine ... lfe_strip, 0 to 200, each written when not its default).</summary>
+    public int[] LfeSources { get; set; } = I76.Formats.Input.TactileSources.Defaults();
+    /// <summary>The port's own, no row: the shaker signal's correction curve, "hz:db" points ([port] tactile_eq, written when set; none by default).</summary>
+    public string TactileEq { get; set; } = "";
+    /// <summary>The port's own, no row: the top of the shaker signal and of the stereo mix's bass boost, Hz ([port] crossover, written when not 90).</summary>
+    public float Crossover { get; set; } = I76.Formats.Input.AudioOutputs.DefaultCrossover;
     public static readonly string[] MapDownloadNames = ["Ask", "Always", "Never"];
     /// <summary>
     /// The port's own: Hidden Weapons &amp; Cars (Play Options; off, the stock game). The complete hidden weapons join CONFIGURE
@@ -1530,6 +1540,12 @@ public sealed class ShellSettings
         s.CbVoice = (bool)c.GetValue("port", "cb_voice", true);
         // no version step: absent (never chosen, or the old implicit default) is none; a saved device stays
         s.CbMic = (string)c.GetValue("port", "cb_mic", "");
+        // no version step: absent, Stereo with the level 0 (no shaker signal), each source as made
+        s.Output = I76.Formats.Input.AudioOutputs.Parse(c.GetValue("port", "output", "").ToString());
+        s.LfeLevel = I76.Formats.Input.AudioOutputs.ClampLevel((int)c.GetValue("port", "lfe_level", I76.Formats.Input.AudioOutputs.DefaultLevel));
+        s.LfeSources = [.. I76.Formats.Input.TactileSources.Keys.Select((k, i) => I76.Formats.Input.TactileSources.Clamp((int)c.GetValue("port", k, I76.Formats.Input.TactileSources.DefaultOf(i))))];
+        s.TactileEq = c.GetValue("port", "tactile_eq", "").ToString();
+        s.Crossover = I76.Formats.Input.AudioOutputs.ClampCrossover((float)c.GetValue("port", "crossover", I76.Formats.Input.AudioOutputs.DefaultCrossover));
         // no version step: absent, it is off, the stock game
         s.HiddenContent = (bool)c.GetValue("port", "hidden_content", false);
         s.UnlimTurrets = (bool)c.GetValue("port", "unlim_turrets", false) || System.Environment.GetEnvironmentVariable("I76_UNLIM_TURRETS") == "1";
@@ -1646,6 +1662,12 @@ public sealed class ShellSettings
         foreach (var (key, on) in SmoothTerrainKeys()) c.SetValue("port", key, on);   // off too: absent reads on
         if (!CbVoice) c.SetValue("port", "cb_voice", false);
         if (CbMic.Length > 0) c.SetValue("port", "cb_mic", CbMic);
+        if (Output != I76.Formats.Input.AudioOutput.Stereo) c.SetValue("port", "output", I76.Formats.Input.AudioOutputs.Key(Output));
+        if (LfeLevel != I76.Formats.Input.AudioOutputs.DefaultLevel) c.SetValue("port", "lfe_level", LfeLevel);
+        for (int i = 0; i < I76.Formats.Input.TactileSources.Keys.Length; i++)
+            if (i < LfeSources.Length && LfeSources[i] != I76.Formats.Input.TactileSources.DefaultOf(i)) c.SetValue("port", I76.Formats.Input.TactileSources.Keys[i], LfeSources[i]);
+        if (TactileEq.Length > 0) c.SetValue("port", "tactile_eq", TactileEq);
+        if (Crossover != I76.Formats.Input.AudioOutputs.DefaultCrossover) c.SetValue("port", "crossover", (double)Crossover);
         if (HiddenContent) c.SetValue("port", "hidden_content", true);
         if (UnlimTurrets) c.SetValue("port", "unlim_turrets", true);
         if (!UpdateCheck) c.SetValue("port", "update_check", false);

@@ -10,7 +10,7 @@ public class HiFiAudioRowTests
     public void TheRowIsHiddenWithoutAPack()
     {
         Assert.DoesNotContain(AudioControlRows.HiFiAudio, AudioControlRows.Labels(pack: false));
-        Assert.Equal([AudioControlRows.Mic, AudioControlRows.HiFiAudio], AudioControlRows.Labels(pack: true));
+        Assert.Equal([AudioControlRows.Output, AudioControlRows.Mic, AudioControlRows.Lfe, AudioControlRows.HiFiAudio], AudioControlRows.Labels(pack: true));
         Assert.Equal("HiFi Audio", AudioControlRows.HiFiAudio);
     }
 

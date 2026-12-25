@@ -837,6 +837,7 @@ public partial class Main : Node3D
         I76.Game.World.BrushImpacts.Enabled = s.BrushImpacts;
         // the modern sky's cloud shadows (docs/cloud-shadows.md); the 1997 look ignores it
         I76.Game.World.CloudShadow.SetEnabled(s.CloudShadows);
+        I76.Game.World.HeatShimmer.Apply(s.HeatShimmer, _mode1997, I76.Game.Shell.HeatStrengthRow.Factor(s.HeatStrength));
         I76.Game.Sim.TyreDust.Enabled = s.TyreDust;   // the modern look's tyre dust, live
         if (_modernEnv is not null) { _modernEnv.AdjustmentEnabled = true; _modernEnv.AdjustmentBrightness = ModernBrightness(s.Graphics[0xc]); }
         if (_env1997 is not null)
@@ -2932,6 +2933,7 @@ public partial class Main : Node3D
         _mode1997 = on;
         I76.Game.World.ObjectLight.Set("i76_mode_1997", on);
         I76.Game.World.CloudShadow.SetLook(on);   // the 1997 look has no sun for a cloud to step in front of
+        I76.Game.World.HeatShimmer.Look1997 = on;
         _builder?.Terrain?.UseModern(!on);
         MissionBuilder.Trace("look: terrain");
         yield return null;

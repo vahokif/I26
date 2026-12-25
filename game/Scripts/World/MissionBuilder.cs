@@ -96,6 +96,8 @@ public sealed class MissionBuilder(AssetVfs vfs)
         GD.Print($"road layers: the 1997 look's {layers.Count} baked from the originals");
     }
     public List<RoadRaster.FlatTri>? RoadPieceTris { get; private set; }
+    /// <summary>The modern look's road quads (the roads and the gap fills, game frame), as its road layers are baked from them: Heat Shimmer's paved mask (HeatRoadMask).</summary>
+    public List<RoadRaster.FlatQuad>? RoadQuads { get; private set; }
     /// <summary>Whose ground face each of <see cref="RoadPieceTris"/> is (GroundDecals): its placement and part; null for a road piece's top.</summary>
     public List<(I76.Formats.Assembly.Placement P, string Part)?>? RoadPieceOwners { get; private set; }
 
@@ -748,6 +750,7 @@ public sealed class MissionBuilder(AssetVfs vfs)
         // RoadGaps); the 1997 look keeps them, as the original draws them: the few chunks they touch are baked twice
         var fills = RoadRaster.Flatten(RoadGaps.Fill(I76.Formats.Assembly.Roads.Segments(world.Mission, world.BilinearHeight), flat, pieceTris, world.BilinearHeight));
         RoadFills = fills.Count;
+        RoadQuads = [.. flat, .. fills];
         float chunkSize = TerrainNode.Chunk * 5f;
         var differing97 = RoadRaster.Differing(roadTex, roadTex97);
         var repairs = differing97.Count == 0 ? [] : pieceTris.Where(q => differing97.Contains(q.Texture)).ToList();

@@ -831,6 +831,7 @@ public partial class Main : Node3D
     {
         ApplyDevFps(s);
         I76.Game.Sim.MuzzleReach.Percent = s.MuzzleReach;
+        I76.Game.Sim.FireSmoke.Setting = s.FireSmoke == I76.Game.Shell.FireSmokeRow.Rebuilt;   // the modern look's fire and smoke rebuilt, live
         I76.Game.Sim.LampRamp.Setting = s.LampRamp;
         I76.Game.Sim.LampHalo.Percent = s.LampHalo;
         I76.Game.Assets.MaterialLibrary.ApplyCarInteriors(s.CarInteriors);
@@ -1429,6 +1430,7 @@ public partial class Main : Node3D
     private void OnRehearsalNodeAdded(Node n)
     {
         if (_rehearsal is not { } r) return;
+        if (I76.Game.Sim.SmokeLayer.KeepsForMirror(n)) return;   // a mirror's smoke quad, made when its camera is first seen: the mission's own
         if (r.Phase == 1 ? !UnderCover(n) : MadeUnder(n, r)) r.Ledger.Made(n.GetInstanceId(), n.GetPath());
         // while the views run: what is made under the rehearsal's own nodes or under a smoke layer run for it
         static bool MadeUnder(Node n, Rehearsal r)

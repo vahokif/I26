@@ -152,6 +152,9 @@ public partial class SkidMarks : Node3D, ICraterAware
 
     private static bool Marks(Vehicle v) => !v.IsHeli && !v.IsEmplacement && (v.RearLeft.Offset.Z != 0 || v.RearRight.Offset.Z != 0 || v.RearLeft.Offset.X != 0);
 
+    /// <summary>Whether the car is laying skid marks now (the modern look's rule: the sim's sliding flag, on the ground; its rear tyres'): the skid smoke rises with them.</summary>
+    public static bool Laying(Vehicle v) => Marks(v) && (v.Flags & VehicleFlags.Sliding) != 0 && (v.Flags & VehicleFlags.Airborne) == 0;
+
     /// <summary>Once a sim step: the original's rules and numbers.</summary>
     private void TickOriginal()
     {

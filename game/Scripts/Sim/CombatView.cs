@@ -150,6 +150,7 @@ public partial class CombatView : Node3D
     private bool _shellMatTried;
     private SphereMesh _ball = null!;
     private double _t;
+    private readonly DeathBlasts _deathBlasts = new();
 
     /// <summary>Made by <see cref="ReadySteps"/>, a step at a time, by whoever added it (a mission loading under its briefing), not all in <see cref="_Ready"/>.</summary>
     public bool Staged { get; init; }
@@ -564,12 +565,89 @@ public partial class CombatView : Node3D
         mf.Node.Visible = true;
         ModernFx.SetMuzzleFlash(mf.Node, 0, (float)GD.Randf(), e);
         _muzzleFlashes[s.Weapon] = (mf.Node, _t, e);
-        // smoke at most ten times a second a gun, so a machine gun leaves a haze rather than a wall
-        if (!_lastSmoke.TryGetValue(s.Weapon, out var last) || _t - last > 0.1)
+        // smoke at most ten times a second a gun, so a machine gun leaves a haze rather than a wall (Gun Smoke off; light and
+        // heavy draw the smoke layer's puffs instead: GunPuff)
+        if (GunSmoke.Now == GunSmoke.Level.Off && (!_lastSmoke.TryGetValue(s.Weapon, out var last) || _t - last > 0.1))
         {
             _lastSmoke[s.Weapon] = _t;
             _fx.GunSmoke(G(s.Muzzle + s.Forward * (l * 0.5f)), Coords.ToGodot(s.Forward), w * 2);
         }
+    }
+
+    /// <summary>
+    /// The size of the dust cloud's blast for an explosion's effect: the drawn blast's (Blast: the rockets', shells', mines' and
+    /// cars'); null for an effect that is no blast (a bullet's own strike effect, xbulg, comes as an explosion too) and for flames.
+    /// </summary>
+    private static float? DustBlast(I76.Formats.Bwd2.EffectDef e)
+    {
+        var n = System.IO.Path.GetFileNameWithoutExtension(e.File).ToLowerInvariant();
+        if (n.StartsWith("xfire") || n.StartsWith("xflht") || n.StartsWith("xbul")) return null;
+        return Blast(e)?.Size;
+    }
+
+    /// <summary>The grip of the ground's surface under a point (the dust's colour goes by it: a paved surface's dust is grey).</summary>
+    private float GroundGrip(System.Numerics.Vector3 at) => Combat.World.Ground.Surface(Combat.World.Ground.SurfaceId(at.X, at.Z)).Grip;
+
+    /// <summary>
+    /// A gun's smoke (Gun Smoke): a puff at the muzzle for every round the shot fired (RoundsOf), from the shot event its sound and
+    /// flash come from; a tick's batched rounds are spaced back by the gun's interval, each older by it and left where the muzzle was then.
+    /// </summary>
+    private void GunPuff(ShotFired s, GunSmoke.Puff gp, int rounds)
+    {
+        float interval = s.Weapon.Def.Rate > 0 ? 1f / s.Weapon.Def.Rate : 0f;
+        // the rebuilt smoke: at the muzzle, hardly thrown forward (GunSmoke.StartNear), and from a moving car born stretched along
+        // the car's way by what it drove between two rounds, so a burst on the move is a ribbon, not beads
+        bool near = DamageSmoke.Rebuilt;
+        var vel = near ? GunSmoke.StartNear(s.Shooter.Vel, s.Forward) : GunSmoke.Start(s.Shooter.Vel, s.Forward);
+        float speed = s.Shooter.Vel.Length();
+        var stretch = near && speed > 1f && interval > 0f ? s.Shooter.Vel / speed * SmokeRules.Stretch(speed * interval, MathF.Max(gp.Start * 0.4f, 0.08f)) : default;
+        for (int k = 0; k < rounds; k++)
+        {
+            float age = k * interval;
+            DamageSmoke.GunPuff(s.Muzzle + s.Forward * (near ? GunSmoke.NearAhead : GunSmoke.LegacyAhead) - s.Shooter.Vel * age, vel, gp, age, stretch, speed);
+        }
+    }
+
+    /// <summary>
+    /// The rounds a shot fired (a machine gun's or a .45's shots in one tick are one ShotFired and one Round of that Count, as the original
+    /// batches them): its round, the oldest of that gun's not yet counted that left within the last few ticks; 1 when none is found
+    /// (a network client's remote shot).
+    /// </summary>
+    private int RoundsOf(ShotFired s)
+    {
+        foreach (var list in (ReadOnlySpan<List<Round>>)[Combat.Rounds, Combat.PredictedRounds])
+        {
+            Round? pick = null;
+            for (int i = list.Count - 1, seen = 0; i >= 0 && seen < 96; i--, seen++)
+            {
+                var r = list[i];
+                if (r.Shooter == s.Shooter && r.Def == s.Weapon.Def && r.Age <= 4 * SimClock.Tick && !_roundsCounted.Contains(r)) pick = r;
+            }
+            if (pick is null) continue;
+            if (_roundsCounted.Count > 512) _roundsCounted.RemoveWhere(r => r.Age > 1f || !Combat.Rounds.Contains(r) && !Combat.PredictedRounds.Contains(r));
+            _roundsCounted.Add(pick);
+            return Math.Max(1, pick.Count);
+        }
+        return 1;
+    }
+    private readonly HashSet<Round> _roundsCounted = [];
+
+
+    /// <summary>
+    /// The dead car a blast at <paramref name="at"/> stands on (the sim rolls a dying car's small blasts within its collider's
+    /// radius of it), or null: DeathBlasts counts a car's blasts by the car, wherever its wreck has got to.
+    /// </summary>
+    private object? DeadCarAt(System.Numerics.Vector3 at)
+    {
+        I76.Sim.Vehicles.Vehicle? found = null; float best = float.MaxValue;
+        foreach (var v in Combat.World.Vehicles)
+        {
+            if (!I76.Sim.Damage.DamageModel.IsDead(v)) continue;
+            var (c, r) = I76.Sim.Weapons.Combat.Collider(v);
+            float dx = c.X - at.X, dz = c.Z - at.Z, d = MathF.Sqrt(dx * dx + dz * dz);
+            if (d <= 1.5f * r + 6f && d < best) { best = d; found = v; }
+        }
+        return found;
     }
 
     /// <summary>The modern muzzle lights on each weapon (MuzzleReach), re-lit by every shot: the near, the far and the cabin's, shown for the flash's life.</summary>
@@ -829,8 +907,17 @@ public partial class CombatView : Node3D
         {
             if (FxLog && e is Explosion or Impact or ShotFired) GD.Print($"fx: frame {Engine.GetProcessFrames()} jitted {System.Runtime.JitInfo.GetCompiledMethodCount()} {e.GetType().Name} {(e as Explosion)?.Effect.File ?? (e as Impact)?.Effect ?? (e as ShotFired)?.Weapon.Def.File}");
             if (e is not Explosion) skipBlast = false;
+            // a dying car's small blast that is not drawn (DeathBlasts: all but one of the original's twenty-five) leaves nothing
+            // else either: no dust cloud on the ground, no plant shaken or lit
+            bool unseen = e is Explosion ux && !skipBlast && IsModern && FireSmoke.On
+                && System.IO.Path.GetFileNameWithoutExtension(ux.Effect.File).StartsWith("xcars", StringComparison.OrdinalIgnoreCase) && !_deathBlasts.Drawn(_t, ux.At, DeadCarAt(ux.At));
             // the scattered plants answer a blast (World/BrushImpacts.cs): laid down outward and shaken, perhaps set alight
-            if (e is Explosion bx && !skipBlast && IsModern && Blast(bx.Effect) is { } bb) I76.Game.World.BrushImpacts.Blast(G(bx.At), bb.Size, bb.Fire);
+            if (e is Explosion bx && !skipBlast && !unseen && IsModern && Blast(bx.Effect) is { } bb) I76.Game.World.BrushImpacts.Blast(G(bx.At), bb.Size, bb.Fire);
+            // a burst on or just over the ground leaves a cloud of the ground's dust (SmokeDust), whichever way the blast itself is
+            // drawn; a flame's burst (xfire, the napalm's xflht) raises none
+            if (e is Explosion dx && !skipBlast && !unseen && IsModern && FireSmoke.On && DustBlast(dx.Effect) is { } size
+                && SmokeDust.OnGround(dx.At.Y, Combat.World.Ground.Query(dx.At.X, dx.At.Y, dx.At.Z).Height))
+                DamageSmoke.Dust(dx.At, GroundGrip(dx.At), size);
             switch (e)
             {
                 case ShotFired s:
@@ -842,6 +929,10 @@ public partial class CombatView : Node3D
                         if (IsModern) ModernMuzzle(s);
                         else Animate(ml, s.Muzzle + s.Forward * 0.3f, CarOf?.Invoke(s.Shooter), s.Weapon.MuzzlePos + s.Weapon.MuzzleRot.Forward * 0.3f);
                     }
+                    // Gun Smoke: a puff a round through the smoke layer, from the cockpit too (GunSmoke)
+                    if (IsModern && MuzzleLook(s.Weapon.Def.MuzzleFlash) is not null && s.Weapon.Def.Kind is 1 or 6 or 0x12
+                        && GunSmoke.For(s.Weapon.Def.Kind, GunSmoke.Now) is { } gp)
+                        GunPuff(s, gp, RoundsOf(s));
                     if (IsModern && !IsDropped(s.Weapon.Def.Kind) && s.Weapon.Def.Class != 5 && G(s.Muzzle).DistanceTo(CameraPos()) < 250)
                         MuzzleLight(s);
                     break;
@@ -902,11 +993,18 @@ public partial class CombatView : Node3D
                 // the napalm stream hit burst (xflht1): the modern look draws the fire on the target itself (NapalmModern)
                 case Explosion x when IsModern && System.IO.Path.GetFileNameWithoutExtension(x.Effect.File).StartsWith("xflht", StringComparison.OrdinalIgnoreCase):
                     break;
+                // a dying car's small blasts (x1_cars1: the original rolls them for the whole ten seconds): in the modern look its own
+                // explosion and one more fireball soon after (DeathBlasts)
                 case Explosion x when IsModern && _fx.HasExplosions && Blast(x.Effect) is { } bl:
+                    if (System.IO.Path.GetFileNameWithoutExtension(x.Effect.File).StartsWith("xcarx", StringComparison.OrdinalIgnoreCase)) _deathBlasts.Start(_t, x.At, DeadCarAt(x.At));
+                    else if (unseen) break;
                     _fx.Explode(G(x.At), bl.Size, bl.Life, bl.Smoke, bl.Fire);
                     if (System.IO.Path.GetFileNameWithoutExtension(x.Effect.File).Equals("xbldx2", StringComparison.OrdinalIgnoreCase)) _fx.Fireworks(G(x.At));
                     break;
+                case Explosion when unseen:
+                    break;
                 case Explosion x when Sprites?.Get(x.Effect) is { } look:
+                    if (IsModern && System.IO.Path.GetFileNameWithoutExtension(x.Effect.File).StartsWith("xcarx", StringComparison.OrdinalIgnoreCase)) _deathBlasts.Start(_t, x.At, DeadCarAt(x.At));
                     Animate(look, x.At);
                     break;
                 case Explosion x:

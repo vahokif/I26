@@ -337,6 +337,14 @@ i76_cloud_map={
 "type": "sampler2D",
 "value": ""
 }
+i76_smoke_sun={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 0)
+}
+i76_smoke_amb={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
 
 [importer_defaults]
 

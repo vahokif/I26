@@ -11,6 +11,8 @@ uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform float soft_distance = 0.5;
 // how strong the fire is, 0..1: the tongues smaller and redder as it dies down
 instance uniform float level = 1.0;
+// a tongue's height against its width (1: the wreck's; the living car's hints are squat, DamageSmokeParts)
+uniform float squat = 1.0;
 
 varying float v_life;
 varying float v_seed;
@@ -31,7 +33,7 @@ void vertex() {
 	vec3 side = normalize(cross(up, abs(back.y) > 0.98 ? INV_VIEW_MATRIX[1].xyz : back));
 	vec3 fwd = cross(side, up);
 	float sc = length(MODEL_MATRIX[0].xyz) * mix(0.45, 1.0, level);
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(side * sc, 0.0), vec4(up * sc, 0.0), vec4(fwd * sc, 0.0), MODEL_MATRIX[3]);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(side * sc, 0.0), vec4(up * sc * squat, 0.0), vec4(fwd * sc, 0.0), MODEL_MATRIX[3]);
 }
 
 void fragment() {

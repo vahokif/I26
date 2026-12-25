@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.14.0 (25 December 2026)
+
+Network games use protocol 36: 0.14.0 does not play with 0.13.0 or earlier, so everyone in a game needs 0.14.0. A bookmark saved in an earlier version still loads, but its mission starts from the beginning.
+
+Thanks to @therealjkvalentine, @six6to8eight, @jussise and @rouralberto for their work on this version, and to DIVER for more careful comparisons with the original; the lines below credit them.
+
+Merry Christmas! There may be something in the garage that was not there before. Hosts who want it in a network game need Hidden Weapons & Cars on, and i26-server has a new switch for the rest of the year.
+
+### New
+- Smooth Terrain (Play Options and the host's GAME OPTIONS, on by default): hills and cliffs without the original's sawtooth edges, in both looks, and the cars drive on the very ground that is drawn. Roads, ramps and jumps stay where they were. In a network game the host sends its ground to the players, so everyone drives on the same; the first join to a map downloads it once. Off is the original's ground. i26-server takes --no-smooth-terrain.
+- The parts catalog's cut weapons and specials, behind Hidden Weapons & Cars: the Smoke Screen, the Craterizer (which leaves real craters), the Devolver, the Unhappiness Delivery System, the Fuzz-Buster, the Dobbs Pipe and Spiked Hubs. The garage has a Hand slot too, with a Sawed-Off, an Ingram 11, an M79 and a Molotov Slingshot in place of the driver's .45. WEAPON RESTRICTIONS lists the new weapons and specials.
+- The modern look's sky has volumetric clouds, and clouds cast moving shadows on the ground and the cars (shadows by @jussise). Graphic Detail's Clouds and Cloud Shadows change them.
+- Cars raise dust from loose ground in the modern look (Graphic Detail's Tyre Dust).
+- Motion blur for the modern look (Graphic Detail, off by default).
+- HD texture packs: the world, cars, cockpit, roads and sky are drawn from an upscaled texture pack if you have one, found wherever the HD Menu Pack is, with an HD Textures switch in Graphic Detail (thanks @therealjkvalentine).
+- Graphic Detail is sorted into four pages, Display, World, Car & Cockpit and Effects, with 1997 Mode and a Quality preset on the first sheet (thanks @therealjkvalentine).
+- Play Options can draw the chase view's instruments smaller, and at the bottom of the screen (with @jussise).
+- An Interstate '76 folder copied from the original 1997 CDs can be played (thanks @rouralberto).
+- Custom melee maps get the cars, helicopters and gun emplacements their makers placed; they were missing before.
+- After a crash the main menu says so and offers Report on GitHub, which opens a new issue with the error filled in and puts the full report on the clipboard. Logs are now on by default, and leave out players' names, addresses and chat.
+- Co-op: a tap of the poem key asks for a poem, and everyone hears the request over the CB and the answer.
+- Co-op Scaling brings Callisto's own escort in T09, instead of copies of him.
+- i26-server: --campaign plays co-op missions one after another with the same players; chat commands (/help, /map, /maps, /time, /stats, /last, /car, /go, and votes for the next map or a retry), with --no-votes and --max-extend; --control-status reports the game to another program; --spectator-feed, off by default, lets a program watch it (thanks @six6to8eight).
+- The map editor can edit a map's surfaces, such as ice and ground that damages cars.
+
+### Changed
+- The first explosions, missile hits and deaths no longer make the game stutter: their effects are made ready behind the loading card (with @therealjkvalentine). After an installation or a graphics driver update, the first start shows PLEASE STAND BY for some seconds longer to get them ready.
+- The Linux and macOS versions are compiled ahead, so they start and load faster.
+- Smoke is about three times cheaper to draw in the modern look.
+- In team games with bots, the people are one side and the bots the other (thanks @therealjkvalentine).
+- Race bots use their rear guns and droppers on a car behind them (#199, thanks @therealjkvalentine).
+- The simulation's maths gives the same results on every computer, so network games between different systems stay in step (thanks @therealjkvalentine).
+- Passing sounds change pitch as they go by, as in the original.
+- Keyboard Steering Assist: the handbrake spins the car.
+- The camera after a death and at a match's end circles the car as in the original.
+- Renaming yourself in a co-op lobby renames you for everyone (#228, thanks @therealjkvalentine).
+
+### Fixed
+- Network games: a co-op game no longer stops for everyone when the team dies while somebody is still joining; one player's bad message no longer stops the host's game; and after the host leaves, the next one can take over even if a player had laid mines and then changed car.
+- Network games: a car that respawned no longer drives about as a burnt wreck, and the first moments after joining no longer draw cars in impossible places.
+- CB voice: the constant clicking in the microphone's sound is gone.
+- macOS on Apple silicon: buildings, ramps and other structures stand where the map puts them again (thanks @six6to8eight).
+- Buildings and signs behave more like the original's: a destroyed one breaks into its own pieces, signs are solid and throw a car back as they should, and low cars no longer slip through highway signs (with DIVER).
+- A blown tyre lowers its wheel as in the original.
+- The 1997 look sees as far as each map says, as the original does.
+- Modern look: bridge ends, tall walls, towers and cliffs keep their shape and height (#187, #188, #189, with @therealjkvalentine), a ramp or bridge at a cliff's edge no longer hangs a sheet of shadow (#245, thanks @therealjkvalentine), and skid marks darken in a car's shadow (#217, thanks @therealjkvalentine).
+- Roads, parking lots and intersections on custom maps are drawn whole and level, no longer cut off at the map's edge or flickering.
+- Repairs no longer put a part back over the one that took its slot, and FIELD SALVAGE's full weapons list takes a queued weapon out of the order (#214, thanks @therealjkvalentine).
+- With 3D Garage off, CONFIGURE CHASSIS picks the respray's colour and finish too (#205, thanks @therealjkvalentine).
+- A mission's cut-scene cameras no longer reset the chase view's zoom and mouse orbit (#222), and no sounds start behind the loading card (#224) (thanks @therealjkvalentine).
+- The co-op mission list keeps every trip mission's number (#234, thanks @therealjkvalentine).
+- The factory forecourts have no dashed outline in the modern look (#201, thanks @therealjkvalentine).
+- Co-op Scaling no longer copies the car a mission is about (#195), and players already in a co-op mission are told whom its start waits for (#196).
+- Never Get Out (P11): after a skipped opening the car coasts instead of braking to a stop (#191). Shut Down (P13): a police car no longer creeps away from its post (#111).
+- The host form's car blueprints show their faint lines again (#227).
+
 ## 0.13.0 (21 November 2026)
 
 Network games use protocol 26: 0.13.0 does not play with 0.12.1 or earlier, so everyone in a game needs 0.13.0.

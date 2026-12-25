@@ -1,0 +1,134 @@
+{
+ "textures": [
+  "cc11bkb1"
+ ],
+ "note": "cc11bkb1's tail: plate DCK 217, badge CAVERA; written by gen/car_tails.py",
+ "ops": [
+  {
+   "op": "erase",
+   "rect": [
+    55.5,
+    42.5,
+    72.5,
+    51.5
+   ],
+   "where": {
+    "lum_below": 128
+   },
+   "grow": 0.9,
+   "halo": {
+    "within": 0.8,
+    "lum_below": 125
+   }
+  },
+  {
+   "op": "text",
+   "text": "DCK 217",
+   "font": "Anton",
+   "cap": 4,
+   "center": [
+    64.5,
+    49.0
+   ],
+   "width": 17,
+   "colour": [
+    28,
+    28,
+    34
+   ],
+   "shadow": {
+    "dx": 0.25,
+    "dy": 0.25,
+    "colour": [
+     235,
+     235,
+     238
+    ],
+    "opacity": 0.5
+   }
+  },
+  {
+   "op": "text",
+   "text": "TEXAS",
+   "font": "Anton",
+   "cap": 1.8,
+   "center": [
+    64.0,
+    44.0
+   ],
+   "width": 6.46,
+   "colour": [
+    40,
+    40,
+    48
+   ]
+  },
+  {
+   "op": "erase",
+   "rect": [
+    5,
+    15,
+    123,
+    36
+   ],
+   "where": {
+    "keyed": true
+   },
+   "fill": "key",
+   "under": "original"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    43,
+    21,
+    84,
+    30
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key",
+   "under": "original"
+  },
+  {
+   "op": "text",
+   "text": "CAVERA",
+   "font": "Cinzel",
+   "cap": 5.13,
+   "box": [
+    44.64,
+    23,
+    83,
+    28.13
+   ],
+   "tracking": 0.0,
+   "embolden": 0.12,
+   "alpha": "set",
+   "gradient": [
+    [
+     200,
+     198,
+     201
+    ],
+    [
+     140,
+     138,
+     142
+    ]
+   ],
+   "stroke": {
+    "width": 0.35,
+    "colour": [
+     30,
+     30,
+     32
+    ]
+   },
+   "variation": {
+    "Weight": 700
+   }
+  }
+ ]
+}

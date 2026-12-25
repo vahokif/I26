@@ -52,6 +52,9 @@ public sealed class CoopMode : IHostMode
     private bool _carried;
     /// <summary>The mission's briefing movie (WRLD +0x04), and the one still to play at a carried mission's start (null once played).</summary>
     private readonly string? _ownBriefing;
+    /// <summary>The mission's outro movie (WRLD +0x11), which a campaign plays for everyone after a win, and the end's line said once it is over.</summary>
+    private readonly string? _outro;
+    private string? _afterOutro;
     private string? _briefing;
     private bool _inBriefing;
     /// <summary>Everyone who joined has left.</summary>
@@ -70,7 +73,9 @@ public sealed class CoopMode : IHostMode
     public CoopMode(ModeContext c)
     {
         _o = c.Options;
-        _ownBriefing = WorldSettings.Read(c.World.Mission)?.Briefing is { Length: > 0 } b ? b : null;
+        var look = WorldSettings.Read(c.World.Mission);
+        _ownBriefing = look?.Briefing is { Length: > 0 } b ? b : null;
+        _outro = look?.Outro is { Length: > 0 } outro ? outro : null;
         int seats = Math.Clamp(_o.MaxPlayers, 1, Protocol.MaxCoopSeats);
         _cars = Enumerable.Repeat<string?>(null, seats).ToList();
         var coop = new CoopSetup(_cars) { RespawnDelay = _o.RespawnDelay, DamageFactor = _o.CoopDamage, ExtraEnemies = Math.Clamp(_o.CoopScale, 0, CoopSetup.MaxExtraEnemies), RollingStart = _o.CoopRollingStart };
@@ -352,6 +357,7 @@ public sealed class CoopMode : IHostMode
         _inBriefing = false;
         _movieDone.Clear();
         _host.Emit(new MovieEndEvent());
+        if (_afterOutro is { } line) { _afterOutro = null; _host.Emit(new ChatEvent(-1, line)); }
     }
 
     // ---- the tick ----
@@ -411,9 +417,14 @@ public sealed class CoopMode : IHostMode
             string text = !won && Setup.ObjectiveText is { } t && m >= 0 && m < t.Failures.Count ? t.Failures[m] : "";
             // a campaign going on: the game's end flow would take each player out of the network game (the outro and the shell, or the
             // end menu), so the end is a line of the server's and the game over's pause keeps them in for the next mission
+            // (so a win's outro is the server's too, a movie for everyone as the next mission's briefing is, and the line comes after it)
             if (CarriesOn(won) is { } next)
-                _host.Emit(new ChatEvent(-1, $"*** {(won ? "Mission won" : "Mission failed")}{(text.Length > 0 ? $": {text.TrimEnd('.', ' ')}" : "")}. " +
-                    $"{(won ? "Next" : "Again")}: {next.Coop!.ToUpperInvariant()} in {EndSeconds + _o.RoundPause:0} s"));
+            {
+                string line = $"*** {(won ? "Mission won" : "Mission failed")}{(text.Length > 0 ? $": {text.TrimEnd('.', ' ')}" : "")}. " +
+                    $"{(won ? "Next" : "Again")}: {next.Coop!.ToUpperInvariant()} in {EndSeconds + _o.RoundPause:0} s";
+                if (won && _outro is { } outro && _movie is null) { _afterOutro = line; BeginMovie(outro); }
+                else _host.Emit(new ChatEvent(-1, line));
+            }
             else _host.Emit(new MissionEndEvent(won, won ? -1 : m, text));
             _host.Log($"the mission is {(won ? "won" : "failed")}{(text.Length > 0 ? $": {text}" : "")}: the game ends in {EndSeconds:0} s");
         }

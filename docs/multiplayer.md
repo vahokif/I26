@@ -1154,7 +1154,9 @@ the same messages, so a stock game of the same version plays it and the protocol
   does (the end event, the outro, the server exits), or with `--loop` the first follows. `--once` turns the campaign off.
 - **The end.** A mission that will be followed does not send `MissionEndEvent` (a game takes it to its own end flow, the outro and the
   shell on a win, the end menu on a failure, which would leave the network game): the end is the server's line instead ("*** Mission won.
-  Next: T02 in 20 s", "*** Mission failed: the failure's line. Again: T01 in 20 s"), and a late accept carries no end. The game over comes
+  Next: T02 in 20 s", "*** Mission failed: the failure's line. Again: T01 in 20 s"), and a late accept carries no end. A won mission's **outro** (WRLD +0x11:
+  T16's `ang16f01.smk`, the lead-in to T17, which has no briefing) plays first, for everyone, as a movie the game stands still for
+  (`MovieEvent`, "Movies" above; #289); the line and the 5 s follow it. The game over comes
   5 s later with the pause in it (`GameOverEvent.NextRoundSeconds`, `--round-pause`, 15 s), which keeps each game in the network scene,
   the standings up, as between a melee's rounds.
 - **The carry.** At the pause's end the next mission is built (a new `MeleeHost`; if it cannot be built, the mission just played again) and

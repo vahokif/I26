@@ -148,6 +148,14 @@ public class CoopCampaignTests(ITestOutputHelper output)
 
         g.AnswerMovies = false;
         g.Server.Invoke(h => h.Setup.Script!.Host.EndMission(true, 0, -1));
+        // the won mission's outro first, for everyone, the game standing still (#289: T16's, the lead-in to T17, was never seen in a campaign)
+        string outro = WorldSettings.Read(new MissionFile(new GameInstall(install).FindMission("t01")!))!.Outro;
+        Assert.NotEmpty(outro);
+        Assert.True(g.Wait(() => g.Players.All(p => p.Client.MovieName == outro)), "the outro did not play");
+        int at = g.Server.Invoke(h => (int)h.Tick);
+        Assert.False(g.Wait(() => g.Players.Any(p => p.News.Any(e => e is GameOverEvent || e is ChatEvent c && c.Text.Contains("Mission won"))), 6000), "the end went on under the outro");
+        Assert.Equal(at, g.Server.Invoke(h => (int)h.Tick));
+        ann.SendMovieDone(outro);   // the lowest slot's copy ends it, as any campaign's movie
         Assert.True(g.Wait(() => g.Players.All(p => p.News.OfType<GameOverEvent>().Any())));
         foreach (var (c, news) in g.Players)
         {

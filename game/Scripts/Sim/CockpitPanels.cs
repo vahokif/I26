@@ -140,15 +140,17 @@ public sealed class CockpitPanels(EltLayout layout, I76.Formats.Assembly.Texture
 
     /// <summary>
     /// Stamps the sprite <paramref name="sprite"/> (a src label) with its top-left at (x, y) of its dst texture; a weapon plate
-    /// the layout lacks is lettered from the shipped ones (<see cref="Lettered"/>).
+    /// the layout lacks is lettered from the shipped ones (<see cref="Lettered"/>). <paramref name="up"/>: the sprite's
+    /// rectangle a row higher on the sheet and on the target (<see cref="RowsUp"/>).
     /// </summary>
-    public void Stamp(string dst, string sprite, int x, int y)
+    public void Stamp(string dst, string sprite, int x, int y, bool up = false)
     {
         if (TargetOf(dst) is not { } t) return;
         if (layout.Find(sprite) is { } s && Sheet(s.Texture) is { } sheet)
         {
             var r = s.Label;
-            Blit(SheetBytes(s.Texture)!, sheet.GetWidth(), sheet.GetHeight(), ScaleOf(s.Texture), r.X, r.Y, r.W, r.H, t.WorkBytes, t.W, t.H, t.S, x, y, keyed: true);
+            int u = RowsUp(r, up);
+            Blit(SheetBytes(s.Texture)!, sheet.GetWidth(), sheet.GetHeight(), ScaleOf(s.Texture), r.X, r.Y - u, r.W, r.H, t.WorkBytes, t.W, t.H, t.S, x, y - u, keyed: true);
         }
         else if (Made(sprite) is { } m) Blit(m.Px, m.W, m.H, 1, 0, 0, m.W, m.H, t.WorkBytes, t.W, t.H, t.S, x, y, keyed: true);
         else if (Lettered(sprite) is { } p) Blit(p.Rgba, p.W * p.S, p.H * p.S, p.S, 0, 0, p.W, p.H, t.WorkBytes, t.W, t.H, t.S, x, y, keyed: true);
@@ -229,11 +231,19 @@ public sealed class CockpitPanels(EltLayout layout, I76.Formats.Assembly.Texture
         return _specials[sprite] = px is null ? null : (px, ss, like.Label.W, like.Label.H);
     }
 
-    /// <summary>Stamps a sprite at a dst anchor label (its texture is the anchor's).</summary>
-    public void StampAt(string sprite, string anchor, int dx = 0, int dy = 0)
+    /// <summary>Stamps a sprite at a dst anchor label (its texture is the anchor's); <paramref name="up"/>: a row higher (<see cref="RowsUp"/>).</summary>
+    public void StampAt(string sprite, string anchor, int dx = 0, int dy = 0, bool up = false)
     {
-        if (layout.Find(anchor) is { } a && !a.Label.Name.Equals(sprite, StringComparison.OrdinalIgnoreCase)) Stamp(a.Texture, sprite, a.Label.X + dx, a.Label.Y + dy);
+        if (layout.Find(anchor) is { } a && !a.Label.Name.Equals(sprite, StringComparison.OrdinalIgnoreCase)) Stamp(a.Texture, sprite, a.Label.X + dx, a.Label.Y + dy, up);
     }
+
+    /// <summary>
+    /// How many rows above its label a cell is drawn, on its sheet and on the panel alike: one where <paramref name="up"/> asks
+    /// for it and the sheet has a row above the label, else none. The damage panel's sheet holds every part's art but the engine
+    /// plate's a row above its label (the front chevron's point, the plates' and bars' top edges), the label's last row being the
+    /// next state's first or empty; the original draws that row and not the last, the art where the label puts it.
+    /// </summary>
+    public static int RowsUp(EltLabel s, bool up) => up && s.Y > 0 ? 1 : 0;
 
     /// <summary>
     /// A horizontal window into a strip, copied opaque to an

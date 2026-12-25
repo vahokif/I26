@@ -115,6 +115,7 @@ public partial class WreckFire : Node3D
         using var _view = Hitch.Time(Hitch.Phase.Views);
         _age += delta;
         bool carGone = !IsInstanceValid(Car) || !Car.IsInsideTree();
+        carGone = carGone || Car.WreckHidden;   // so does a network player's wreck hidden at its wreck time (ClientWorld.Drawn)
         if (carGone && _gone < 0) _gone = _age;
         if (!carGone) Follow();
         Apply(delta);

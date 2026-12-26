@@ -10,6 +10,8 @@ public enum GraphicsRow
     PaletteGrade, CrashBlur, MotionBlur,
     /// <summary>The preset over the costly rows (QualityPreset): nothing of its own, read back from the rows.</summary>
     Quality,
+    /// <summary>The port's own: the external instruments in one bottom strip, and its width.</summary>
+    CompactExternalHud, CompactHudWidth,
 }
 
 /// <summary>
@@ -39,7 +41,7 @@ public static class GraphicsPages
         [GraphicsRow.Look1997, GraphicsRow.Quality],
         [GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt],
         [GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.TyreDust, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
-        [GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
+        [GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D, GraphicsRow.CompactExternalHud, GraphicsRow.CompactHudWidth],
         [GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur],
     ];
 
@@ -131,6 +133,8 @@ public static class GraphicsPages
             case GraphicsRow.ShadowDetail: t.Graphics[0x6] = f.Graphics[0x6]; break;
             case GraphicsRow.ExtInstruments: t.Graphics[0xe] = f.Graphics[0xe]; break;
             case GraphicsRow.RearMirror: t.Graphics[0xd] = f.Graphics[0xd]; break;
+            case GraphicsRow.CompactExternalHud: t.CompactExternalHud = f.CompactExternalHud; break;
+            case GraphicsRow.CompactHudWidth: t.CompactHudWidth = f.CompactHudWidth; break;
             case GraphicsRow.Look1997: t.Look1997 = f.Look1997; t.SoftwareRenderer = f.SoftwareRenderer; break;
             case GraphicsRow.AntiAliasing: t.Graphics[0x8] = f.Graphics[0x8]; break;
             case GraphicsRow.RenderScale: t.RenderScale = f.RenderScale; break;

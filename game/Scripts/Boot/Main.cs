@@ -829,6 +829,7 @@ public partial class Main : Node3D
     /// </summary>
     private void ApplyGraphics(I76.Game.Shell.ShellSettings s)
     {
+        I76.Game.Ui.HudPreferences.Apply(s);
         ApplyDevFps(s);
         I76.Game.Sim.MuzzleReach.Percent = s.MuzzleReach;
         I76.Game.Sim.LampRamp.Setting = s.LampRamp;

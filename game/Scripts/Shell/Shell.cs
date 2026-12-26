@@ -1399,6 +1399,10 @@ public sealed class ShellSettings
     public bool NetNames { get; set; } = true;
     /// <summary>The port's own: the map editor plays the game's soundtrack while you edit (the editor's MUSIC button; shell.cfg [port] editor_music, written only when off).</summary>
     public bool EditorMusic { get; set; } = true;
+    /// <summary>The port's own: the external instruments in one bottom strip outside the cockpit (Graphic Detail, Car &amp; Cockpit; [port] compact_external_hud).</summary>
+    public bool CompactExternalHud { get; set; }
+    /// <summary>The compact strip's share of the window's width, 30 to 100 percent; 0 sizes it by the window's height ([port] compact_hud_width).</summary>
+    public int CompactHudWidth { get; set; }
     /// <summary>The port's own, kept out of the menus: [port] seed fixes every mission's rand seed, as --seed does (absent: the clock's, as the original).</summary>
     public uint? Seed { get; set; }
     /// <summary>The port's own, kept out of the menus: [port] telemetry, the telemetry feed's targets as I76_TELEMETRY_UDP takes them, and [port] telemetry_format (docs/dev-hooks.md). Absent: no feed.</summary>
@@ -1549,6 +1553,9 @@ public sealed class ShellSettings
         s.ZoomReset = (bool)c.GetValue("port", "zoom_reset", true);
         s.NetNames = (bool)c.GetValue("port", "net_names", true);
         s.EditorMusic = (bool)c.GetValue("port", "editor_music", true);
+        s.CompactExternalHud = (bool)c.GetValue("port", "compact_external_hud", false);
+        int hudWidth = (int)c.GetValue("port", "compact_hud_width", 0);
+        s.CompactHudWidth = hudWidth == 0 ? 0 : Math.Clamp(hudWidth, 30, 100);
         // no version step: absent, it is off. The override file is what Godot reads; the setting is the player's word for it
         // on unless the player turned it off since it is on by default (an older build wrote only "on"; off was no key)
         s.LogFile = (bool)c.GetValue("port", "log_file", true);
@@ -1662,6 +1669,8 @@ public sealed class ShellSettings
         if (!ZoomReset) c.SetValue("port", "zoom_reset", false);
         if (!NetNames) c.SetValue("port", "net_names", false);
         if (!EditorMusic) c.SetValue("port", "editor_music", false);
+        c.SetValue("port", "compact_external_hud", CompactExternalHud);
+        c.SetValue("port", "compact_hud_width", CompactHudWidth);
         c.SetValue("port", "log_file", LogFile);
         if (Renderer != I76.Game.Boot.RendererChoice.Auto) c.SetValue("port", "renderer", Renderer.ToString());
         c.Save(Path);

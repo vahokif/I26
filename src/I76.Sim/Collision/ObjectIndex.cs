@@ -72,8 +72,10 @@ internal sealed class ObjectIndex
         into[n++] = i;
     }
 
-    private int X(float x) => System.Math.Clamp((int)MathF.Floor((x - _x0) / _cell), 0, _nx - 1);
-    private int Z(float z) => System.Math.Clamp((int)MathF.Floor((z - _z0) / _cell), 0, _nz - 1);
+    // (clamped before the cast: a number no int holds is the lowest int on x64 and the nearest one on ARM64, so a far edge of a
+    // car's swept box would fall in the first cell and its objects be missed)
+    private int X(float x) => (int)System.Math.Clamp(MathF.Floor((x - _x0) / _cell), 0f, _nx - 1);
+    private int Z(float z) => (int)System.Math.Clamp(MathF.Floor((z - _z0) / _cell), 0f, _nz - 1);
 
     private void Build(List<StaticObject> objects)
     {

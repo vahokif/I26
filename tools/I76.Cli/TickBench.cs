@@ -193,7 +193,7 @@ public static class TickBench
         Array.Sort(steady);
         var inv = CultureInfo.InvariantCulture;
         var o = new StringBuilder();
-        o.AppendLine(string.Create(inv, $"tick-bench {name} {rate.Label} Hz: {ticks} ticks ({minutes:0.#} min of game time), load {loadS:0.0} s{warmed}, run {wallS:0.0} s wall, {cpuS:0.0} s cpu; affinity 0x{(long)proc.ProcessorAffinity:x}; split {(split ? "on" : "off")}; {Environment.ProcessorCount} processors"));
+        o.AppendLine(string.Create(inv, $"tick-bench {name} {rate.Label} Hz: {ticks} ticks ({minutes:0.#} min of game time), load {loadS:0.0} s{warmed}, run {wallS:0.0} s wall, {cpuS:0.0} s cpu; affinity {(OperatingSystem.IsMacOS() ? "any" : $"0x{(long)proc.ProcessorAffinity:x}")}; split {(split ? "on" : "off")}; {Environment.ProcessorCount} processors"));
         o.AppendLine(string.Create(inv, $"  tick ms: mean {us.Average() / 1000:0.000}  median {P(0.5) / 1000:0.000}  p95 {P(0.95) / 1000:0.000}  p99 {P(0.99) / 1000:0.000}  p99.9 {P(0.999) / 1000:0.000}  max {sorted[^1] / 1000:0.000}"));
         o.AppendLine(string.Create(inv, $"  over 1 ms: {us.Count(x => x >= 1000)}  over 3 ms: {us.Count(x => x >= 3000)}  over 5 ms: {us.Count(x => x >= 5000)}"));
         o.AppendLine(string.Create(inv, $"  alloc a tick: mean {alloc.Average() / 1024:0.00} kB, steady (after 10 s) median {steady[steady.Length / 2] / 1024.0:0.00} kB, p99 {steady[(int)(steady.Length * 0.99)] / 1024.0:0.00} kB, max {alloc.Max() / 1024.0:0.0} kB; total {alloc.Sum() / 1048576.0:0.0} MB"));

@@ -17,3 +17,7 @@ public class AddonOverlayCollection;
 /// </summary>
 [CollectionDefinition("GroundGrids", DisableParallelization = true)]
 public class GroundGridsCollection;
+
+/// <summary>Games with so many players in this one process that their deadlines are missed beside other tests: run by themselves after the others.</summary>
+[CollectionDefinition("CrowdedGames", DisableParallelization = true)]
+public class CrowdedGamesCollection;

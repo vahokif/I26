@@ -5,9 +5,10 @@ namespace I76.Net.Tests;
 
 // Host migration's two slow theories, one row per class: xUnit runs the tests of a class one after another and the classes
 // side by side, so rows in HostMigrationTests would add up (about 47 s each). Each game binds its own ports and shares nothing
-// but the read-only install. The bodies stay in HostMigrationTests; add a row here.
+// but the read-only install. The bodies stay in HostMigrationTests; add a row here. The games keep to the clock, so not all of them run
+// at once: two rows to a collection, one after the other (all six side by side starved each other on 12 slower cores).
 
-[Trait("Load", "Sensitive")]   // real server threads and sockets under wall-clock deadlines: flakes on a busy machine; feature runs skip it (--filter "Load!=Sensitive"), a release check runs it
+[Collection("Host migration 1")]
 public class HostMigrationBotsA(ITestOutputHelper output)
 {
     [Theory]
@@ -16,7 +17,7 @@ public class HostMigrationBotsA(ITestOutputHelper output)
         new HostMigrationTests(output).BotsSurviveTwoMigrationsAndPlayOn(bots, ai, restricted, graceful, maxPlayers, teams);
 }
 
-[Trait("Load", "Sensitive")]   // real server threads and sockets under wall-clock deadlines: flakes on a busy machine; feature runs skip it (--filter "Load!=Sensitive"), a release check runs it
+[Collection("Host migration 1")]
 public class HostMigrationBotsB(ITestOutputHelper output)
 {
     [Theory]
@@ -25,7 +26,7 @@ public class HostMigrationBotsB(ITestOutputHelper output)
         new HostMigrationTests(output).BotsSurviveTwoMigrationsAndPlayOn(bots, ai, restricted, graceful, maxPlayers, teams);
 }
 
-[Trait("Load", "Sensitive")]   // real server threads and sockets under wall-clock deadlines: flakes on a busy machine; feature runs skip it (--filter "Load!=Sensitive"), a release check runs it
+[Collection("Host migration 2")]
 public class HostMigrationBotsC(ITestOutputHelper output)
 {
     [Theory]
@@ -34,7 +35,7 @@ public class HostMigrationBotsC(ITestOutputHelper output)
         new HostMigrationTests(output).BotsSurviveTwoMigrationsAndPlayOn(bots, ai, restricted, graceful, maxPlayers, teams);
 }
 
-[Trait("Load", "Sensitive")]   // real server threads and sockets under wall-clock deadlines: flakes on a busy machine; feature runs skip it (--filter "Load!=Sensitive"), a release check runs it
+[Collection("Host migration 2")]
 public class HostMigrationBotsD(ITestOutputHelper output)
 {
     [Theory]
@@ -43,7 +44,7 @@ public class HostMigrationBotsD(ITestOutputHelper output)
         new HostMigrationTests(output).BotsSurviveTwoMigrationsAndPlayOn(bots, ai, restricted, graceful, maxPlayers, teams);
 }
 
-[Trait("Load", "Sensitive")]   // real server threads and sockets under wall-clock deadlines: flakes on a busy machine; feature runs skip it (--filter "Load!=Sensitive"), a release check runs it
+[Collection("Host migration 3")]
 public class HostMigrationBotsE(ITestOutputHelper output)
 {
     [Theory]
@@ -52,7 +53,7 @@ public class HostMigrationBotsE(ITestOutputHelper output)
         new HostMigrationTests(output).BotsSurviveTwoMigrationsAndPlayOn(bots, ai, restricted, graceful, maxPlayers, teams);
 }
 
-[Trait("Load", "Sensitive")]   // real server threads and sockets under wall-clock deadlines: flakes on a busy machine; feature runs skip it (--filter "Load!=Sensitive"), a release check runs it
+[Collection("Host migration 3")]
 public class HostMigrationBotsF(ITestOutputHelper output)
 {
     [Theory]

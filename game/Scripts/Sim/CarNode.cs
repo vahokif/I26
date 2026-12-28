@@ -327,6 +327,9 @@ public partial class CarNode : Node3D
         Apply();
     }
 
+    /// <summary>A network player's wreck past its wreck time, hidden on this machine (ClientWorld.Drawn): its fire dies down as a removed car's.</summary>
+    public bool WreckHidden { get; set; }
+
     /// <summary>
     /// The burnt-out wreck: set with the dead car's body
     /// (DamageView builds it), it puts the lamps out for good: the headlamps,

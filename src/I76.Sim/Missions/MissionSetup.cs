@@ -370,6 +370,7 @@ public sealed partial class MissionSetup
     {
         if (melee is not null) coop = null;
         var carFiles = new CarFiles(vfs);   // the mission's car files, for the cars built again in play (VehicleFactory reads through it)
+        using var loading = carFiles.Use();   // the load's own reads fill it, so the first respawn of a car reads no archive either
         if (coop is not null && (coop.Cars.Count is < 1 or > 8)) throw new ArgumentOutOfRangeException(nameof(coop), "a co-op game has 1 to 8 humans");
         if (coop?.Cars[0] is { Length: > 0 } seat0) requested = seat0;
         bool network = melee is not null && meleeRules?.Network == true;

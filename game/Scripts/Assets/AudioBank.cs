@@ -77,6 +77,8 @@ public sealed class AudioBank(AssetVfs vfs)
             data = (byte[])data.Clone();
             for (int i = 0; i < data.Length; i++) data[i] ^= 0x80;   // WAV 8-bit is unsigned, Godot's is signed
         }
+        int frame = pcm.Bits / 8 * pcm.Channels, frames = frame > 0 ? data.Length / frame : 0;
+        if (loop) data = Looped(data, frame);
         var s = new AudioStreamWav
         {
             Data = data,
@@ -88,8 +90,23 @@ public sealed class AudioBank(AssetVfs vfs)
         {
             s.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
             s.LoopBegin = 0;
-            s.LoopEnd = data.Length / (pcm.Bits / 8) / pcm.Channels;
+            s.LoopEnd = frames;
         }
         return s;
+    }
+
+    /// <summary>
+    /// A whole-file loop's samples with the first frame once more after the last. The engine plays the frame at LoopEnd too before it goes
+    /// back (and then goes on from the second frame), so with LoopEnd at the end of the data every time round had one frame of whatever lay
+    /// in memory behind it: a click at each wrap, or none, as the memory happened to be. With the first frame there the loop is whole.
+    /// </summary>
+    internal static byte[] Looped(byte[] data, int frame)
+    {
+        int whole = frame > 0 ? data.Length / frame * frame : 0;
+        if (whole == 0) return data;
+        var d = new byte[whole + frame];
+        System.Array.Copy(data, d, whole);
+        System.Array.Copy(data, 0, d, whole, frame);
+        return d;
     }
 }

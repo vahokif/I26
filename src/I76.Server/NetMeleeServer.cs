@@ -538,6 +538,7 @@ public sealed partial class NetMeleeServer : IDisposable
     {
         var s = Host.Join(j.Name, j.Car, j.Team, peer, j.Config, j.Paint);
         if (_carriedMidRound.Remove(peer.Id)) s.CarriedAcceptAt = Now;
+        Host.Withhold(s);
         _byPeer[peer.Id] = s;
         _joined[peer.Id] = j;
         return s;
@@ -762,6 +763,7 @@ public sealed partial class NetMeleeServer : IDisposable
                 var m = InputMessage.Read(ref r);
                 if (s.CarriedAcceptAt is { } start && OldRoundInput(s, m, start)) break;
                 s.Inputs.Add(m);
+                s.InputCame(Now);
                 Host.AckSnapshot(s, m.SnapshotAck);
                 break;
             }
@@ -833,7 +835,9 @@ public sealed partial class NetMeleeServer : IDisposable
             // the AI stand still, so an idle server does not play rounds out to nobody and the first joiner gets a whole one
             // a game taken over waits a moment for its players to come back (host migration)
             // (a co-op mission holds by itself until its players come, and must step to end once everyone has left)
-            if (!(Options.Rounds && Options.Coop is null && !Host.Over && Host.Seats.Count == 0 && _waiting.Count == 0) && !HoldForRejoins()) Host.Step();
+            // (nor while every player there is still loading: the bots would be off before the first picture)
+            bool idle = Options.Rounds && Options.Coop is null && !Host.Over && (Host.Seats.Count == 0 && _waiting.Count == 0 || Host.OnlyLoading);
+            if (!idle && !HoldForRejoins()) Host.Step();
             ExpireInvites();
             LobbyTick();
             UpdateRaceCountdown();

@@ -106,7 +106,7 @@ public sealed partial class MeleeGame
         var sv = shooter.Vehicle!.Vel;
         foreach (var q in Players)
         {
-            if (q.Entity == shooter || q.Entity == target || q.Team != shooter.Team || q.Destroyed) continue;
+            if (q.Entity == shooter || q.Entity == target || q.Team != shooter.Team || q.Destroyed || q.Waiting) continue;
             // where the teammate is, and where it will be half a second on (a round takes that long to reach a far target)
             var now = q.Entity.Position - from;
             var soon = now + (q.Car.Vel - sv) * 0.5f;
@@ -274,7 +274,8 @@ public sealed partial class MeleeGame
 
     // ---- seeing ----
 
-    private bool Alive(MeleePlayer q) => !q.Destroyed && !Damage.DamageModel.IsDead(q.Car);
+    /// <summary>In the arena and driving: not dead, and not waiting for its player's game to load.</summary>
+    private static bool Alive(MeleePlayer q) => !q.Destroyed && !q.Waiting && !Damage.DamageModel.IsDead(q.Car);
 
     /// <summary>The cars a bot may attack: the other players of another side (any, in a free for all), and the AI fill.</summary>
     private IEnumerable<Entity> Enemies(MeleePlayer me)

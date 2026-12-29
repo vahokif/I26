@@ -276,6 +276,22 @@ public sealed class Seat
     /// <summary>When a reset or a vote carried the seat out of a round cut short: its inputs are checked against the new round.</summary>
     internal double? CarriedAcceptAt;
     internal bool LoggedOldRoundInput;
+    /// <summary>
+    /// The player's game has loaded and drives: its first input has come (a game sends none before its first picture). On a
+    /// connection carried into a new round the old round's scene may still send one or two after the new accept, before it goes:
+    /// there the inputs must have gone on for <see cref="CarriedReadySeconds"/>.
+    /// </summary>
+    public bool Ready => Inputs.LastReceived > 0 && (CarriedAcceptAt is null || _drives);
+    internal const double CarriedReadySeconds = 0.15;
+    private double _firstInputAt = double.NaN;
+    private bool _drives;
+    /// <summary>An input of this round came at <paramref name="now"/> (the server's clock, seconds).</summary>
+    internal void InputCame(double now)
+    {
+        if (_drives || Inputs.LastReceived == 0) return;
+        if (double.IsNaN(_firstInputAt)) _firstInputAt = now;
+        else _drives = now - _firstInputAt >= CarriedReadySeconds;
+    }
     /// <summary>The connection's id (the transport's), and its round trip time (the low of <see cref="Ping"/>), shown in the score window.</summary>
     public object? Connection { get; init; }
     public int Rtt { get; set; }
@@ -783,6 +799,23 @@ public sealed partial class MeleeHost : IModeHost
         return seat;
     }
 
+    /// <summary>
+    /// A seat just dealt to a player whose game has yet to load the arena: its car waits out of the world (the mode's
+    /// <see cref="IHostMode.Withhold"/>) until <see cref="Seat.Ready"/>, at rest on its suspension by then.
+    /// </summary>
+    public void Withhold(Seat s)
+    {
+        if (s.Ready || Over) return;
+        Mode.Withhold(s);
+        if (Waiting(s) && Mode is MeleeMode) Session.Settle([s.Actor.Car]);
+    }
+
+    /// <summary>The seat's car waits out of the world for its player's game to load.</summary>
+    public bool Waiting(Seat s) => !Setup.World.Vehicles.Contains(s.Actor.Car);
+
+    /// <summary>There are players, and every one's game is still loading.</summary>
+    public bool OnlyLoading => _seats.Count > 0 && _seats.All(s => !s.Ready && Waiting(s));
+
     /// <summary>A joiner's team in the melee (<see cref="MeleeMode.TeamFor"/>).</summary>
     public int TeamFor(int asked) => ((MeleeMode)Mode).TeamFor(asked);
 
@@ -865,7 +898,8 @@ public sealed partial class MeleeHost : IModeHost
     public JoinAccept AcceptFor(Seat s) => new(
         (byte)s.Slot, s.CarSerial, Arena, Tick, s.Actor.CarFile,
         Mode.Rules.TeamPlay, Options.MaxScore, MatchTimeLimit, Options.RespawnDelay,
-        [.. Setup.World.Vehicles.Select(Info)],
+        // (the seat's own car though it waits out of the world: its player's game builds its views on it)
+        [.. Setup.World.Vehicles.Select(Info), .. Waiting(s) ? [Info(s.Actor.Car)] : Array.Empty<CarInfo>()],
         [.. _structureSerial.Where(kv => kv.Key.Destroyed || kv.Key.Thrown || kv.Key.Nodes.Any(n => n.Destroyed)).Select(kv => new StructureState(kv.Value, kv.Key.DestroyedMask()))],
         Mode.Rules.Kind, Mode.Rules.Goal, Mode.Rules.GoalValue, Mode.Rules.CtfTeams, (byte)Session.Rate.Label,
         Map?.MissionSize ?? 0, Map?.MissionCrc ?? 0, Map?.TerrainSize ?? 0, Map?.TerrainCrc ?? 0, MapSet?.Hash) { Coop = Mode.JoinState(s), Cb = Options.AllowCb, Crosshair = Options.AllowCrosshair, IgnitionStaysOn = Options.IgnitionStaysOn, Turrets1997 = Options.Turrets1997, SmoothTerrain = Options.SmoothTerrain, Christmas = Options.ChristmasOut, GroundHash = GroundHash };
@@ -880,13 +914,14 @@ public sealed partial class MeleeHost : IModeHost
         var e = Setup.Script!.Host.Of(v);
         // (a mission's own cars, a co-op game's, are their files)
         var def = _defs.GetValueOrDefault(v) ?? seat?.Actor.CarFile ?? bot?.Player.CarFile ?? v.Definition ?? "";
-        return new CarInfo(v.NetId & 0xffffff, def, (sbyte)(seat?.Slot ?? bot?.Slot ?? -1), (byte)(e?.Team ?? 0), seat?.Name ?? bot?.Name ?? e?.Name ?? "", _custom.GetValueOrDefault(def), v.Paint?.ToBytes());
+        return new CarInfo(v.NetId & 0xffffff, def, (sbyte)(seat?.Slot ?? bot?.Slot ?? -1), (byte)(e?.Team ?? seat?.Actor.Team ?? 0), seat?.Name ?? bot?.Name ?? e?.Name ?? "", _custom.GetValueOrDefault(def), v.Paint?.ToBytes());
     }
 
     /// <summary>One tick: each seat's next input, the session's tick, then what happened as events.</summary>
     public void Step()
     {
         if (Over || Mode.Holding(_seats)) return;
+        foreach (var s in _seats) if (s.Ready && Waiting(s)) Mode.Enter(s);
         int n = _seats.Count == 0 ? 0 : _seats.Max(x => x.Slot) + 1;
         var inputs = new CarInput[n];
         foreach (var s in _seats)
@@ -1205,9 +1240,17 @@ public sealed partial class MeleeHost : IModeHost
         SnapshotCodec.WriteHead(w, t.Tick, s.Inputs.LastApplied, s.Inputs.Slack, b, Snapshot.Bytes(CaptureOwn(s)), fast, slow, frame, Snapshot.Bytes(CaptureFire(s)), confirm);
         int head = w.Length - start;
         var tail = t.Tail;
+        // a seat still loading: its own car, which waits out of the world, goes to it alone, so that its first picture has it in place
+        var known = t.Cars;
+        if (Waiting(s))
+        {
+            var own = CarState.Capture(me);
+            known = [.. t.Cars, (own.Serial, own.Rec(t.Tick))];
+            known.Sort((x, y) => x.Serial.CompareTo(y.Serial));
+        }
         Func<int, (CarSend, float, bool)>? carHow = null, roundHow = null;
         if (interest) (carHow, roundHow) = Priorities(s, t, b);
-        SnapshotCodec.Plan(s.CarPlan, t.Tick, Session.TickSeconds, b, t.Cars, true, carHow);
+        SnapshotCodec.Plan(s.CarPlan, t.Tick, Session.TickSeconds, b, known, true, carHow);
         SnapshotCodec.Plan(s.RoundPlan, t.Tick, Session.TickSeconds, b, t.Rounds, false, roundHow);
         int room = budget - head - tail.Length;
         if (interest)
@@ -1215,7 +1258,7 @@ public sealed partial class MeleeHost : IModeHost
             if (SnapshotPlanner.Select(s.CarPlan, s.RoundPlan, room) > room) Interlocked.Increment(ref OverBudget);
             s.Planner.Sent(s.CarPlan, t.Tick);
             s.Planner.Sent(s.RoundPlan, t.Tick);
-            s.Planner.Sweep(t.Tick, t.Cars, t.Rounds);
+            s.Planner.Sweep(t.Tick, known, t.Rounds);
         }
         else
             foreach (var plan in new[] { s.CarPlan, s.RoundPlan })

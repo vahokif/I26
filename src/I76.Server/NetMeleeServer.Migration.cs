@@ -96,7 +96,7 @@ public sealed partial class NetMeleeServer
         if (_mig is not { } m) return;
         double now = Now;
         if (!ReferenceEquals(m.Host, Host)) { m.Host = Host; m.Barrier = m.Dirty = true; m.LastTick = Host.Tick; m.Logged.Clear(); m.Full = true; m.State = null; m.Told.Clear(); }
-        var sig = string.Join(",", Host.Seats.Select(x => $"{x.Slot}:{x.CarSerial}:{(x.Connection as NetPeer)?.Id}"));
+        var sig = string.Join(",", Host.Seats.Select(x => $"{x.Slot}:{x.CarSerial}:{(x.Connection as NetPeer)?.Id}{(Host.Waiting(x) ? "w" : "")}"));
         if (sig != m.Sig) { m.Sig = sig; m.Barrier = m.Dirty = true; }
         foreach (var x in Host.Seats) if (!m.SeatTokens.ContainsKey(x.Slot)) m.SeatTokens[x.Slot] = Token();
         foreach (var gone in m.SeatTokens.Keys.Where(k => Host.Seats.All(x => x.Slot != k)).ToList()) m.SeatTokens.Remove(gone);

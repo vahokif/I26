@@ -168,6 +168,28 @@ public sealed class CoopMode : IHostMode
     }
 
     /// <summary>
+    /// A late joiner's seat is empty again until its game is ready, and then comes in beside whoever is alive (<see cref="Enter"/>).
+    /// Before the mission starts nothing moves, so every seat stands in its place; seat 0 is the script's player actor, which never
+    /// leaves the world (<see cref="ScriptHost.CoopVacate"/>).
+    /// </summary>
+    public void Withhold(Seat s)
+    {
+        int k = ((CoopActor)s.Actor).Seat.Index;
+        if (!_started || k == 0) return;
+        Script.CoopVacate(k);
+        _happened.RemoveAll(e => e is CoopRespawned { Why: CoopReturn.Joined } r && r.Seat == k);
+    }
+
+    public void Enter(Seat s)
+    {
+        var seat = ((CoopActor)s.Actor).Seat;
+        // nobody alive to come in beside just now: tried again next tick
+        if (seat.Present || !Script.CoopJoin(seat.Index)) return;
+        _host.Spawned(seat.Car, seat.CarFile);
+        _host.Log($"co-op: {s.Name}'s game is ready: seat {seat.Index} comes in");
+    }
+
+    /// <summary>
     /// The seats' cars for a client that builds the mission from the join accept, and for a savestate's successor: what each seat
     /// drives now, null for the mission's own (seat 0's), or for the seat 0's (a later seat's), as <see cref="CoopSetup"/> reads it.
     /// </summary>
@@ -222,7 +244,7 @@ public sealed class CoopMode : IHostMode
         if (_deserted) return false;
         if (!_started)
         {
-            _started = _o.Lobby || _carried ? AllLoaded(seats) : seats.Any(s => s.Inputs.LastReceived > 0);
+            _started = _o.Lobby || _carried ? AllLoaded(seats) : seats.Any(s => s.Ready);
             // a carried mission's briefing: the games load it without one (they are in the network game already), so it plays as a movie
             if (_started && _briefing is { } name) { _briefing = null; _inBriefing = true; BeginMovie(name); }
         }
@@ -260,7 +282,7 @@ public sealed class CoopMode : IHostMode
         if (seats.Count == 0) return false;
         if (double.IsNaN(_loadAt)) _loadAt = LoadClock();
         var coming = Coming;
-        if (coming.Count == 0 && seats.All(s => s.Inputs.LastReceived > 0)) { _host.Log("co-op: every player has loaded: the mission starts"); return true; }
+        if (coming.Count == 0 && seats.All(s => s.Ready)) { _host.Log("co-op: every player has loaded: the mission starts"); return true; }
         string waits = string.Join(", ", Loading(seats).Select(s => s.Name).Concat(coming));
         if (waits != _waitsFor) { _waitsFor = waits; _host.Log($"co-op: the start waits for {waits}"); }
         if (LoadClock() - _loadAt < _o.LoadSeconds) return false;
@@ -272,7 +294,7 @@ public sealed class CoopMode : IHostMode
     private string? _waitsFor;
 
     /// <summary>The seats whose games have not built the mission and sent an input.</summary>
-    private static IEnumerable<Seat> Loading(IReadOnlyList<Seat> seats) => seats.Where(s => s.Inputs.LastReceived == 0);
+    private static IEnumerable<Seat> Loading(IReadOnlyList<Seat> seats) => seats.Where(s => !s.Ready);
 
     /// <summary>
     /// A lobby's start still held (<see cref="AllLoaded"/>): the slots it waits for and the seconds until it goes without them, for the
@@ -347,7 +369,7 @@ public sealed class CoopMode : IHostMode
     {
         if (seats.Count == 0 || System.Diagnostics.Stopwatch.GetElapsedTime(_movieAt).TotalSeconds > MovieMaxSeconds) return true;
         // a game the load wait left behind does not hold up the briefing: it is not playing it yet
-        return SkipSlot(seats) is { } host && _movieDone.Contains(host) || seats.All(s => _movieDone.Contains(s.Slot) || _inBriefing && s.Inputs.LastReceived == 0);
+        return SkipSlot(seats) is { } host && _movieDone.Contains(host) || seats.All(s => _movieDone.Contains(s.Slot) || _inBriefing && !s.Ready);
     }
 
     private void EndMovie()

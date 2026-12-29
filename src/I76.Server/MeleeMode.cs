@@ -75,6 +75,13 @@ public sealed class MeleeMode : IHostMode
 
     public ISeatActor Admit(string car, string name, int team, I76.Formats.Imaging.CarPaint? paint = null) => new MeleeActor(Game.AddPlayer(car, name, TeamFor(team), paint: paint));
 
+    public void Withhold(Seat s) => Game.Withhold(s.Player);
+    public void Enter(Seat s)
+    {
+        Game.Enter(s.Player);
+        _host.Log($"ready: {s.Name}'s game has loaded, car {s.CarSerial} comes in");
+    }
+
     public void Release(Seat s)
     {
         Game.RemovePlayer(((MeleeActor)s.Actor).Player);

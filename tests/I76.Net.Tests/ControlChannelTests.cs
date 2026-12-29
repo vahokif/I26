@@ -176,8 +176,11 @@ public class ControlChannelTests
         client.SendChat("marker");
         Assert.True(Wait(() => client.Events.Any(b => b.Events.OfType<ChatEvent>().Any(e => e.Text.Contains("marker"))), client.Poll));
         Assert.Equal(0u, server.Invoke(h => h.Seats.Single().Inputs.LastReceived));
+        // (two of them a while apart: on a carried connection one alone may be the old scene's, and the round waits for the game to load)
         client.SendInput(new CarInput { Buttons = CarButtons.SteerLeft | CarButtons.ThrottleUp });
-        Assert.True(Wait(() => server.Invoke(h => h.Seats.Single().Inputs.LastApplied) == 1, client.Poll));
+        Thread.Sleep(250);
+        client.SendInput(new CarInput { Buttons = CarButtons.SteerLeft | CarButtons.ThrottleUp });
+        Assert.True(Wait(() => server.Invoke(h => h.Seats.Single().Inputs.LastApplied) == 2, client.Poll));
         // the rotation goes on from the arena chosen; a restart keeps it and is a new round
         Assert.Equal(2, server.ResetPlaylist("m05", sameArena: true));
         Assert.Equal("m05", server.Invoke(h => h.Arena));

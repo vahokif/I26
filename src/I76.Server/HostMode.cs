@@ -56,6 +56,13 @@ public interface IHostMode
     void SeatsChanging(int extraHumans);
     /// <summary>A joiner's car in the game: built at its place, on its team. May throw if the car does not build (the host then tries its default car).</summary>
     ISeatActor Admit(string car, string name, int team, I76.Formats.Imaging.CarPaint? paint = null);
+    /// <summary>
+    /// A seat just dealt whose player's game has yet to load (<see cref="Seat.Ready"/>): its car waits out of the world, so that it
+    /// is not shot up behind its player's loading screen. A mode may leave it in (it is then in the game at once).
+    /// </summary>
+    void Withhold(Seat seat) { }
+    /// <summary>The game of a seat whose car waits out of the world is ready: the car comes in (or at a later tick, where it cannot yet).</summary>
+    void Enter(Seat seat) { }
     /// <summary>A seat's player leaves the game (its car goes).</summary>
     void Release(Seat seat);
     /// <summary>The server's players besides the seats (the melee's bots), by slot; empty outside the melee.</summary>

@@ -58,6 +58,9 @@ public sealed partial class ScriptHost : IFsmHost
         if (e.Vehicle is { } v) _byVehicle[v] = e;
     }
 
+    /// <summary>A car back in the world after its removal is this entity's again.</summary>
+    internal void Known(Entity e) { if (e.Vehicle is { } v) _byVehicle[v] = e; }
+
     /// <summary>An entity taken out of the world: its car leaves the simulation and the AI.</summary>
     public void Remove(Entity e)
     {

@@ -155,6 +155,8 @@ public class HostMigrationTests(ITestOutputHelper output)
             // one at a time, so the seats are in this order (an invite-only game's host lets each in)
             Assert.True(g.Wait(() => { if (server.PendingInvite is not null) server.AnswerInvite(InviteAnswer.Accept); return c.State == ClientState.Joined; }));
         }
+        // and every car in the arena (each comes in with its player's first input)
+        Assert.True(g.Wait(() => server.Invoke(h => h.Seats.All(s => !h.Waiting(s)))));
         return g;
     }
 

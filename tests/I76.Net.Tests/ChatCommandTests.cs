@@ -36,6 +36,10 @@ public class ChatCommandTests(ITestOutputHelper output)
             _clients.Add(c);
             c.Connect("127.0.0.1", Server.Port, name, car);
             Assert.True(Wait(() => c.State == until), $"{name}: {c.State} {c.Reason}");
+            // its game has loaded: the round goes on (a co-op mission would start, and its intro drive the car)
+            if (until != ClientState.Joined || Server.Options.Coop is not null) return c;
+            c.SendInput(default);
+            Assert.True(Wait(() => Server.Invoke(h => h.Seats.Single(s => s.Slot == c.Accept!.Slot).Ready)));
             return c;
         }
 
@@ -279,10 +283,11 @@ public class ChatCommandTests(ITestOutputHelper output)
         Assert.Equal(slot, c.Accept.Slot);
         LatePacket("first marker");
         Assert.Equal(0u, g.Server.Invoke(h => h.Seats.Single().Inputs.LastReceived));
-        c.SendInput(new CarInput { Buttons = CarButtons.SteerLeft | CarButtons.ThrottleUp });
-        Assert.True(g.Wait(() => g.Server.Invoke(h => h.Seats.Single().Inputs.LastApplied) == 1));
+        // (the round waits for the game to load, which one input on a carried connection does not say yet)
+        for (int k = 0; k < 2; k++) { c.SendInput(new CarInput { Buttons = CarButtons.SteerLeft | CarButtons.ThrottleUp }); g.Pump(250); }
+        Assert.True(g.Wait(() => g.Server.Invoke(h => h.Seats.Single().Inputs.LastApplied) == 2));
         LatePacket("second marker");
-        Assert.Equal(1u, g.Server.Invoke(h => h.Seats.Single().Inputs.LastReceived));
+        Assert.Equal(2u, g.Server.Invoke(h => h.Seats.Single().Inputs.LastReceived));
     }
 
     /// <summary>--max-extend: the /extend votes add at most so many minutes to a map in all; the total starts again with the next map.</summary>

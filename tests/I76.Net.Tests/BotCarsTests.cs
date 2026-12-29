@@ -100,7 +100,8 @@ public class BotCarsTests(ITestOutputHelper output)
                 }
             }
             // both machines name the same files and carry the same bytes for each
-            Assert.Equal(host.Accept!.Cars.Select(c => (c.Serial, c.Def, c.Vcf?.Length)), other.Accept!.Cars.Where(c => host.Accept.Cars.Any(x => x.Serial == c.Serial)).Select(c => (c.Serial, c.Def, c.Vcf?.Length)));
+            // (but the host's own car, which waits for its game to load)
+            Assert.Equal(host.Accept!.Cars.Where(c => c.Serial != host.Accept.CarSerial).Select(c => (c.Serial, c.Def, c.Vcf?.Length)), other.Accept!.Cars.Where(c => host.Accept.Cars.Any(x => x.Serial == c.Serial)).Select(c => (c.Serial, c.Def, c.Vcf?.Length)));
             if (!armed)
             {
                 // a bot is its chosen car, unarmed: the model and paint of the stock car it rolled, never a stand-in

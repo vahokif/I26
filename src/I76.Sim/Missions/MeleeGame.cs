@@ -83,6 +83,11 @@ public sealed class MeleePlayer
     public int Laps => Kills;
     public int Captures => Kills;
     public int Deaths { get; internal set; }
+    /// <summary>
+    /// The player's own game is still loading: the car is out of the world (nothing meets, sees or hunts it) until
+    /// <see cref="MeleeGame.Enter"/> (docs/multiplayer.md "Joining"). The entity's removal says so, which a savestate carries.
+    /// </summary>
+    public bool Waiting => Entity.Removed;
     /// <summary>Dead and waiting for the respawn (a network melee), or out for good (single player).</summary>
     public bool Destroyed { get; internal set; }
     /// <summary>The earliest a respawn may be asked for (mission time: the death + <see cref="MeleeRules.RespawnDelay"/>), while destroyed in a network melee.</summary>
@@ -322,6 +327,45 @@ public sealed partial class MeleeGame
     }
 
     /// <summary>
+    /// A player whose own game is still loading: the car waits out of the world, at the place it was given, and the player keeps
+    /// their row, team and slot.
+    /// </summary>
+    public void Withhold(MeleePlayer p)
+    {
+        if (!Rules.Network || p.IsBot || p.Waiting || !Players.Contains(p)) return;
+        p.Entity.Removed = true;
+        World.Ai.Remove(p.Car);
+        World.Vehicles.Remove(p.Car);
+        World.Humans.Remove(p.Car);
+    }
+
+    /// <summary>
+    /// A withheld player's game is ready: the car comes into the world where its player already sees it, or at another free
+    /// spawn point if someone is there by now.
+    /// </summary>
+    public void Enter(MeleePlayer p)
+    {
+        if (!p.Waiting || !Players.Contains(p)) return;
+        var v = p.Car;
+        var at = v.Pos.ToVector3();
+        bool taken = World.Vehicles.Any(o => (o.Health is null || !Damage.DamageModel.IsDead(o) || !o.Wreck)
+            && System.Numerics.Vector3.DistanceSquared(o.Pos.ToVector3(), at) < (Radius(o) + 20) * (Radius(o) + 20));
+        p.Entity.Removed = false;
+        World.Vehicles.Add(v);
+        World.Humans.Add(v);
+        Host.Known(p.Entity);
+        if (taken)
+        {
+            Place(v, PickSpawn(p.Team, v), p.Team);
+            v.NetGeneration++;
+        }
+        p.RegenAt = Host.Now;
+        p.OffPad = false;
+        p.Entity.MaxAttackers = AttackCap;
+        Spawned?.Invoke(v, p.CarFile);
+    }
+
+    /// <summary>
     /// A human player leaves a network melee: the player is off the scoreboard, and a live car is blown up
     /// (a death with no killer that books nothing, since only its owner booked its own deaths) and left as
     /// a wreck, taken out of the world as an AI wreck is, 10 s after it died. A car already dead goes once its wreck time
@@ -547,9 +591,9 @@ public sealed partial class MeleeGame
             _rosterSlot.Remove(e);
             SetAggression(SpawnOpponent(slot), Aggression);
         }
-        foreach (var p in Players) if (!p.Destroyed) Regen(p);
+        foreach (var p in Players) if (!p.Destroyed && !p.Waiting) Regen(p);
         if (Rules.Kind == MeleeKind.Race) RaceFrame();
-        Ctf?.Update(Players, p => !p.Destroyed && !Damage.DamageModel.IsDead(p.Car), dt);
+        Ctf?.Update(Players, Alive, dt);
         if (_overAt is null) CheckEnd();
         else if (Host.Now >= _overAt) _over = true;
     }
@@ -561,7 +605,7 @@ public sealed partial class MeleeGame
         foreach (var p in Players)
         {
             if (!_races.TryGetValue(p, out var r)) _races[p] = r = new RaceTracker(Checkpoints);
-            if (p.Destroyed || Damage.DamageModel.IsDead(p.Car)) continue;
+            if (!Alive(p)) continue;
             if (r.Update(p.Car.Pos)) { p.Kills++; LapCounted?.Invoke(p); }
         }
     }
@@ -601,7 +645,7 @@ public sealed partial class MeleeGame
                 // each machine says it in its own words ("You win!", "You lose, chump!": the host's end event); a loser's
                 // own machine blows its car up (the original's start-up), a dead one stays as it is
                 foreach (var p in Players)
-                    if (p != Winner && !(Rules.TeamPlay && p.Team == WinningTeam) && !p.Destroyed && !Damage.DamageModel.IsDead(p.Car))
+                    if (p != Winner && !(Rules.TeamPlay && p.Team == WinningTeam) && Alive(p))
                         Explode?.Invoke(p.Car);
                 return;
             }
@@ -626,7 +670,7 @@ public sealed partial class MeleeGame
         MeleePlayer? best = null; float bd = float.MaxValue;
         foreach (var p in Players)
         {
-            if (p.IsBot != bots || p.Destroyed || Damage.DamageModel.IsDead(p.Car)) continue;
+            if (p.IsBot != bots || !Alive(p)) continue;
             float d = System.Numerics.Vector3.DistanceSquared(p.Car.Pos.ToVector3(), at);
             if (d < bd) { bd = d; best = p; }
         }

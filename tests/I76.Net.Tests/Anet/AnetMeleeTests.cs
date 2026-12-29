@@ -118,7 +118,7 @@ public class AnetMeleeTests(ITestOutputHelper output)
                 players.Add((c, standby));
                 Assert.True(Wait(() => c.State == ClientState.Joined, 25, () => { foreach (var p in players) p.C.Poll(); }), c.Reason);
             }
-            void PollAll() { foreach (var p in players) p.C.Poll(); }
+            void PollAll() { foreach (var p in players) { p.C.Poll(); p.C.Drive(); } }
             var (ann, annStandby) = players[0];
             var bob = players[1].C;
             // a savestate taken after Bob sat down (one from before has no seat for him, and he could not rejoin)
@@ -163,7 +163,7 @@ public class AnetMeleeTests(ITestOutputHelper output)
         var hal = new MeleeClient();
         hal.Connect("127.0.0.1", server.Port, "Hal", "vppirna1.vcf");
         var players = new List<(MeleeClient C, MigrationStandby S)>();
-        void PollAll() { hal.Poll(); foreach (var p in players) p.C.Poll(); }
+        void PollAll() { hal.Poll(); hal.Drive(); foreach (var p in players) { p.C.Poll(); p.C.Drive(); } }
         NetMeleeServer? taken = null;
         try
         {

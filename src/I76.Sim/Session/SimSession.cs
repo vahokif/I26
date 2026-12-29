@@ -187,7 +187,13 @@ public sealed partial class SimSession
     /// </summary>
     public void SettleCars(float seconds = 4f)
     {
-        var cars = World.Humans.Concat(World.Player is { } pl ? [pl] : []).Distinct().Where(v => !v.IsHeli && !v.Wreck && !v.IsEmplacement && v.Speed == 0).ToList();
+        Settle(World.Humans.Concat(World.Player is { } pl ? [pl] : []).Distinct(), seconds);
+    }
+
+    /// <summary>These cars sag onto their suspension as <see cref="SettleCars"/>' do (a joiner's, while its player's game loads).</summary>
+    public void Settle(IEnumerable<Vehicle> which, float seconds = 4f)
+    {
+        var cars = which.Where(v => !v.IsHeli && !v.Wreck && !v.IsEmplacement && v.Speed == 0).ToList();
         if (cars.Count == 0) return;
         uint seed = World.Rand.Seed; // the settling draws nothing from the mission's random sequence
         for (int i = 0, n = (int)(seconds / TickSeconds); i < n; i++)

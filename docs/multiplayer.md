@@ -159,6 +159,18 @@ adds each human. The players are added in a fixed order before or after
   no automatic respawn (below, "The original's rules"). The car comes at a free spawn point, renewed in place: every
   wheel field, the controls and the contact record are reset, and `NetGeneration` goes up. A car reconfigured while
   dead (below) is rebuilt in place as the new car.
+- **Players still loading** (#318). A seat is dealt when the join is accepted, seconds before its player's game has built the arena.
+  Until then its car waits out of the world (`MeleeGame.Withhold`; `Entity.Removed`, which a savestate carries): nobody sees, hits
+  or hunts it, it takes no flag and runs no lap, and the clients are told of it only when it comes (`SpawnEvent`). The player's own
+  accept and snapshots have it at the place it was given, at rest, so the first picture is right. The first input brings it in
+  (`Seat.Ready`, `MeleeGame.Enter`; a game sends none before its first picture), there or, with someone standing there by now, at
+  another free spawn point. Every round starts so for everybody; on a carried connection the inputs must have gone on for 0.15 s,
+  since the old round's scene may send one after the new accept. A game that carries on (`Rounds`) stands still while every player in it is
+  loading (`MeleeHost.OnlyLoading`), so the bots are not off before the first picture; whoever is ready first starts it, and a
+  game that never loads holds nobody up. In co-op a late joiner's seat is vacated the same way and comes in beside a teammate
+  (`CoopMode.Enter`); a mission's start already waits for its players ("The co-op lobby"), and one left behind there after
+  `LoadSeconds`, or a joiner into the first seat (the script's player, which never leaves the world), stands in it as before. All of
+  it is the server's: the wire is unchanged.
 - **Regen pads.** Each player has their own regen timer: 400 points and a
   fresh car, at most once every 30 s, and only after leaving the pad.
 - **Targets.** Without team play every car is its own side for the radar's
@@ -180,7 +192,8 @@ adds each human. The players are added in a fixed order before or after
   In a single-player melee the original orders every one to attack the player each frame and its guns fire at the player.
 - **Deaths.** One's own weapon or a teammate's books nothing; another side's car or round a death; no killer (a crash,
   SELF_DESTRUCT, the end's blow-up) a death and −500, floor 0 (network combat; Nitro: not in team play).
-- **Leaving.** A leaver's live car is blown up and left as a wreck, taken out 10 s later, as an AI wreck is.
+- **Leaving.** A leaver's live car is blown up and left as a wreck, taken out 10 s later, as an AI wreck is. One still
+  loading leaves nothing.
 - **End.** `Ended` becomes true at `MaxScore` (a player's score, or a team's
   total in team play) or at `TimeLimit`.
 

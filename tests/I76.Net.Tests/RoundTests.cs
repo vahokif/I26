@@ -92,7 +92,7 @@ public class RoundTests(ITestOutputHelper output)
         b.Connect("127.0.0.1", server.Port, "Bob", "valepre1.vcf", 3);
         bool Wait(Func<bool> done, int ms = 20000)
         {
-            for (int t = 0; t < ms / 10 && !done(); t++) { a.Poll(); b.Poll(); Thread.Sleep(10); }
+            for (int t = 0; t < ms / 10 && !done(); t++) { a.Poll(); b.Poll(); a.Drive(); b.Drive(); Thread.Sleep(10); }
             return done();
         }
         Assert.True(Wait(() => a.State == ClientState.Joined && b.State == ClientState.Joined));
@@ -160,7 +160,7 @@ public class RoundTests(ITestOutputHelper output)
         a.Connect("127.0.0.1", server.Port, "Ann", "vppirna1.vcf");
         bool Wait(Func<bool> done, int ms = 20000)
         {
-            for (int t = 0; t < ms / 10 && !done(); t++) { a.Poll(); Thread.Sleep(10); }
+            for (int t = 0; t < ms / 10 && !done(); t++) { a.Poll(); a.Drive(); Thread.Sleep(10); }
             return done();
         }
         Assert.True(Wait(() => a.State == ClientState.Joined));
@@ -209,6 +209,7 @@ public class RoundTests(ITestOutputHelper output)
         for (int t = 0; t < 3000 && !(c.Rounds == 1 && c.State == ClientState.Joined); t++)
         {
             c.Poll();
+            c.Drive();
             if (c.State == ClientState.MapOffered && !offered)
             {
                 offered = true;
@@ -244,7 +245,7 @@ public class RoundTests(ITestOutputHelper output)
         Thread.Sleep(1000);
         Assert.False(server.Host.Game.Ended);       // its two seconds have only begun
         // the time limit, then the 10 s to the end ("*** Time limit has elapsed!")
-        for (int t = 0; t < 1600 && !server.Host.Over; t++) { c.Poll(); Thread.Sleep(10); }
+        for (int t = 0; t < 1600 && !server.Host.Over; t++) { c.Poll(); c.Drive(); Thread.Sleep(10); }
         Assert.True(server.Host.Over);
     }
 }

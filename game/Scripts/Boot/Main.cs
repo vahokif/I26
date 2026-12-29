@@ -231,6 +231,7 @@ public partial class Main : Node3D
         if (!I76.Game.Editor.EditorSession.Active) Stash.Drop();   // no editor session: nothing to wait for
         CrashReport.Install(GetTree());   // crash reports and the last session's marker, before anything else can fail
         LogFile.InstallForced();
+        RenderCycle.Install(GetTree());
         VramWatch.Install(GetTree());   // --log / I76_LOG=1: the log file even where the setting is off
         // the log's first line from us: the build, so a bug report's godot.log says which one it came from
         if (!_buildPrinted)

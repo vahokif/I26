@@ -1,0 +1,856 @@
+{
+ "textures": [
+  "zspeedo6"
+ ],
+ "note": "the speedometer's figures and ticks over the world (the external instruments and the 2D dash): keyed white; written by gen/dials.py",
+ "ops": [
+  {
+   "op": "erase",
+   "rect": [
+    20,
+    58,
+    23,
+    63
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    13,
+    52,
+    19,
+    57
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    10,
+    44,
+    17,
+    49
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    8,
+    35,
+    14,
+    40
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    10,
+    27,
+    17,
+    32
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    14,
+    20,
+    21,
+    25
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    20,
+    14,
+    28,
+    19
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    28,
+    10,
+    35,
+    15
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    36,
+    8,
+    44,
+    13
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    46,
+    9,
+    53,
+    14
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    53,
+    13,
+    63,
+    18
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    59,
+    20,
+    68,
+    25
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    62,
+    28,
+    72,
+    33
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    64,
+    35,
+    73,
+    40
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    62,
+    43,
+    72,
+    48
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    58,
+    50,
+    68,
+    55
+   ],
+   "where": {
+    "opaque": true
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "erase",
+   "rect": [
+    0,
+    0,
+    81,
+    81
+   ],
+   "where": {
+    "opaque": true,
+    "ring": {
+     "center": [
+      39.462,
+      39.386
+     ],
+     "radii": [
+      39.493,
+      39.493
+     ],
+     "inner": -8.4,
+     "outer": 1.0,
+     "from": 221.83,
+     "to": 122.48
+    }
+   },
+   "grow": 0.5,
+   "fill": "key"
+  },
+  {
+   "op": "lines",
+   "segments": [
+    [
+     16.836,
+     62.146,
+     11.619,
+     67.395
+    ],
+    [
+     12.224,
+     62.064,
+     9.111,
+     64.655
+    ],
+    [
+     10.326,
+     59.568,
+     6.997,
+     61.874
+    ],
+    [
+     11.521,
+     55.175,
+     5.079,
+     58.815
+    ],
+    [
+     7.003,
+     53.621,
+     3.294,
+     55.247
+    ],
+    [
+     5.779,
+     50.415,
+     1.93,
+     51.675
+    ],
+    [
+     8.064,
+     46.031,
+     0.825,
+     47.563
+    ],
+    [
+     4.144,
+     42.364,
+     0.109,
+     42.704
+    ],
+    [
+     7.472,
+     36.818,
+     0.096,
+     36.226
+    ],
+    [
+     4.724,
+     32.35,
+     0.755,
+     31.546
+    ],
+    [
+     5.716,
+     28.551,
+     1.86,
+     27.313
+    ],
+    [
+     10.002,
+     26.656,
+     3.209,
+     23.72
+    ],
+    [
+     8.574,
+     22.003,
+     5.045,
+     20.017
+    ],
+    [
+     10.224,
+     19.352,
+     6.884,
+     17.062
+    ],
+    [
+     14.734,
+     18.929,
+     9.032,
+     14.212
+    ],
+    [
+     14.365,
+     14.359,
+     11.497,
+     11.499
+    ],
+    [
+     16.832,
+     12.108,
+     14.246,
+     8.991
+    ],
+    [
+     21.224,
+     12.979,
+     17.019,
+     6.89
+    ],
+    [
+     21.993,
+     8.547,
+     19.997,
+     5.023
+    ],
+    [
+     25.318,
+     6.888,
+     23.702,
+     3.174
+    ],
+    [
+     29.582,
+     8.852,
+     27.304,
+     1.811
+    ],
+    [
+     32.341,
+     4.666,
+     31.528,
+     0.698
+    ],
+    [
+     36.194,
+     4.094,
+     35.821,
+     0.061
+    ],
+    [
+     39.496,
+     7.293,
+     39.503,
+     -0.107
+    ],
+    [
+     42.804,
+     4.101,
+     43.185,
+     0.069
+    ],
+    [
+     46.649,
+     4.679,
+     47.471,
+     0.714
+    ],
+    [
+     49.401,
+     8.871,
+     51.692,
+     1.834
+    ],
+    [
+     53.663,
+     6.912,
+     55.286,
+     3.202
+    ],
+    [
+     56.985,
+     8.578,
+     58.987,
+     5.057
+    ],
+    [
+     57.746,
+     13.011,
+     61.962,
+     6.929
+    ],
+    [
+     62.135,
+     12.144,
+     64.726,
+     9.031
+    ],
+    [
+     64.594,
+     14.394,
+     67.466,
+     11.538
+    ],
+    [
+     64.219,
+     18.964,
+     69.927,
+     14.255
+    ],
+    [
+     68.72,
+     19.382,
+     72.064,
+     17.097
+    ],
+    [
+     70.365,
+     22.03,
+     73.896,
+     20.047
+    ],
+    [
+     68.933,
+     26.681,
+     75.729,
+     23.752
+    ],
+    [
+     73.214,
+     28.569,
+     77.071,
+     27.333
+    ],
+    [
+     74.202,
+     32.362,
+     78.172,
+     31.56
+    ],
+    [
+     74.795,
+     36.593,
+     78.832,
+     36.274
+    ],
+    [
+     74.78,
+     42.358,
+     78.816,
+     42.698
+    ],
+    [
+     72.925,
+     46.365,
+     78.123,
+     47.449
+    ],
+    [
+     73.151,
+     50.397,
+     77.001,
+     51.656
+    ],
+    [
+     71.933,
+     53.593,
+     75.644,
+     55.216
+    ],
+    [
+     68.967,
+     56.065,
+     73.842,
+     58.821
+    ]
+   ],
+   "width": 0.5,
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "cap": "butt",
+   "alpha": "set"
+  },
+  {
+   "op": "text",
+   "text": "0",
+   "cap": 5,
+   "center": [
+    21.5,
+    60.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   }
+  },
+  {
+   "op": "text",
+   "text": "10",
+   "cap": 5,
+   "center": [
+    16.0,
+    54.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 6
+  },
+  {
+   "op": "text",
+   "text": "20",
+   "cap": 5,
+   "center": [
+    13.5,
+    46.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 7
+  },
+  {
+   "op": "text",
+   "text": "30",
+   "cap": 5,
+   "center": [
+    11.0,
+    37.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 6
+  },
+  {
+   "op": "text",
+   "text": "40",
+   "cap": 5,
+   "center": [
+    13.5,
+    29.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 7
+  },
+  {
+   "op": "text",
+   "text": "50",
+   "cap": 5,
+   "center": [
+    17.5,
+    22.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 7
+  },
+  {
+   "op": "text",
+   "text": "60",
+   "cap": 5,
+   "center": [
+    24.0,
+    16.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 8
+  },
+  {
+   "op": "text",
+   "text": "70",
+   "cap": 5,
+   "center": [
+    31.5,
+    12.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 7
+  },
+  {
+   "op": "text",
+   "text": "80",
+   "cap": 5,
+   "center": [
+    40.0,
+    10.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 8
+  },
+  {
+   "op": "text",
+   "text": "90",
+   "cap": 5,
+   "center": [
+    49.5,
+    11.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 7
+  },
+  {
+   "op": "text",
+   "text": "100",
+   "cap": 5,
+   "center": [
+    58.0,
+    15.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 10
+  },
+  {
+   "op": "text",
+   "text": "110",
+   "cap": 5,
+   "center": [
+    63.5,
+    22.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 9
+  },
+  {
+   "op": "text",
+   "text": "120",
+   "cap": 5,
+   "center": [
+    67.0,
+    30.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 10
+  },
+  {
+   "op": "text",
+   "text": "130",
+   "cap": 5,
+   "center": [
+    68.5,
+    37.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 9
+  },
+  {
+   "op": "text",
+   "text": "140",
+   "cap": 5,
+   "center": [
+    67.0,
+    45.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 10
+  },
+  {
+   "op": "text",
+   "text": "150",
+   "cap": 5,
+   "center": [
+    63.0,
+    52.5
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "alpha": "set",
+   "font": "ArchivoNarrow",
+   "variation": {
+    "Weight": 700
+   },
+   "width": 10
+  }
+ ]
+}

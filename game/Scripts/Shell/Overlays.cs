@@ -607,7 +607,7 @@ public sealed class GraphicsScreen : OverlayScreen
             case GraphicsRow.AntiAliasing: ByteRow(line, "Anti-Aliasing", 0x8, I76.Game.Boot.RenderScale.AntiAliasing); break;   // the original's byte, the port's MSAA: Off, 2x, 4x and 8x
             // the 3D view supersampled at 100, 150 or 200 % of the window, live (the HUD and menus are not scaled)
             case GraphicsRow.RenderScale:
-                Row(line, "Render Scale", () => I76.Game.Boot.RenderScale.Names[Math.Clamp(st.RenderScale, 0, I76.Game.Boot.RenderScale.Names.Length - 1)], () => { st.RenderScale = (st.RenderScale + 1) % I76.Game.Boot.RenderScale.Names.Length; I76.Game.Boot.RenderScale.Apply(st); });
+                Row(line, "Render Scale", () => I76.Game.Boot.RenderScale.Label(st.RenderScale), () => { st.RenderScale = (st.RenderScale + 1) % I76.Game.Boot.RenderScale.Names.Length; I76.Game.Boot.RenderScale.Apply(st); });
                 break;
             // the frame rate limiter and vsync: drawing only, the simulation keeps the Play Options rate; both live
             case GraphicsRow.VSync: Row(line, "VSync", () => st.VSync ? "On" : "Off", () => { st.VSync = !st.VSync; I76.Game.FrameLimiter.Apply(st); }); break;

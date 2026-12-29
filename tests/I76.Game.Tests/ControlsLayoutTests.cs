@@ -56,6 +56,19 @@ public class ControlsLayoutTests
     [Fact]
     public void EveryRowHasARuledRowOfItsOwnAndTheStandingsRowIsHit() => LaidOut(RowH);
 
+    /// <summary>
+    /// An HD menu pack's page 16 has no action names (the game sets them); the Nitro Pack's art prints RANDOM where the base game's
+    /// prints POEM, so on Nitro that row's caption is Random in the same place, sized to Nitro's word.
+    /// </summary>
+    [Fact]
+    public void NitrosPageSetsRandomWhereTheBaseGamesSetsPoem()
+    {
+        var poem = Assert.Single(ControlsScreen.Names, n => n.Text == "Poem");
+        Assert.Equal("Random", ControlsScreen.NitroPoem.Text);
+        Assert.Equal((poem.X, poem.Y), (ControlsScreen.NitroPoem.X, ControlsScreen.NitroPoem.Y));
+        Assert.True(ControlsScreen.NitroPoem.W > poem.W, "RANDOM is the longer word");
+    }
+
     [InstallFact]
     public void TheRowsFitAsTheInstallsFontSpacesThemAndTheWordsFitTheirCells()
     {

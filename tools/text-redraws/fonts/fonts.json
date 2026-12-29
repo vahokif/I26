@@ -1,0 +1,163 @@
+{
+  "Anton": {
+    "name": "Anton",
+    "file": "Anton/Anton-Regular.ttf",
+    "by": "Vernon Adams, The Anton Project Authors",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/anton",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/anton/Anton-Regular.ttf",
+    "sha256": "a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab"
+  },
+  "ArchivoNarrow": {
+    "name": "Archivo Narrow",
+    "file": "ArchivoNarrow/ArchivoNarrow[wght].ttf",
+    "by": "Omnibus-Type, The Archivo Narrow Project Authors",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/archivonarrow",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/archivonarrow/ArchivoNarrow%5Bwght%5D.ttf",
+    "sha256": "adbe027f625c8393ae0f6e174e32e233dda485bc3eda5153ce428275394ef97f"
+  },
+  "Bitter": {
+    "name": "Bitter",
+    "file": "Bitter/Bitter[wght].ttf",
+    "by": "Huerta Tipografica, The Bitter Project Authors",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/bitter",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/bitter/Bitter%5Bwght%5D.ttf",
+    "sha256": "ef2b9a711fb02f1e5823b34da1b7450e0fc76793b7d733a8b41006e24916d4a7"
+  },
+  "Cinzel": {
+    "name": "Cinzel",
+    "file": "Cinzel/Cinzel[wght].ttf",
+    "by": "Natanael Gama, The Cinzel Project Authors",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/cinzel",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/cinzel/Cinzel%5Bwght%5D.ttf",
+    "sha256": "f4d83d34d1f6c741193e4acf4b3dff9531e5a67b6aa65228d00a7db72a4e0f34"
+  },
+  "Comfortaa": {
+    "name": "Comfortaa",
+    "file": "Comfortaa/Comfortaa[wght].ttf",
+    "by": "Johan Aakerlund, The Comfortaa Project Authors",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/comfortaa",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/comfortaa/Comfortaa%5Bwght%5D.ttf",
+    "sha256": "0fc3f45dc48b614db9c39181502544b37217ecbf8bee2fb35886992bc96c5bd3"
+  },
+  "DDINCondensed": {
+    "name": "D-DIN Condensed Bold",
+    "file": "DDINCondensed/D-DINCondensed-Bold.otf",
+    "by": "Datto Inc.",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/amcchord/datto-d-din (Datto's D-DIN, https://www.datto.com/fonts/d-din)",
+    "url": "https://raw.githubusercontent.com/amcchord/datto-d-din/e199c8441e758d6e492cd01ef52c3c67ba4bae26/D-DINCondensed-Bold.otf",
+    "sha256": "872f4fde8b21d5105a83ba13988aa60224eae251b1708dec3062160b72d30736"
+  },
+  "LeagueGothic": {
+    "name": "League Gothic",
+    "file": "LeagueGothic/LeagueGothic[wdth].ttf",
+    "by": "The League of Moveable Type, The League Gothic Project Authors",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/leaguegothic",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/leaguegothic/LeagueGothic%5Bwdth%5D.ttf",
+    "sha256": "3b0e998c9a0034222394ffecdd383e6948259ad037b95555b139a217629ce1d0"
+  },
+  "Lobster": {
+    "name": "Lobster",
+    "file": "Lobster/Lobster-Regular.ttf",
+    "by": "Pablo Impallari, The Lobster Project Authors",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/lobster",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/lobster/Lobster-Regular.ttf",
+    "sha256": "d6568e697fd50cedc0be04d8aae4127fe95add607e7bff954ca88604be80c205"
+  },
+  "MrDafoe": {
+    "name": "Mr Dafoe",
+    "file": "MrDafoe/MrDafoe-Regular.ttf",
+    "by": "Alejandro Paul (Sudtipos)",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/mrdafoe",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/mrdafoe/MrDafoe-Regular.ttf",
+    "sha256": "a42a3c66a709927f358243fdfcbc437bd8eb188e2ee6a680c52f5be12c670fd2"
+  },
+  "PermanentMarker": {
+    "name": "Permanent Marker",
+    "file": "PermanentMarker/PermanentMarker-Regular.ttf",
+    "by": "Font Diner",
+    "license": "Apache 2.0",
+    "source": "https://github.com/google/fonts/tree/main/apache/permanentmarker",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/apache/permanentmarker/PermanentMarker-Regular.ttf",
+    "sha256": "28f82c8a7943cb8e9d599f8554da1d4fc75dbcf69b9885ad6c0611d20c6946c5"
+  },
+  "RussoOne": {
+    "name": "Russo One",
+    "file": "RussoOne/RussoOne-Regular.ttf",
+    "by": "Jovanny Lemonad",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/russoone",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/russoone/RussoOne-Regular.ttf",
+    "sha256": "bc0abcc660bd8b7ad3000ecb2898a27c58a29a50f7ec81652fa12e75148d09df"
+  },
+  "Arimo": {
+    "name": "Arimo",
+    "file": "Arimo/Arimo[wght].ttf",
+    "by": "The Arimo Project Authors (Steve Matteson)",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/arimo",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/arimo/Arimo%5Bwght%5D.ttf",
+    "sha256": "e43898b143ec826ac8cb4034816458a7047fbe0836558de2a1f8c6223ae3e0ca"
+  },
+  "Arial": {
+    "name": "Arial Bold",
+    "file": "arialbd.ttf",
+    "system": true,
+    "by": "Monotype (Robin Nicholas, Patricia Saunders)",
+    "license": "the machine's own copy (Microsoft core fonts), not shipped",
+    "source": "the system's fonts folder"
+  },
+  "LibreCaslonText": {
+    "name": "Libre Caslon Text",
+    "file": "LibreCaslonText/LibreCaslonText[wght].ttf",
+    "by": "The Libre Caslon Text Project Authors (Pablo Impallari, Rodrigo Fuenzalida)",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/librecaslontext",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/librecaslontext/LibreCaslonText%5Bwght%5D.ttf",
+    "sha256": "c11809dbfd5445886293d89b32bfc2584075c80e77750cf1c284113e36b8b3f4"
+  },
+  "AlfaSlabOne": {
+    "name": "Alfa Slab One",
+    "file": "AlfaSlabOne/AlfaSlabOne-Regular.ttf",
+    "by": "JM Sole, The Alfa Slab One Project Authors",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/alfaslabone",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/alfaslabone/AlfaSlabOne-Regular.ttf",
+    "sha256": "28664afa698a3393bd5a29eec750230a0645c5301d62200e5f2d3a027fb2299d"
+  },
+  "Nunito": {
+    "name": "Nunito",
+    "file": "Nunito/Nunito[wght].ttf",
+    "by": "The Nunito Project Authors",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/nunito",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/nunito/Nunito%5Bwght%5D.ttf",
+    "sha256": "bb55a5ca5c2042335b3991af27c4d0705d0ef41cac6164ac737fd8f2a1e85207"
+  },
+  "ArchivoBlack": {
+    "name": "Archivo Black",
+    "file": "ArchivoBlack/ArchivoBlack-Regular.ttf",
+    "by": "The Archivo Black Project Authors (Omnibus-Type)",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/archivoblack",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/archivoblack/ArchivoBlack-Regular.ttf",
+    "sha256": "dd9a89a019b4849f66ab75455fe7bdf931311042cbb0f0f97acc061539703180"
+  },
+  "Overpass": {
+    "name": "Overpass",
+    "file": "Overpass/Overpass[wght].ttf",
+    "by": "The Overpass Project Authors (Red Hat)",
+    "license": "SIL OFL 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/overpass",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/overpass/Overpass%5Bwght%5D.ttf",
+    "sha256": "970717df17a7f9911dee45f60695d05bfa9d745fa0a11fc5c348371fa21f0073"
+  }
+}

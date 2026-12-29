@@ -294,4 +294,49 @@ public class GameplayTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(tried > 0);
         Assert.Empty(dead);
     }
+
+    /// <summary>
+    /// #252: every way a player's helicopter dies tells everyone once, as a car's does: flown into a hill, brought down by a contact,
+    /// destroyed by its own key, shot down.
+    /// </summary>
+    [Theory]
+    [InlineData("hill")]
+    [InlineData("contact")]
+    [InlineData("self")]
+    [InlineData("shot")]
+    public void AHelicoptersDeathIsToldOnce(string how)
+    {
+        if (HostTests.InstallDir is not { } install) return;
+        var host = new MeleeHost(new ServerOptions { Install = install, Arena = "m01", Seed = 7, AllowHidden = true });
+        var seat = host.Join("a", "vuchuey1.vcf", 0);
+        var other = host.Join("b", "vppirna1.vcf", 0);
+        var v = seat.Player.Car;
+        uint t = 1;
+        for (; t <= 100; t++) Send(host, seat, t, new CarInput { Buttons = CarButtons.ThrottleUp });
+        Assert.True((v.Flags & VehicleFlags.Dead) == 0);
+        host.TakeEvents();
+        switch (how)
+        {
+            case "hill": v.Pos = v.Pos with { Y = v.Pos.Y - 200 }; break;
+            case "contact": v.Heli!.Touched = true; break;
+            case "shot":
+                var p = new I76.Sim.Weapons.DamagePacket { Attacker = other.Player.Car, Mask = 2, Kind = I76.Sim.Damage.DamageKind.Round };
+                p.Ch[1] = 100000;
+                host.Setup.Damage.Apply(v, p, System.Numerics.Vector3.Zero);
+                break;
+        }
+        var told = new List<KillEvent>();
+        for (int i = 0; i < 200; i++, t++)
+        {
+            seat.Inputs.Add(new InputMessage(t, [new CarInput { Commands = how == "self" && i == 0 ? CarCommands.SelfDestruct : 0 }]));
+            host.Step();
+            told.AddRange(host.TakeEvents().OfType<KillEvent>());
+        }
+        Assert.True((v.Flags & VehicleFlags.Dead) != 0);
+        var k = Assert.Single(told);
+        Assert.Equal(seat.CarSerial, k.Victim);
+        Assert.Equal(how == "shot" ? other.CarSerial : 0, k.Attacker);
+        Assert.Equal(1, seat.Player.Deaths);
+        Assert.Equal(how == "shot" ? 1 : 0, other.Player.Kills);
+    }
 }

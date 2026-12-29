@@ -337,7 +337,7 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
     private void Destroy(Vehicle v, DeathCause cause)
     {
         if (((uint)v.Flags & 0x8020) != 0) return;
-        if (v.IsHeli) { ShootDown(v); if (IsDead(v)) ReportKill(v, null, cause); return; }
+        if (v.IsHeli) { BringDown(v); ReportKill(v, null, cause); return; }
         if (v.IsEmplacement) return;   // handles types 1 and 9 only: destroy does nothing to a gun
         v.Flags |= VehicleFlags.Dead;
         VehicleSlot(v, null, Vector3.Zero);
@@ -446,7 +446,7 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
             if (h.Hp < p.Ch[i])
             {
                 h.Hp = 0;
-                ShootDown(v);
+                BringDown(v);
                 ReportKill(v, p.Attacker);
                 return;
             }
@@ -455,7 +455,7 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
     }
 
     /// <summary>The kill, inlined in the helicopter's update, the helicopter's damage and the helicopter's kill: falling, turning (0.2, 0, −0.5), an x1_bldx1 where it was.</summary>
-    public void ShootDown(Vehicle v)
+    private void BringDown(Vehicle v)
     {
         v.Flags |= HeliStep.Falling;
         v.AngVel = new Vector3(0.2f, 0, -0.5f);
@@ -463,8 +463,16 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
         Combat.Explode("x1_bldx1", v.Pos.ToVector3(), null, wreck: v);
     }
 
+    /// <summary>A contact brought it down (the helicopter's update): the kill, with no killer.</summary>
+    public void ShootDown(Vehicle v)
+    {
+        BringDown(v);
+        ReportKill(v, null);
+    }
+
     /// <summary>
-    /// The helicopter's crash: it met the ground. Two x1_bldx1 explosions, the
+    /// The helicopter's crash: it met the ground. One that was falling was reported killed as it was brought down; one flown
+    /// into the ground is here (#252: nobody was told). Two x1_bldx1 explosions, the
     /// burnt hull, vexplode.wav, ten chunks; the wreck's collider unlinked.
     /// </summary>
     public void Crash(Vehicle v)
@@ -482,6 +490,7 @@ public sealed partial class DamageModel : IDamageSink, IStepDamage, IHeliDamage
             v.Wreck = true;
             Events.Add(new VehicleWrecked(v));
         }
+        if ((v.Flags & HeliStep.Falling) == 0) ReportKill(v, null);
     }
 
     // ---- IStepDamage ----

@@ -336,7 +336,8 @@ public partial class NetHud : CanvasLayer
                 });
                 if (k.Victim == World.OwnSerial)
                 {
-                    _deadAt = _t;
+                    // (a helicopter shot down is still falling: it is dead when it meets the ground, the event below, #253)
+                    if (World.Own?.Vehicle.IsHeli != true) _deadAt = _t;
                     _killer = (killer, teams && k.Attacker != 0 ? CarTeam(k.Attacker) : 0, k.Attacker == k.Victim);
                 }
                 break;

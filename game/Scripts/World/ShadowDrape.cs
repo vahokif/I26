@@ -15,6 +15,17 @@ public static class ShadowDrape
     public const float MaxRise = 2f;
 
     /// <summary>
+    /// How far a caster's shadow on <paramref name="plane"/> lies from the caster, metres: from its top, <paramref name="halfHeight"/> over its centre,
+    /// along the light to the plane, in steps of 4 (a moving car's stays the same). What the shadow's bounds are grown by.
+    /// </summary>
+    public static float CullMargin(Vector4 plane, Vector3 centre, float halfHeight, Vector3 toLight)
+    {
+        var n = new Vector3(plane.X, plane.Y, plane.Z);
+        float t = (Vector3.Dot(n, centre + new Vector3(0, halfHeight, 0)) - plane.W) / MathF.Max(Vector3.Dot(n, toLight), 0.05f);
+        return MathF.Min(MathF.Ceiling(MathF.Max(t, 0) / 4) * 4, 400);
+    }
+
+    /// <summary>
     /// The plane (normal, n·p = w) through the surface heights 2 units round where the ray from <paramref name="centre"/> away from the light
     /// meets the surface; null if it does not within <see cref="Ray"/>. <paramref name="surface"/> is the height of what stands at (x, z) for a thing at
     /// height y: the terrain, or a drive-on structure (a bridge deck) at or under y. Beside a deck the surface drops to the canyon floor, so the

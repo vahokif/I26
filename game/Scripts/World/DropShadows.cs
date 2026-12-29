@@ -84,6 +84,7 @@ public partial class DropShadows : Node3D
         public Vector4 Plane, Light;
         public float UseGround = -1, AllFaces = -1;
         public bool Visible, LightSet;
+        public float Margin;
     }
     private readonly List<Slot> _slots = [];
 
@@ -259,6 +260,10 @@ public partial class DropShadows : Node3D
                 if (last.AllFaces != allFaces) s.SetInstanceShaderParameter(AllFaces, last.AllFaces = allFaces);
                 if (last.Xf != xf) s.GlobalTransform = last.Xf = xf;
                 if (last.Plane != plane) s.SetInstanceShaderParameter(PlaneName, last.Plane = plane);
+                // the engine leaves out what is off the screen by the caster's own bounds, and a tower's or a balloon's shadow lies far from it:
+                // the shadow went as the camera turned from what cast it (#267)
+                float margin = ShadowDrape.CullMargin(new(plane.X, plane.Y, plane.Z, plane.W), N(centre), (xf * mesh.GetAabb()).Size.Y / 2, N(cl));
+                if (last.Margin != margin) s.ExtraCullMargin = last.Margin = margin;
                 if (!_soft)
                 {
                     var cl4 = new Vector4(cl.X, cl.Y, cl.Z, 1f);

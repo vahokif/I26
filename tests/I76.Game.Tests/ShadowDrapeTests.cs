@@ -219,4 +219,17 @@ public class ShadowDrapeTests(ITestOutputHelper log)
         }
         Assert.Equal(200f, area, 1);
     }
+
+    /// <summary>#267: a tower's shadow reaches as far as the light carries its top, and the bounds it is culled by with it.</summary>
+    [Fact]
+    public void TheCullMarginReachesTheShadowOfTheTop()
+    {
+        var flat = new Vector4(0, 1, 0, 0);
+        var low = Vector3.Normalize(new Vector3(1, 0.5f, 0));
+        // 20 m tall, the sun 26.6 degrees up: its top's shadow is 44.7 m along the light
+        Assert.Equal(48, ShadowDrape.CullMargin(flat, new Vector3(5, 10, 5), 10, low));
+        Assert.InRange(ShadowDrape.CullMargin(flat, new Vector3(0, 0.6f, 0), 0.7f, Vector3.UnitY), 1.3f, 4);
+        Assert.Equal(0, ShadowDrape.CullMargin(flat, new Vector3(0, -3, 0), 1, Vector3.UnitY));
+        Assert.Equal(400, ShadowDrape.CullMargin(flat, new Vector3(0, 500, 0), 1, low));
+    }
 }

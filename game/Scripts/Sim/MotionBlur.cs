@@ -136,7 +136,9 @@ public partial class MotionBlur : Node
         _effect.Enabled = false;
         GetTree().NodeRemoved -= Removed;
         RenderingServer.FramePreDraw -= PreDraw;
-        RenderingServer.CallOnRenderThread(Callable.From(Release));   // the textures and what was made with them (the uniform sets the engine cached)
+        // the readbacks still waiting are answered here and now, while the node they go to is alive (see _measuredTo), then the
+        // textures and what was made with them (the uniform sets the engine cached) are freed
+        RenderingServer.CallOnRenderThread(Callable.From(Release));
     }
 
     // ---- render thread ----
@@ -234,10 +236,12 @@ public partial class MotionBlur : Node
     }
 
     private static readonly byte[] Zero4 = new byte[4];
-    // The readback's answer goes to the node's method, not to a C# lambda. The engine answers a readback a frame or two later,
-    // and the last one asked for is still waiting when the program quits: the engine answers it while it closes the window,
-    // after .NET has shut down, and a lambda called then is a segfault on every exit. The node is freed with the scene tree,
-    // before that, and the engine drops an answer to a freed object.
+    // The readback's answer goes to the node's method. The engine answers a readback a frame or two later, and by then the scene
+    // may have been dropped (the end of the first start's warm-up, a mission left, a new round) or the program be quitting. An
+    // exported engine calls the answer's object without looking whether it still exists (Callable::callp looks only in a debug
+    // build, so the editor never showed it): a null object's method, the end of the process with nothing in the log. A C# lambda
+    // is no way out: at a quit the engine answers while it closes the window, after .NET has shut down. So none is left waiting:
+    // the node, leaving the tree, has them all answered first (Drain).
     private static Callable _measuredTo;
 
     /// <summary>The readback of the frame's longest streak (work pixels).</summary>
@@ -338,11 +342,18 @@ public partial class MotionBlur : Node
         return true;
     }
 
+    /// <summary>
+    /// Every readback asked for so far answered before this returns (render thread): a read that waits for its data makes the engine
+    /// finish all frames in flight, and answer what waits on them, first.
+    /// </summary>
+    private static void Drain(RenderingDevice rd) { if (_gbuf.IsValid) rd.BufferGetData(_gbuf, 0, 4); }
+
     /// <summary>Frees what the effect made; the next mission's first frame makes it again.</summary>
     private static void Release()
     {
         var rd = RenderingServer.GetRenderingDevice();
         if (rd is null) return;
+        Drain(rd);
         foreach (var t in new[] { _packed, _tile, _near, _out, _ubo, _gbuf, _sampler, _linear }) if (t.IsValid) rd.FreeRid(t);
         for (int i = 0; i < _shaders.Length; i++) if (_shaders[i].IsValid) rd.FreeRid(_shaders[i]);   // its pipeline with it
         _packed = _tile = _near = _out = _ubo = _gbuf = _sampler = _linear = default;

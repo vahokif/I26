@@ -97,6 +97,9 @@ Every `I76_*` hook is listed in [docs/dev-hooks.md](docs/dev-hooks.md). Check a 
   RenderingServer-synchronous APIs (`Texture2D.GetImage`, ...) from worker threads while the main thread waits for
   them (it deadlocked a release on the loading screen). Runtime texture compression exists only in editor builds.
   `release.sh` rebuilds the dev assemblies after exporting; a bare export leaves the editor without game classes.
+- **A `Callable` on an object that may be freed first ends an export.** The engine calls it without looking whether the object still
+  exists (`Callable::callp` looks only in debug builds, so the editor never shows it): no crash report, nothing in the log. Signals and
+  deferred calls are safe; an asynchronous readback's answer is not (`MotionBlur.Drain`). Try scene changes in an export, not only the editor.
 - **Linux pads over Bluetooth:** every rumble call is a blocking force-feedback upload; send rumble only on change,
   rate-limited (`ThrottledRumble`). Pad hot-plug can fire repeatedly; keep it cheap.
 - **Shell habits:** `pkill -f PATTERN` can match your own shell; never leave a command waiting on stdin; long runs

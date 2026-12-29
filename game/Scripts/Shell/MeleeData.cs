@@ -86,7 +86,7 @@ public sealed class MeleeData
                 if (vfs.TryRead($"{stem}{v}.vcf") is not { } d) break;
                 var vcf = new Bwd2File(d);
                 if (vcf.VcfcFields() is not { } f) break;
-                names.Add(f.Name);
+                names.Add(VariantFiles.ListedName(names, f.Name));
                 if (v == 1 && vfs.TryRead(f.Vdf) is { } vd && MakeModel(new Bwd2File(vd)) is { Length: > 0 } dn) make = dn;
             }
             if (names.Count == 0) continue;

@@ -17,6 +17,18 @@ public static class VariantFiles
     public static string Sidecar(string stem, int n) => I76.Formats.Imaging.CarSidecar.NameOf(FileName(stem, n));
 
     /// <summary>
+    /// A stock variant's name for the lists: its own, or "Skeeter's Van (2)" where the model has one of that name already. The game's files have
+    /// two such pairs, different cars under one name: Skeeter's Van (an armed one and a bare one) and the Army Chopper (two paints, two guns).
+    /// </summary>
+    public static string ListedName(IReadOnlyList<string> before, string name)
+    {
+        if (!before.Contains(name, StringComparer.OrdinalIgnoreCase)) return name;
+        int k = 2;
+        while (before.Contains($"{name} ({k})", StringComparer.OrdinalIgnoreCase)) k++;
+        return $"{name} ({k})";
+    }
+
+    /// <summary>
     /// Which model of a list (by stem) and which of its <paramref name="counts"/> variants a car file is: <c>&lt;stem&gt;&lt;n&gt;.vcf</c>
     /// in any case, the longest stem that fits (vdillo before vd); null for a name none of the stems make, or a variant past its count.
     /// </summary>

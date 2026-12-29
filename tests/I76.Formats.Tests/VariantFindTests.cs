@@ -48,4 +48,13 @@ public class VariantFindTests
         Assert.Equal((0, 2), VariantFiles.FindFirst(stems, counts, ["vppirna2.vcf", "n01234567vsedan.vcf"], Read));
         Assert.Null(VariantFiles.FindFirst(stems, counts, ["", null, "nothing"], Read));
     }
+
+    /// <summary>#255: two stock cars of one name (Skeeter's Van, the Army Chopper) are told apart in the list.</summary>
+    [Fact]
+    public void ASecondStockVariantOfTheSameNameIsNumbered()
+    {
+        Assert.Equal("Skeeter's Van", VariantFiles.ListedName([], "Skeeter's Van"));
+        Assert.Equal("Skeeter's Van (2)", VariantFiles.ListedName(["Skeeter's Van"], "Skeeter's Van"));
+        Assert.Equal("Skeeter's Van (3)", VariantFiles.ListedName(["Skeeter's Van", "Skeeter's Van (2)"], "Skeeter's Van"));
+    }
 }

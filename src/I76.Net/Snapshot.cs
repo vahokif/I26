@@ -70,6 +70,8 @@ public sealed class CarState
         foreach (var w in v.MiddleWheels) { if (w.Blown) s.Blown |= (byte)(1 << k); k++; }
         // a helicopter has one pool of hit points, in the first zone (its target box's bar reads it)
         if (v.Heli is { } hs) s.Zones[0] = hs.Hp;
+        // so has a gun emplacement
+        else if (v.Emplacement is { } g) s.Zones[0] = g.Hp;
         else if (v.Health is { } h)
         {
             for (int z = 0; z < 4; z++) { s.Zones[z] = h.Armour[z]; s.Zones[5 + z] = h.Chassis[z]; }
@@ -123,6 +125,8 @@ public sealed class CarState
         v.FrontRight.SteerAngle = SteerFront0;
         v.FrontLeft.SteerAngle = SteerFront1;
         if (v.Heli is { } hs) hs.Hp = Zones[0];
+        // (a server from before it was sent says 0 for a gun that still stands: its bar stays as it was)
+        else if (v.Emplacement is { } g) { if (Zones[0] > 0 || (v.Flags & VehicleFlags.Dead) != 0) g.Hp = Zones[0]; }
         else if (v.Health is { } h)
         {
             for (int z = 0; z < 5; z++) { h.ArmourMirror[z] = Zones[z]; h.ChassisMirror[z] = Zones[5 + z]; }

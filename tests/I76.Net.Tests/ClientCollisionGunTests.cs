@@ -19,6 +19,25 @@ public partial class CoopNetTests
         AssertSame(g, hal, $"{o.Name} killed");
     }
 
+    /// <summary>A gun emplacement's hit points reach the clients, so its health bar goes down as it is shot (#282: it stayed white until the gun blew up).</summary>
+    [Fact]
+    public void ADamagedEmplacementsHealthBarGoesDownOnTheClient()
+    {
+        if (HostTests.InstallDir is null) return;
+        var (g, hal) = Joined("t11");
+        using var _ = g;
+        var (id, max) = g.Server.Invoke(h =>
+        {
+            var gun = h.Setup.Statics.Objects.First(x => x.Vehicle?.Emplacement is not null).Vehicle!;
+            gun.Emplacement!.Hp = gun.Emplacement.MaxHp / 4;
+            return (gun.NetId & 0xffffff, gun.Emplacement.MaxHp);
+        });
+        g.Wait(() => hal.Mirror!.Cars.GetValueOrDefault(id)?.Vehicle.Emplacement?.Hp == max / 4, 5000);
+        var seen = hal.Mirror!.Cars[id].Vehicle;
+        Assert.Equal(max / 4, seen.Emplacement!.Hp);
+        Assert.Equal(max / 4 / (float)max, I76.Sim.Damage.HealthGauge.Fraction(seen), 4);
+    }
+
     /// <summary>A player who joins after the damage is done holds the scenery as it now stands (structures, signs, a dead gun).</summary>
     [Fact]
     public void AClientWhoJoinsLateHoldsTheDamagedSceneryToo()

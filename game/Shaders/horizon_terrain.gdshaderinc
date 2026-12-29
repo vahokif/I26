@@ -174,7 +174,13 @@ void fragment() {
 #ifndef HORIZON_RING
 	if (has_ground_tex) flat_col *= mix(vec3(1.0), texture(ground_tex, g_pos.xz / 40.0).rgb / max(ground_color, vec3(0.02)), 1.0 - smoothstep(300.0, 900.0, dist));
 #endif
-	float r = clamp(max(rocky * 1.2, smoothstep(0.18, 0.45, steep)), 0.0, 1.0);
+	float bare = smoothstep(0.18, 0.45, steep);
+#ifndef HORIZON_RING
+	// the map's last cell falls to the plain at 0 (OutsideGround): a step of a few metres there is ground, not a cliff, whose pale rock
+	// drew a line along the map's edge (#290); a high edge keeps its rock
+	bare *= max(smoothstep(4.0, 10.0, from_map), smoothstep(6.0, 14.0, g_pos.y));
+#endif
+	float r = clamp(max(rocky * 1.2, bare), 0.0, 1.0);
 	// talus and sand collect where it flattens
 	r *= smoothstep(0.05, 0.22, steep + rocky * 0.15 + detail * 0.06);
 	vec3 albedo = mix(flat_col, rock, r);

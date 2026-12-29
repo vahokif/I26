@@ -117,9 +117,35 @@ public partial class WreckFire : Node3D
         _age += delta;
         bool carGone = !IsInstanceValid(Car) || !Car.IsInsideTree();
         if (carGone && _gone < 0) _gone = _age;
+        if (!carGone && Away(delta)) return;
         if (!carGone) Follow();
         Apply(delta);
     }
+
+    /// <summary>
+    /// The burning car is suddenly elsewhere: a respawn, whose new car stands at its spawn point a frame or two before the view is told that
+    /// it is renewed and puts the fire out. Until then nothing burns there: the fire laid a puff of black smoke at every respawn (#288).
+    /// </summary>
+    private bool Away(double delta)
+    {
+        var p = Car.Sim.Pos;
+        var at = (p.X, p.Y, p.Z);
+        if (_at is { } was && DrawnJump.InTick(new System.Numerics.Vector3((float)(at.X - was.X), (float)(at.Y - was.Y), (float)(at.Z - was.Z))))
+        {
+            _away = AwayTime;
+            Visible = false;
+            DamageSmoke.Current?.Extinguish(this);
+        }
+        _at = at;
+        if (_away <= 0) return false;
+        _away -= delta;
+        if (_away <= 0) Visible = Car.Modern;   // still a wreck: moved there by something else, it burns on
+        return _away > 0;
+    }
+
+    private const double AwayTime = 0.5;
+    private double _away;
+    private (double X, double Y, double Z)? _at;
 
     private void Apply(double delta = 0)
     {

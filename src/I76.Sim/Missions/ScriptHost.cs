@@ -132,6 +132,12 @@ public sealed partial class ScriptHost : IFsmHost
         if (human && !View.Active && Coop is not null) return;
         if (human) Moved(e);
         var t = target as Entity;
+        // co-op: "the player" of an order along a path is the nearest human, who changes as the cars pass each other. Single player's is
+        // one car all along, so the order is the same one: the path goes on from where it is (T04's racers turned back to their
+        // first point each time, #292)
+        if (order is AiOrder.Evade or AiOrder.Race && e.Order == order && ReferenceEquals(path, e.Path) && t != e.LastTarget && Coop is not null
+            && IsHumanEntity(t) && IsHumanEntity(e.LastTarget))
+            e.LastTarget = t;
         if (order is AiOrder.Goto or AiOrder.Evade or AiOrder.Race) { e.Path = path; e.OrderSpeed = speed; e.Ai.CommandSpeed = speed; }
         if (order == AiOrder.Follow) { e.FollowRef = reference as Entity; e.FireWhileFollowing = followFlag; e.FollowF1 = f1; e.FollowF2 = f2; }
         e.Order = order;

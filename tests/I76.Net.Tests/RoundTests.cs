@@ -144,8 +144,8 @@ public class RoundTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// #109: a player carried into the next round plays it as a fresh join: the car moves on its inputs, its guns fire and count
-    /// down, a death can be answered with a respawn.
+    /// #109: a player carried into the next round by a score limit plays it as a fresh join: the car moves on its inputs, its guns fire
+    /// and count down, a death can be answered with a respawn, whatever of the old round's inputs comes late.
     /// </summary>
     [Fact]
     public void ThePlayerCarriedIntoTheNextRoundDrivesFiresAndRespawns()
@@ -166,6 +166,11 @@ public class RoundTests(ITestOutputHelper output)
         Assert.True(Wait(() => a.State == ClientState.Joined));
         server.Invoke(h => typeof(MeleePlayer).GetProperty("Score")!.SetValue(h.Seats.Single().Player, 1234));
         Assert.True(Wait(() => a.Rounds == 1 && a.State == ClientState.Joined && a.Accept is { Arena: "m05" }, 30000));
+        // an input of the round before still on its way when the seat was dealt: taken, its tick (far past the new round's first) had every
+        // input after it thrown away as old, so the car did not move, fire or come back
+        var late = new NetWriter();
+        new InputMessage(5000, [new CarInput { Buttons = CarButtons.Fire }]).Write(late);
+        a.SendRaw(late.Span, LiteNetLib.DeliveryMethod.ReliableOrdered);
         Vehicle Car() => server.Invoke(h => h.Seats.Single().Player.Car);
         int Ammo() => server.Invoke(h => h.Seats.Single().Player.Car.Armory!.Weapons.Sum(w => w.Ammo));
         void Drive(CarInput input, int ms)

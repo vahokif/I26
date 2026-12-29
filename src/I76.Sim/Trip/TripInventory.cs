@@ -242,7 +242,21 @@ public sealed class TripInventory
         Install(slot, picked, catalogue: true);
         if (mate < 0 || mate == slot) return;
         if (InSlot(mate) is { } other && other.Part.Id == picked.Part.Id) return;
-        Install(mate, new PartNode(picked.Part, picked.Health, PartState.Van), catalogue: true);
+        Install(mate, new PartNode(picked.Part, picked.Health, PartState.Van) { Exact = picked.Exact }, catalogue: true);
+    }
+
+    private IEnumerable<int> TyreSlots => Enumerable.Range(0, Slots.Count).Where(i => Slots[i].Type == 5);
+
+    /// <summary>The style (<see cref="WheelStyles"/>) of the car's first wheel, or null for a car without any.</summary>
+    public string? WheelStyle => TyreSlots.Select(InSlot).FirstOrDefault(n => n is { Part.IsEmpty: false }) is { } w ? WheelStyles.Family(w.Part.Stem) : null;
+
+    /// <summary>Every wheel of the car in this style, each in the size it has or the style's nearest, as the 3D garage's picks are written (<see cref="PartNode.Exact"/>).</summary>
+    public void SetWheelStyle(PartsDatabase db, string family)
+    {
+        var all = db.Parts.Where(p => p.Type == 5 && !p.IsEmpty).ToList();
+        foreach (int s in TyreSlots.ToList())
+            if (InSlot(s) is { Part.IsEmpty: false } old && WheelStyles.Pick(all, family, WheelStyles.SizeOf(old.Part.Stem), out _) is { } w)
+                Install(s, new PartNode(w, w.MaxHp, PartState.Van) { Exact = true }, catalogue: true);
     }
 
     /// <summary>

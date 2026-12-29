@@ -636,6 +636,7 @@ public sealed class GarageScreen : GarageBase, IChassisForm
             else if (In(m, ColourR)) { Click(); ColourPicker(); }
             else if (HandOffered && In(m, HandR)) { Click(); HandPicker(); }
             else if (In(m, FinishR)) { Click(); FinishPicker(); }
+            else if (Inv.WheelStyle is not null && In(m, WheelsR)) { Click(); WheelPicker(); }
         }
         else if (In(m, RepairR)) { Click(); RepairClick(m); }
         else if (In(m, DefenseR)) { Click(); if (Defense(m)) { _hold.Begin(0); _repeatAtMouse = m; } }
@@ -707,6 +708,7 @@ public sealed class GarageScreen : GarageBase, IChassisForm
             }
             l.Add(PadRegion.Of((185, 246, 422, 435)));
             if (Melee is not null) l.AddRange([PadRegion.Of(CancelR), PadRegion.Of(CatalogR), PadRegion.Of(RenameR), PadRegion.Of(DoneR), PadRegion.Of(PaintR), PadRegion.Of(ColourR), PadRegion.Of(FinishR)]);
+            if (Melee is not null && Inv.WheelStyle is not null) l.Add(PadRegion.Of(WheelsR));
             if (HandOffered) l.Add(PadRegion.Of(HandR));
             else l.AddRange([PadRegion.Of(SalvageR), PadRegion.Of(DoneR), PadRegion.Of(BookmarkR)]);
             return l;
@@ -719,7 +721,10 @@ public sealed class GarageScreen : GarageBase, IChassisForm
         if (row < 0 || row >= _parts.Count || m.X <= 251 || _parts[row] < 0) return;
         int type = row < 3 ? new[] { 2, 3, 4 }[row] : 5;
         var list = Candidates(type);
-        if (Melee is not null && type == 5) list = [.. list.Where(n => TyreOfAxle(n.Part.Stem, row < 5 ? 0 : 2))];
+        // the wheels in another style (WHEELS): that style's sizes, written as its files
+        string? styled = type == 5 && Node(_parts[row]) is { Exact: true } worn ? WheelStyles.Family(worn.Part.Stem) : null;
+        if (Melee is not null && type == 5) list = [.. list.Where(n => styled is not null ? WheelStyles.Family(n.Part.Stem) == styled : TyreOfAxle(n.Part.Stem, row < 5 ? 0 : 2))];
+        if (styled is not null) foreach (var n in list) n.Exact = true;
         var pick = row switch
         {
             0 => Fixed(0, 172, (13, 158, 29, 96), (88, 158, 110, 125), list),
@@ -820,8 +825,8 @@ public sealed class GarageScreen : GarageBase, IChassisForm
 
     // ---- I26's respray on the original's form (#205): the colour and the finish the 3D garage's RESPRAY sets, written as it writes them ----
 
-    /// <summary>The two rows' hit boxes, stacked on the total weight box (448..631, 418..439), 24 px wider to the left for the colours' names.</summary>
-    private static readonly (int, int, int, int) ColourR = (424, 630, 378, 398), FinishR = (424, 630, 398, 418);
+    /// <summary>The rows' hit boxes (WHEELS over the respray's two, #315), stacked on the total weight box (448..631, 418..439), 24 px wider to the left for the colours' names.</summary>
+    private static readonly (int, int, int, int) WheelsR = (424, 630, 358, 378), ColourR = (424, 630, 378, 398), FinishR = (424, 630, 398, 418);
 
     private static Color SwatchOf(PaintColour c) => Color.Color8(c.R, c.G, c.B);
 
@@ -841,11 +846,11 @@ public sealed class GarageScreen : GarageBase, IChassisForm
         var like = _weightLabel;
         // the weight box's top rule carried out to the wider boxes' left edge
         Frame.CopyBackground(448, 418, 24, 1, 424, 418);
-        string[] labels = ["colour:", "finish:"];
-        string[] values = [CarPaints.NameOf(_colours?.Primary), (_colours?.Finish ?? PaintFinish.Gloss).ToString()];
-        for (int k = 0; k < 2; k++)
+        string[] labels = ["colour:", "finish:", "wheels:"];
+        string[] values = [CarPaints.NameOf(_colours?.Primary), (_colours?.Finish ?? PaintFinish.Gloss).ToString(), Inv.WheelStyle is { } style ? WheelStyles.NameOf(style) : ""];
+        for (int k = 0; k < (Inv.WheelStyle is null ? 2 : 3); k++)
         {
-            int top = (k == 0 ? ColourR : FinishR).Item3, vx = 474;
+            int top = (k == 0 ? ColourR : k == 1 ? FinishR : WheelsR).Item3, vx = 474;
             Frame.CopyBackground(448, 418, 182, 1, 448, top);
             Frame.CopyBackground(448, 418, 24, 1, 424, top);
             Frame.CopyBackground(448, 419, 2, 19, 424, top + 1);
@@ -888,6 +893,25 @@ public sealed class GarageScreen : GarageBase, IChassisForm
         {
             Title = "FINISH", Rows = [.. all.Select(f => (f.ToString(), (Color?)null))], Owner = this,
             Picked = i => SetColours(ChassisRules.WithFinish(_colours, all[i])),
+        });
+    }
+
+    /// <summary>
+    /// WHEELS (the port's, #315): any car's wheel style for all of this one's wheels, each keeping its size, as the 3D garage's WHEELS
+    /// fits them an axle at a time. The original's form has only the sizes of the car's own style (the tyre rows).
+    /// </summary>
+    private void WheelPicker()
+    {
+        var styles = WheelStyles.Families(Shell.Parts.Parts.Where(p => p.Type == 5 && !p.IsEmpty).OrderBy(p => p.Stem, StringComparer.OrdinalIgnoreCase));
+        _swatches?.Set([], false);
+        Shell.Modal(new PaintListPicker
+        {
+            Title = "WHEELS", Rows = [.. styles.Select(f => (WheelStyles.NameOf(f), (Color?)null))], Owner = this,
+            Picked = i =>
+            {
+                if (styles[i] != Inv.WheelStyle) { Inv.SetWheelStyle(Shell.Parts, styles[i]); _changed = true; }
+                Repaint();
+            },
         });
     }
 

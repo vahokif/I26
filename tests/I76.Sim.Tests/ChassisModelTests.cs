@@ -114,6 +114,26 @@ public class ChassisModelTests
         Assert.Equal(plain, m.VariantFile());
     }
 
+    /// <summary>#315: the 2D form's WHEELS writes the file the 3D garage's style picks write on every axle; a size picked after it stays in the style.</summary>
+    [Fact]
+    public void AWheelStyleOnTheFormIsTheOneTheGarageFits()
+    {
+        if (Open() is not var (vfs, db)) return;
+        var m = new ChassisModel(Stock(vfs, "vppirna1.vcf"), db, vfs, false, false);
+        var inv = TripInventory.FromCar(Stock(vfs, "vppirna1.vcf"), db, vfs);
+        Assert.Equal(WheelStyles.Family(m.WheelStem(Axle.Front)!), inv.WheelStyle);
+        inv.SetWheelStyle(db, "wauto_6");
+        foreach (var a in new[] { Axle.Front, Axle.Rear })
+            m.FitAxle(a, WheelStyles.Pick(m.AllWheels(), "wauto_6", WheelStyles.SizeOf(m.WheelStem(a)!), out _)!);
+        Assert.Equal("wauto_6", inv.WheelStyle);
+        Assert.Equal(m.VariantFile(), inv.ToCar().ToVcf());
+        var big = Part(db, "wauto_6d.wdf");
+        var front = Enumerable.Range(0, inv.Slots.Count).Where(i => inv.Slots[i].Label is "WHL FR" or "WHL FL").ToList();
+        inv.InstallAxle(front[0], front[1], new PartNode(big, big.MaxHp, PartState.Van) { Exact = true });
+        Assert.All(front, s => Assert.True(inv.InSlot(s)!.Exact));
+        Assert.Equal("wauto_6d.wdf", inv.ToCar().Wdf[0], ignoreCase: true);
+    }
+
     [Fact]
     public void AnyCarsWheelsGoOnEitherAxleAndStayInTheFile()
     {

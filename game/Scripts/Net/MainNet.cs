@@ -874,9 +874,10 @@ public partial class Main
         var own = _netWorld?.Own?.Info.Def;
         var screen = new I76.Game.Shell.ReconfigureScreen
         {
-            // the car Reconfigure last got taken, else the one the player is in (the server's, else the launch's)
+            // the car Reconfigure last got taken, else the one the player is in: the server's word for it, else (a variant of the
+            // player's own is served under a name of the server's) the file it was joined with
             Model = -1, Variant = 1,
-            CarFile = _reconfigPick ?? own ?? _launch?.Car ?? _opt.Car,
+            Cars = [_reconfigPick, own, _launch?.Car, _opt.Car],
             FallbackModel = _launch?.ModelIndex ?? -1,
             Send = (car, config) =>
             {
@@ -885,7 +886,7 @@ public partial class Main
                 client.SendReconfigure(car, config, PaintBytes(car));
             },
         };
-        NetLog.Print($"network: reconfigure: open on {screen.CarFile}");
+        NetLog.Print($"network: reconfigure: open on {string.Join(", ", screen.Cars.Where(c => c is not null).Distinct())}");
         _reconfigScreen = screen;
         _reconfig = new I76.Game.Shell.Shell
         {

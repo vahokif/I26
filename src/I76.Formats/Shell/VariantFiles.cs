@@ -38,6 +38,25 @@ public static class VariantFiles
     }
 
     /// <summary>
+    /// The first of <paramref name="cars"/> the list has, by its file name or, for a name that says nothing (a network game serves a player's
+    /// own variant as n&lt;hash&gt;&lt;stem&gt;.vcf), by <paramref name="read"/> giving the same file for it as for one of the list's variants.
+    /// </summary>
+    public static (int Model, int Variant)? FindFirst(IReadOnlyList<string> stems, IReadOnlyList<int> counts, IEnumerable<string?> cars, Func<string, byte[]?> read)
+    {
+        foreach (var car in cars)
+        {
+            if (string.IsNullOrEmpty(car)) continue;
+            if (Find(stems, counts, car) is { } named) return named;
+            if (!car.EndsWith(".vcf", StringComparison.OrdinalIgnoreCase) || read(car) is not { Length: > 0 } file) continue;
+            // the newest first: a variant saved over a copy of another is the one the player made last
+            for (int m = 0; m < stems.Count && m < counts.Count; m++)
+                for (int v = counts[m]; v >= 1; v--)
+                    if (read(FileName(stems[m], v)) is { } own && own.AsSpan().SequenceEqual(file)) return (m, v);
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Deletes variant <paramref name="n"/> (1-based) of <paramref name="count"/> and shifts n+1..count down one, in
     /// <paramref name="dir"/>. <paramref name="stock"/> is the model's built-in count.
     /// </summary>

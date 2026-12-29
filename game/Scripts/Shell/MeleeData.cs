@@ -184,6 +184,10 @@ public sealed class MeleeData
     public (int Model, int Variant)? Find(string vcf) =>
         VariantFiles.Find(Models.Select(m => m.Stem).ToList(), Models.Select(m => m.Variants.Count).ToList(), vcf);
 
+    /// <summary>The first of these car files the list has, by name or by content (a car a network game serves; <see cref="VariantFiles.FindFirst"/>).</summary>
+    public (int Model, int Variant)? FindFirst(IEnumerable<string?> cars) =>
+        VariantFiles.FindFirst(Models.Select(m => m.Stem).ToList(), Models.Select(m => m.Variants.Count).ToList(), cars, f => _vfs.TryRead(f));
+
     /// <summary>A car file's model (vppirna2.vcf → its MAKE / MODEL), or null for a file of no model on the list.</summary>
     public string? MakeModelOf(string vcf)
     {

@@ -30,4 +30,22 @@ public class VariantFindTests
     [InlineData("")]
     [InlineData("vcgcour99999999999.vcf")]
     public void Anything_else_is_none(string file) => Assert.Null(VariantFiles.Find(Stems, Counts, file));
+
+    /// <summary>#258: a player's own variant is served in a network game under a name of the server's; the car is found by its file, else by the next name.</summary>
+    [Fact]
+    public void AServedVariantIsFoundByItsContent()
+    {
+        string[] stems = ["vppirna", "vsedan"];
+        int[] counts = [2, 3];
+        var files = new Dictionary<string, byte[]>
+        {
+            ["vppirna1.vcf"] = [1], ["vppirna2.vcf"] = [2], ["vsedan1.vcf"] = [3], ["vsedan2.vcf"] = [4], ["vsedan3.vcf"] = [5],
+            ["n01234567vsedan.vcf"] = [5], ["n89abcdefvsedan.vcf"] = [9],
+        };
+        byte[]? Read(string f) => files.GetValueOrDefault(f);
+        Assert.Equal((1, 3), VariantFiles.FindFirst(stems, counts, [null, "n01234567vsedan.vcf", "vppirna1.vcf"], Read));
+        Assert.Equal((1, 2), VariantFiles.FindFirst(stems, counts, ["n89abcdefvsedan.vcf", "vsedan2.vcf"], Read));       // changed by the server: the file it was joined with
+        Assert.Equal((0, 2), VariantFiles.FindFirst(stems, counts, ["vppirna2.vcf", "n01234567vsedan.vcf"], Read));
+        Assert.Null(VariantFiles.FindFirst(stems, counts, ["", null, "nothing"], Read));
+    }
 }

@@ -12,11 +12,12 @@ namespace I76.Game.Shell;
 /// </summary>
 public sealed class ReconfigureScreen : ShellScreen
 {
-    /// <summary>The model and variant on show; a model of −1 is found from <see cref="CarFile"/> (the car the player has).</summary>
+    /// <summary>The model and variant on show; a model of −1 is found from <see cref="Cars"/> (the car the player has).</summary>
     public required int Model { get; set; }
     public required int Variant { get; set; }
-    public string? CarFile { get; init; }
-    /// <summary>The model to show when <see cref="CarFile"/> is none of the lists' (the launch's model index), or −1.</summary>
+    /// <summary>The car files that say which car the player has, the best first: the first the lists have is shown.</summary>
+    public IReadOnlyList<string?> Cars { get; init; } = [];
+    /// <summary>The model to show when <see cref="Cars"/> are none of the lists' (the launch's model index), or −1.</summary>
     public int FallbackModel { get; init; } = -1;
     /// <summary>Sends the car (its file, and its .vcf when this install's own variant: as a join's configuration).</summary>
     public required Action<string, byte[]?> Send { get; init; }
@@ -41,7 +42,7 @@ public sealed class ReconfigureScreen : ShellScreen
         _data = Shell.Melee;
         if (Model < 0)
         {
-            if (CarFile is { } car && _data.Find(car) is var (fm, fv)) (Model, Variant) = (fm, fv);
+            if (_data.FindFirst(Cars) is var (fm, fv)) (Model, Variant) = (fm, fv);
             else (Model, Variant) = (FallbackModel, 1);
         }
         if (_data.Models.Count == 0) { Shell.Options(); return; }   // no cars at all: nothing to pick from

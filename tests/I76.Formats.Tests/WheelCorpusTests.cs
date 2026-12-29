@@ -10,7 +10,6 @@ namespace I76.Formats.Tests;
 /// Every .vcf of the base game and the Nitro Pack: the wheels the port builds are the wheels the file names, slot by slot
 /// (the VCFC front axle -> WLOC 0/1, middle -> 2/3, rear -> 4/5; "null" is no axle), on the side the WLOC says.
 /// </summary>
-[Collection("AddonFiles")]
 public class WheelCorpusTests
 {
     private static IEnumerable<AssetVfs> Installs()

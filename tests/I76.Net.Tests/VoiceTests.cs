@@ -421,7 +421,7 @@ public class VoiceTests(ITestOutputHelper output)
             Assert.Null(server.CbMute("AN", true));
             Assert.Contains("already muted", server.CbMute("ann", true));
             Assert.Equal(["Ann"], server.CbMuted);
-            Pump(cs, 2000, () => cs[0].CbMuted && Told(cs[1], "Ann muted for everyone"));
+            Pump(cs, 2000, () => cs[0].CbMuted && cs.All(c => Told(c, "Ann muted for everyone")));
             Assert.True(cs[0].CbMuted);                                                // the muted player is told
             Assert.False(cs[1].CbMuted);
             Assert.True(Told(cs[0], "Ann muted for everyone") && Told(cs[1], "Ann muted for everyone") && Told(cs[2], "Ann muted for everyone"));   // and so is everybody, the muted player too

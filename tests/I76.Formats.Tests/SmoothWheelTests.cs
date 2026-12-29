@@ -9,7 +9,6 @@ namespace I76.Formats.Tests;
 /// game and the Nitro Pack: about the same hub, no larger than the original reaches, and its rim on the texture's
 /// own tyre.
 /// </summary>
-[Collection("AddonFiles")]
 public class SmoothWheelTests
 {
     private static IEnumerable<AssetVfs> Installs()

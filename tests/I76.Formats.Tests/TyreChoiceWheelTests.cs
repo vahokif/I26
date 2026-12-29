@@ -8,6 +8,13 @@ using Xunit;
 namespace I76.Formats.Tests;
 
 /// <summary>
+/// The tests that put a scratch car into the process-wide AssetVfs.Addon run when nothing else does: a test that lists the
+/// install's files beside them saw the car and read it after it was taken away again (FileNotFoundException: zztyre.vcf).
+/// </summary>
+[CollectionDefinition("AddonFiles", DisableParallelization = true)]
+public class AddonFilesCollection;
+
+/// <summary>
 /// Tester: "when you choose the wheels some cars get another car's wheel models". The garage rewrites the first seven characters
 /// of a tyre part's stem to the car's own wheel stem, so any tyre picked on any car is that car's wheel model
 /// in the size picked. Every stock car of both installs, every tyre part in the install, every tyre slot.

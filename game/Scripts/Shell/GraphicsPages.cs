@@ -7,6 +7,8 @@ public enum GraphicsRow
     Look1997, AntiAliasing, RenderScale, VSync, MaxFps, Renderer, LogFile, HdMenuArt,
     HdTextures, Vegetation, Clouds, CloudShadows, TyreDust,
     FieldOfView, CarInteriors, Garage3D,
+    /// <summary>The modern look's drawn gunsight ring and dash lamps (ReticleArt, DashLight): off, the original's sprite and needles.</summary>
+    Gunsight, DashLamps,
     PaletteGrade, CrashBlur, MotionBlur,
     /// <summary>The preset over the costly rows (QualityPreset): nothing of its own, read back from the rows.</summary>
     Quality,
@@ -39,7 +41,7 @@ public static class GraphicsPages
         [GraphicsRow.Look1997, GraphicsRow.Quality],
         [GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt],
         [GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.TyreDust, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
-        [GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
+        [GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.Gunsight, GraphicsRow.DashLamps, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
         [GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur],
     ];
 
@@ -147,6 +149,8 @@ public static class GraphicsPages
             case GraphicsRow.FieldOfView: t.FieldOfView = f.FieldOfView; break;
             case GraphicsRow.CarInteriors: t.CarInteriors = f.CarInteriors; break;
             case GraphicsRow.Garage3D: t.Garage3D = f.Garage3D; break;
+            case GraphicsRow.Gunsight: t.CrosshairDrawn = f.CrosshairDrawn; break;
+            case GraphicsRow.DashLamps: t.DashLight = f.DashLight; break;
             case GraphicsRow.PaletteGrade: t.PaletteGrade = f.PaletteGrade; break;
             case GraphicsRow.CrashBlur: t.CrashBlur = f.CrashBlur; break;
             case GraphicsRow.MotionBlur: t.MotionBlur = f.MotionBlur; break;

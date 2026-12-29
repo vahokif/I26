@@ -35,6 +35,8 @@ public class GraphicsPagesTests
         GraphicsRow.TyreDust => s.TyreDust,
         GraphicsRow.FieldOfView => s.FieldOfView,
         GraphicsRow.CarInteriors => s.CarInteriors,
+        GraphicsRow.Gunsight => s.CrosshairDrawn,
+        GraphicsRow.DashLamps => s.DashLight,
         GraphicsRow.Garage3D => s.Garage3D,
         GraphicsRow.PaletteGrade => s.PaletteGrade,
         GraphicsRow.CrashBlur => s.CrashBlur,
@@ -96,7 +98,7 @@ public class GraphicsPagesTests
             GraphicsPages.Rows[GraphicsPages.Display]);
         Assert.Equal([GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.TyreDust, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
             GraphicsPages.Rows[GraphicsPages.World]);
-        Assert.Equal([GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
+        Assert.Equal([GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.Gunsight, GraphicsRow.DashLamps, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
             GraphicsPages.Rows[GraphicsPages.CarCockpit]);
         Assert.Equal([GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur], GraphicsPages.Rows[GraphicsPages.Effects]);
     }

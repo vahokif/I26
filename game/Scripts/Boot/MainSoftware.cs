@@ -42,10 +42,23 @@ public partial class Main
         // Motion Blur: the modern look's (the node leaves the 1997 look alone); I76_MOTION_BLUR=0/1 overrides
         I76.Game.Sim.MotionBlur.Setting = EnvSwitch("I76_MOTION_BLUR") ?? s.MotionBlur;
         ApplyClouds(s);   // MainClouds.cs
-        if (_software is null || _cardRamp is null) return;
+        if (_software is null || _cardRamp is null) { ApplyHudTone(s.Graphics[0xc]); return; }
         bool sw = EnvSwitch("I76_SOFTWARE") ?? s.SoftwareRenderer, grade = EnvSwitch("I76_PALETTE_GRADE") ?? s.PaletteGrade;
         int level = s.Graphics[0xc];
         _software.Apply(_mode1997, sw, grade, _cardRamp, _sky1997, _builder?.SkyTexture, _env1997, CardCurve(level), level);
+        ApplyHudTone(level);   // the HUD through the display the look now has
+    }
+
+    /// <summary>
+    /// The HUD's colours through the view's display (HudTone): the 2D overlays as the 3D dash's art shows, through Filmic and the
+    /// brightness adjustment in the modern look, the 3D card's curve or the software renderer's palette curve in the 1997 look, at
+    /// Monitor Brightness <paramref name="level"/>.
+    /// </summary>
+    private void ApplyHudTone(int level)
+    {
+        var d = !_mode1997 ? I76.Formats.Imaging.HudTone.Display.Modern
+            : SoftwareLook.Active ? I76.Formats.Imaging.HudTone.Display.Software1997 : I76.Formats.Imaging.HudTone.Display.Card1997;
+        I76.Game.Ui.HudToneMaterial.Set(I76.Formats.Imaging.HudTone.Table(d, level, ModernBrightness(level)));
     }
 
     private System.Numerics.Vector2 _bandAt = new(float.NaN, float.NaN);

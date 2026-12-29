@@ -30,6 +30,9 @@ public static class ObjectLight
         }
     }
 
+    /// <summary>The value last set for <paramref name="name"/> through <see cref="Set"/>, if any (a log's read: the engine's own getter is the editor's).</summary>
+    public static bool TryGet(string name, out Variant value) => Held.TryGetValue(name, out value);
+
     /// <summary>Every global as the last mission setting set it again; those never set are left as the garage had them.</summary>
     public static void Reapply()
     {

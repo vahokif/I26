@@ -21,6 +21,10 @@ global uniform vec2 i76_fade;
 global uniform bool i76_night;
 global uniform int i76_night_light_count;
 global uniform sampler2D i76_night_lights : filter_nearest;
+// the modern look's dash lamps (DashLight, off by default): the needles show their own colour, warmed, at this share of it
+global uniform float i76_dash_light;
+const vec3 DASH_LAMP = vec3(1.14, 0.98, 0.80);   // a 12 V instrument bulb's warm white, at unit luminance
+uniform bool dash_lamp = false;
 // the modern look's night: the headlamps nearest the eye, for the road signs' retroreflection (RetroLamps.cs): column i of
 // i76_retro_at a lamp's position (global) and its strength, of i76_retro_aim its beam's axis and the cosine of the beam's edge
 global uniform int i76_retro_count;
@@ -757,6 +761,7 @@ void fragment() {
 	CLEARCOAT *= polish;
 	EMISSION += i76_cloud_fill_back(cloud, METALLIC) * ALBEDO;
 	ALBEDO *= cloud;
+	if (dash_lamp) EMISSION += c.rgb * DASH_LAMP * i76_dash_light;
 #endif
 #ifdef TRANSLUCENT
 	ALPHA = opacity;

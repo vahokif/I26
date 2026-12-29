@@ -177,6 +177,18 @@ i76_night_lights={
 "type": "sampler2D",
 "value": ""
 }
+i76_dash_light={
+"type": "float",
+"value": 0.0
+}
+i76_hud_tone={
+"type": "sampler2D",
+"value": ""
+}
+i76_hud_tone_on={
+"type": "bool",
+"value": false
+}
 i76_retro_count={
 "type": "int",
 "value": 0

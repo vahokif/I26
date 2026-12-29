@@ -239,6 +239,11 @@ public sealed class PlayOptionsScreen : ScrollingOverlayScreen
     }
     private static readonly string[] Levels = ["Wimp", "Champion", "Badass"];
     /// <summary>The choice after the current one for a Chase HUD row (1/4, 1/2, 1/1, then round again), and its label.</summary>
+    private (I76.Game.HeadTrackMode Mode, float Sens, int Reach, I76.Game.HeadTrackCentre Centre, bool Auto) _head;
+    private I76.Game.OpenTrackState _otState;
+    private string _otProfile = "";
+    /// <summary>The next of a row's steps over <paramref name="now"/>, past the last back to the first.</summary>
+    private static T Next<T>(T[] steps, T now) where T : IComparable<T> => Array.FindIndex(steps, v => v.CompareTo(now) > 0) is var i and >= 0 ? steps[i] : steps[0];
     private static int NextHudRow(int choice) => (I76.Sim.Views.HudScale.Clamp(choice) + 1) % I76.Sim.Views.HudScale.Fractions.Length;
     private static string HudRowName(int choice) => I76.Sim.Views.HudScale.Names[I76.Sim.Views.HudScale.Clamp(choice)];
     /// <summary>The list slots that are check rows (the others a value): their line gets the sheet's check box.</summary>
@@ -258,6 +263,7 @@ public sealed class PlayOptionsScreen : ScrollingOverlayScreen
         "Hidden Wpns & Cars", "Modern Physics", "Simulation Rate", "Checkpoints", "Force Feedback", "Auto Reverse", "Map Downloads",
         "Unlim. Turrets", "CB Voice", "Check for Updates", "Chase Crosshair", "Rumble", "Rumble Strength", "Load During Briefing",
         "Turrets", "Keyboard Steering Assist", SkipIntroRow, HudPositionRow, HudTopPartRow, HudBottomPartRow, SmoothTerrainRow,
+        "Head Tracking", "Head Track Sens.", "Head Track Reach", "Head Track Centre", "Opentrack", "Opentrack Auto", "Opentrack Profile",
     ];
     /// <summary>
     /// The port's Smooth Terrain row (<see cref="ShellSettings.SmoothTerrain"/>): smoother cliffs and ground, and the cars drive on them:
@@ -374,6 +380,25 @@ public sealed class PlayOptionsScreen : ScrollingOverlayScreen
         // Smooth Terrain (docs/deviations.md): the modern look draws the smoothed terrain and the cars drive and collide on it, cliffs
         // and all, not the original's stepped heightfield; from the next mission start, in either look; a network game plays the host's
         Toggle(PortRows[20], () => s.SmoothTerrain, () => s.SmoothTerrain = !s.SmoothTerrain);
+        // Head Tracking (opentrack's UDP or FreeTrack output, docs/playing.md): Off / Analog / Digital, its sensitivity, how far round
+        // the view goes at the full head turn, and the still zone round straight ahead; each click applies at once
+        _head = (s.HeadTrack, s.HeadTrackSensitivity, s.HeadTrackReach, s.HeadTrackCentre, s.OpenTrackAuto);
+        _otState = I76.Game.OpenTrackLauncher.State(s);
+        _otProfile = I76.Game.OpenTrackLauncher.SetupLabel(s);
+        Step(PortRows[21], () => { s.HeadTrack = (I76.Game.HeadTrackMode)(((int)s.HeadTrack + 1) % 3); I76.Game.HeadTracker.Apply(s); }, () => s.HeadTrack.ToString());
+        Step(PortRows[22], () => { s.HeadTrackSensitivity = Next(I76.Game.HeadLook.Sensitivities, s.HeadTrackSensitivity + 0.01f); I76.Game.HeadTracker.Apply(s); },
+            () => s.HeadTrackSensitivity.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+        Step(PortRows[23], () => { s.HeadTrackReach = Next(I76.Game.HeadLook.Reaches, s.HeadTrackReach); I76.Game.HeadTracker.Apply(s); }, () => s.HeadTrackReach.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Step(PortRows[24], () => { s.HeadTrackCentre = (I76.Game.HeadTrackCentre)(((int)s.HeadTrackCentre + 1) % 4); I76.Game.HeadTracker.Apply(s); }, () => s.HeadTrackCentre.ToString());
+        // Opentrack: whether it runs (a click starts it, in the tray); Opentrack Auto: the game's start starts it when Head Tracking is on;
+        // Opentrack Profile: a click writes opentrack's I26 profile (webcam tracker, UDP to this machine) and its Game detection entry
+        Step(PortRows[25], () => { if (_otState == I76.Game.OpenTrackState.Stopped && I76.Game.OpenTrackLauncher.Start(s)) _otState = I76.Game.OpenTrackState.Running; }, () => I76.Game.OpenTrack.Label(_otState));
+        Toggle(PortRows[26], () => s.OpenTrackAuto, () =>
+        {
+            s.OpenTrackAuto = !s.OpenTrackAuto;
+            if (s.OpenTrackAuto && s.HeadTrack != I76.Game.HeadTrackMode.Off && _otState == I76.Game.OpenTrackState.Stopped && I76.Game.OpenTrackLauncher.Start(s)) _otState = I76.Game.OpenTrackState.Running;
+        });
+        Step(PortRows[27], () => _otProfile = I76.Game.OpenTrack.Label(I76.Game.OpenTrackLauncher.WriteProfile(s)), () => _otProfile);
         Add(350, 438, "Done", Done, Small);
         Add(402, 438, "Cancel", Cancel, Small);
     }
@@ -417,6 +442,8 @@ public sealed class PlayOptionsScreen : ScrollingOverlayScreen
         var s = Shell.Settings;
         s.CbVoice = _savedCb; s.UpdateCheck = _savedUpdate; s.ChaseCrosshair = _savedCrosshair; s.RumbleMode = _savedRumble; s.RumbleStrength = _savedRumbleStrength; s.BriefingWhileLoading = _savedBriefing; s.Turrets1997 = _savedTurrets1997; s.SkipIntro = _savedSkipIntro; s.SmoothTerrain = _savedSmooth;
         s.HudTopRow = _savedHudTop; s.HudBottomRow = _savedHudBottom; s.HudPosition = _savedHudPosition;
+        (s.HeadTrack, s.HeadTrackSensitivity, s.HeadTrackReach, s.HeadTrackCentre, s.OpenTrackAuto) = _head;
+        I76.Game.HeadTracker.Apply(s);
         I76.Game.Sim.SimDriver.AssistedSteering = s.AssistedSteering = _savedSteering;
         s.PlayOptions = _savedFlags; s.AutoReverse = _savedAutoReverse; s.ModernPhysics = _savedModern; s.ForceFeedback = _savedForce; s.Checkpoints = _savedCheckpoints;
         s.SimRate = _savedRate; s.MapDownloads = _savedDownloads; s.HiddenContent = _savedHidden; s.UnlimTurrets = _savedTurrets;   // the difficulty is not restored

@@ -109,6 +109,7 @@ public partial class ExitWatchdog : Node
     {
         I76.Formats.Diagnostics.CrashLog.Current?.End();   // a quit: the session ended cleanly, whatever ends the process below
         EngineThreads.DrainAtExit(ExitCode);
+        I76.Game.OpenTrackLauncher.StopOurs();   // the opentrack the game started, if any, is closed
         if (!_off) StartWatch();
     }
 

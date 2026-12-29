@@ -979,6 +979,8 @@ public abstract class ShellScreen
     /// <summary>The screen lights what the mouse is over (so the focus is shown by moving the mouse there, with no outline of the shell's own).</summary>
     public virtual bool HoverShows => false;
     public virtual void Leave() { }
+    /// <summary>Where a pop-up is on the frame, its shadow with it, or null: what lies there is what it changed (<see cref="MeleeScreen"/>'s drawn form keeps its lines out).</summary>
+    public virtual Rect2I? Covers => null;
     /// <summary>The screen has a 3D view under the frame (<see cref="Shell.AddLayer"/>): the frame shows through wherever it is still the background, except where <see cref="FrameKeep"/> says it is not.</summary>
     public virtual bool TransparentFrame => false;
     /// <summary>F12 switches the look on this screen (<see cref="Shell.SwitchLook"/>), which then has to redraw its own layers in <see cref="LookChanged"/>.</summary>

@@ -46,6 +46,8 @@ public sealed partial class MeleeScreen
     private Rect2I? ModalHole()
     {
         if (!Shell.ModalOpen || _drawnPixels is not { } was) return null;
+        // a drawn pop-up is on the same paper as the form: where nothing is written on it, no pixel tells it from what it covers
+        if (Shell.Current?.Covers is { } covers) return covers;
         var now = Frame.Pixels;
         int x0 = ShellFrame.W, y0 = ShellFrame.H, x1 = -1, y1 = -1;
         for (int y = 0; y < ShellFrame.H; y++)

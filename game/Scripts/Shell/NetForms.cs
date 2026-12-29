@@ -724,7 +724,7 @@ public sealed partial class MeleeScreen
         {
             Font = _font, Rows = OptionRows, Drawn = HostFormArt.Drawn(Nitro, Shell.Faithful),
             // A.I. CARS: the popup steps aside for the list and comes back as it was, CANCEL still undoing everything
-            Link = () => BotCarsOpen(() => OptionsPopupWith(was, wasRate, wasCars)),
+            Link = () => { Draw(); BotCarsOpen(() => OptionsPopupWith(was, wasRate, wasCars)); },
             Closed = done =>
             {
                 if (!done)
@@ -761,7 +761,7 @@ public sealed partial class MeleeScreen
         Shell.Modal(new BotCarsPopup
         {
             Font = _font, Data = _data, Seats = Math.Min(_bots, MaxBots), Choices = copy,
-            Closed = done => { if (done) _botCars = copy; if (then is null) Draw(); else then(); },
+            Closed = done => { if (done) _botCars = copy; Draw(); then?.Invoke(); },
         });
     }
 
@@ -1764,6 +1764,7 @@ public sealed class RestrictionsPopup : ShellScreen
     /// <summary>DONE gives the boxes' list (the specials' with it), CANCEL null.</summary>
     public required Action<WeaponRestrictions?> Closed { get; init; }
     public override bool EscapeOpensOptions => false;
+    public override Rect2I? Covers => new(X, Y, W + 6, H + 6);
     private const int X = 34, Y = 25, W = 573, H = 430, Box = 12;
     private static readonly (int X0, int X1, int Y0, int Y1) Done = (400, 471, 400, 416), Cancel = (479, 550, 400, 416);
     /// <summary>The page button (the port's): left of DONE, on the art's inner frame's left edge, as tall as DONE's border.</summary>

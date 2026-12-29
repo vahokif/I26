@@ -48,6 +48,7 @@ public sealed class GameOptionsPopup : ShellScreen
     private const int MinusX = 140, PlusX = 236, StepW = 10, LineX0 = 151, LineX1 = 234, ArtMinusX = 165;
 
     public override void Enter() { Refresh(); }
+    public override Rect2I? Covers => new(X, Y, W + 6, _h + 6);
 
     private int RowY(int i) => Y + FirstRow + Pitch * i;
     private int BoxBottom => FirstRow + Pitch * (_rows.Count - 1) + 14 + 6;

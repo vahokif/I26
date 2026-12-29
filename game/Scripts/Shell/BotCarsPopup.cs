@@ -23,6 +23,7 @@ public sealed class BotCarsPopup : ShellScreen
     /// <summary>The popup is gone; true for DONE.</summary>
     public required Action<bool> Closed { get; init; }
     public override bool EscapeOpensOptions => false;
+    public override Rect2I? Covers => new(X, Y, W + 6, _h + 6);
 
     public const int W = 480, X = 80, Y = 62, Pitch = 25, Visible = 7;
     private const int FirstRow = 62, Box = 12;
@@ -100,13 +101,10 @@ public sealed class BotCarsPopup : ShellScreen
             }
     }
 
-    private void Bold(int x, int y, string s)
-    {
-        Frame.Text(_label!, x, y, s, ShellFrame.DefaultInk);
-        Frame.Text(_label!, x + 1, y, s, ShellFrame.DefaultInk);
-    }
+    /// <summary>The headings and the seats' numbers, in the art's lettering.</summary>
+    private void Bold(int x, int y, string s) => FormLetters.At(Frame, _label!, x, y + 2, 9, s);
 
-    private void BoldCentered(int x0, int x1, int y, string s) => Bold((x0 + x1) / 2 - _label!.Measure(s) / 2, y, s);
+    private void BoldCentered(int x0, int x1, int y, string s) => Bold((x0 + x1 - FormLetters.Width(_label!, 9, s)) / 2, y, s);
 
     private void Draw()
     {

@@ -517,6 +517,7 @@ public sealed class ListPopup : ShellScreen
     /// sprite 8) shape for shape without its DONE and DELETE, this title on its strip and <see cref="Current"/> in the box under it.
     /// </summary>
     public string? DrawnTitle { get; init; }
+    public override Rect2I? Covers => new(X, Y, _w + 6, _h + 6);
     /// <summary>The drawn list's choice as it stands, in the box under the title.</summary>
     public string? Current { get; init; }
     private readonly PopupInk _ink = new();

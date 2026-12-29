@@ -35,6 +35,9 @@ public class TumbleweedTests
         // nowhere without plants either: M15's parking lot (asphalt) and M14's snow
         Assert.Null(Biomes.For("m15", "tp091as6.map"));
         Assert.Null(Biomes.For("m14", "tp101sw6.map"));
+        // where nothing grows the modern look keeps the original's ground clutter (#308)
+        Assert.False(Biomes.Grows("n02", "tp101sw6.map"));
+        Assert.True(Biomes.Grows("t03", "tp041db6.map"));
     }
 
     [Fact]

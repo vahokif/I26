@@ -6,11 +6,11 @@ using I76.Game.Sim;
 namespace I76.Game.World;
 
 /// <summary>
-/// The 1997 look's ground clutter: the sixteen scrounge cards of the mission's
+/// The original's ground clutter: the sixteen scrounge cards of the mission's
 /// WRLD +0x5f .sdf (ngscrng1 / ngscrng2) repeated over the 3x3 cells round the camera, each picked (NG1_, NG2_, NG3_) by the
 /// surface under it, standing on the bilinear ground, turned like the pine cards, lit by the camera's horizontal forward.
 /// One MultiMesh per card and detail, set each frame from <see cref="GroundClutter.Place"/>. Render only; the modern look has
-/// its own plants and hides this.
+/// its own plants and hides this, but on the maps they have nothing for (winter: ScenerySpawner.ModernClutter).
 /// </summary>
 public partial class GroundClutterView : Node3D
 {

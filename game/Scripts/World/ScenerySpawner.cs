@@ -52,9 +52,16 @@ public partial class ScenerySpawner : Node3D
             foreach (var n in _classic) n.Visible = !value;
             foreach (var n in _modernNodes) n.Visible = value;
             foreach (var c in _cards) c.Node.Visible = (c.Looks & (value ? ModernLook : ClassicLook)) != 0;
-            Clutter.Visible = !value;
+            Clutter.Visible = !value || _modernClutter;
         }
     }
+
+    /// <summary>The modern look keeps the original's ground clutter: a map its own plants have nothing for (the winter maps, whose clutter is their pines), set with Graphic Detail's Vegetation.</summary>
+    public bool ModernClutter
+    {
+        set { _modernClutter = value; Clutter.Visible = !_modern || value; }
+    }
+    private bool _modernClutter;
 
     /// <summary>The flame planes' height and width (m) of the model whose smokers were last added (0 without flame planes): the fire the modern look matches.</summary>
     public (float Height, float Width) FlameExtent => FlameExt;
@@ -371,7 +378,7 @@ public partial class ScenerySpawner : Node3D
         _world = world; _asm = asm; _meshes = builder;
         AddChild(Trees);
         AddChild(Clutter);
-        Clutter.Visible = !_modern;
+        Clutter.Visible = !_modern || _modernClutter;
         Clutter.Load(world, asm, builder);
         var placements = world.Placements.Concat(world.LinePlacements).Where(p => !p.Refused);
         if (skipVehicles) placements = placements.Where(p => p.Definition?.EndsWith(".vcf", StringComparison.OrdinalIgnoreCase) != true);

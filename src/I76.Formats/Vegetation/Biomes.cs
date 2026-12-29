@@ -430,7 +430,7 @@ public static class Biomes
     /// <summary>
     /// What a mission grows, or null: nothing. Listed missions by name; the rest by their ground family
     /// (<paramref name="ground"/>, WDEF's): desert families the desert mix, the grass family the prairie, snow and
-    /// asphalt nothing (winter comes later).
+    /// asphalt nothing (winter comes later: until then the modern look keeps the original's ground clutter there, <see cref="Grows"/>).
     /// </summary>
     public static VegRegion? For(string mission, string? ground = null)
     {
@@ -447,4 +447,7 @@ public static class Biomes
             _ => null,
         };
     }
+
+    /// <summary>Whether a mission grows the modern look's own plants; where not, its ground clutter (the winter maps' pines are that) is drawn as in the original (#308).</summary>
+    public static bool Grows(string mission, string? ground = null) => For(mission, ground) is not null;
 }

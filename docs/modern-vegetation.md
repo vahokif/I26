@@ -6,7 +6,8 @@ no collision, nothing the simulation or a network game reads, hidden in the 1997
 [deviations.md](deviations.md). Each mission gets a region ([Regions](#regions)): the trip follows the real road
 from the South Plains of west Texas over Highway 380 into New Mexico, across the Pecos and south to Fort Davis in
 the Davis Mountains, so its plant communities change along the way; the melee arenas get theirs, and anything
-unlisted (custom maps, the Nitro Pack's) grows by its ground family. Snow and asphalt grow nothing yet. Where the
+unlisted (custom maps, the Nitro Pack's) grows by its ground family. Snow and asphalt grow nothing yet: with
+the setting on, the modern look draws the original's ground clutter there (the winter maps' pines). Where the
 land suits them a few tumbleweeds roll before the wind ([Tumbleweeds](#tumbleweeds)).
 
 | Where | What |

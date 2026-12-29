@@ -933,6 +933,7 @@ public partial class Main : Node3D
         if (!_mode1997 && _builder is { ModernReady: true } tb) tb.Scenery?.Trees.Show(tb);
         MissionBuilder.Trace("trees shown");
         int level = VegetationNode.LevelFor(_vegetation);
+        if (_builder is { World: { } vw, Scenery: { } vs } vb) vs.ModernClutter = level > 0 && !I76.Formats.Vegetation.Biomes.Grows(vw.Mission.Name, vb.Settings?.Ground);
         if (_mode1997 || level == 0)
         {
             if (_veg is not null) { if (level == 0 && _vegLevel != 0) _veg.SetLevel(0); _veg.Visible = false; }

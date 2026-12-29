@@ -57,7 +57,12 @@ public sealed partial class MeleeScreen : ShellScreen
     private (int X0, int X1, int Y0, int Y1) Rect(int id) =>
         // Nitro's instant melee table is the base one's but for the driver box, 11..170: the MAKE / MODEL and VARIANT arrows are only the arrows
         Nitro && !Hosting && id == 7 ? Hot[7] with { X0 = 11, X1 = 170 } :
-        NitroForm && NitroHost.TryGetValue(id, out var r) ? r : Hot[id];
+        NitroForm && NitroHost.TryGetValue(id, out var r) ? r :
+        Mode is 7 or 8 ? RosterHot(Nitro, id) : Hot[id];
+
+    /// <summary>The roster's hotspots: the Nitro Pack's art has the list's arrows where its host form does, a row lower than the base game's.</summary>
+    internal static (int X0, int X1, int Y0, int Y1) RosterHot(bool nitro, int id) => nitro && id is (12 or 13) ? NitroHost[id] : Hot[id];
+
 
     private const int Row = 17, Rows = 6;
     /// <summary>The drivers' box shows seven rows (the original's whole list: the player and seven opponents fill it); I26 allows <see cref="MaxOpponents"/> opponents and scrolls the box.</summary>
@@ -341,8 +346,8 @@ public sealed partial class MeleeScreen : ShellScreen
                 int row = _scroll + ListRowAt(p.Y);
                 if (row >= 0 && row < ListCount) Area = row;
                 break;
-            case 1 or 12: _scroll = Math.Max(0, _scroll - 1); break;
-            case 2 or 13: _scroll = Math.Min(Math.Max(0, ListCount - Rows), _scroll + 1); break;
+            case 1 or 12: ScrollList(-1); break;
+            case 2 or 13: ScrollList(1); break;
             case 3: ModelPopup(); break;
             case 4: VariantPopup(); break;
             case 5:            // CONFIGURE CHASSIS: the chassis form for the car on display

@@ -96,8 +96,8 @@ public partial class Shell
             }
             else if ((st.Buttons & PadRepeater.Btn.Accept) != 0)
             {
-                if (regions.Count == 0) _clickPending = true;          // nothing to focus (a notice, the credits): a plain click
-                else if (at >= 0) { _focus = regions[at].Rect; Mouse = Centre(regions[at].Rect); _clickPending = true; }
+                if (regions.Count == 0) _clicks.Press(Mouse.X, Mouse.Y);          // nothing to focus (a notice, the credits): a plain click
+                else if (at >= 0) { _focus = regions[at].Rect; Mouse = Centre(regions[at].Rect); _clicks.Press(Mouse.X, Mouse.Y); }
             }
             if ((st.Buttons & PadRepeater.Btn.Back) != 0 && cur is not MainMenuScreen) _keys.Enqueue(Key.Escape);
             if ((st.Buttons & PadRepeater.Btn.Start) != 0) _keys.Enqueue(Key.Escape);

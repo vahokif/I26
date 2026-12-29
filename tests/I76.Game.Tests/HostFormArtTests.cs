@@ -45,6 +45,16 @@ public class HostFormArtTests
         }
     }
 
+    /// <summary>#291: the Nitro Pack's roster art has its list arrows at y 152..161 and 261..269 (measured), the base game's at 130..139 and 256..263.</summary>
+    [Theory]
+    [InlineData(true, 157, 265)]
+    [InlineData(false, 135, 260)]
+    public void TheRostersListArrowsAreUnderTheirHotspots(bool nitro, int up, int down)
+    {
+        Assert.True(Over(MeleeScreen.RosterHot(nitro, 12), 19, up));
+        Assert.True(Over(MeleeScreen.RosterHot(nitro, 13), 19, down));
+    }
+
     /// <summary>The words sit inside what holds them: a heading in its strip, a button's word inside its border.</summary>
     [Fact]
     public void TheWordsSitInTheirStripsAndButtons()

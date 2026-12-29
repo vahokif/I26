@@ -252,7 +252,8 @@ public partial class Shell : CanvasLayer
     /// <summary>The rows a list scrolls this frame (positive: down; three a notch, as the list pop-ups do).</summary>
     public int WheelRows => -Math.Sign(Wheel) * 3;
     private int _wheelPending;
-    private bool _clickPending, _rightPending, _scriptHeld;
+    private readonly I76.Formats.Input.ClickQueue _clicks = new();
+    private bool _rightPending, _scriptHeld;
     /// <summary>The left button is down (for the arrows that repeat while held; a capture's "hold:" counts).</summary>
     public bool MouseHeld => _scriptHeld || Input.IsMouseButtonPressed(MouseButton.Left);
     /// <summary>A right click this tick (Control Configuration's capture).</summary>
@@ -801,7 +802,7 @@ public partial class Shell : CanvasLayer
         }
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp }) _wheelPending++;
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown }) _wheelPending--;
-        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) _clickPending = true;
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) _clicks.Press(Mouse.X, Mouse.Y);
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }) _rightPending = true;
         if (e is InputEventKey { Pressed: true } k)
         {
@@ -842,9 +843,9 @@ public partial class Shell : CanvasLayer
             _lastInput = Time.GetTicksMsec();
             GD.Print($"shell: script {kind}:{arg}@{f} on {Current?.GetType().Name}");
             if (kind is "move" or "click" or "rclick" && arg.Split(',') is [var x, var y]) Mouse = new Vector2I(int.Parse(x), int.Parse(y));
-            if (kind == "click") _clickPending = true;
+            if (kind == "click") _clicks.Press(Mouse.X, Mouse.Y);
             // capture hook: "hold:x,y@frame" presses and keeps the button down, "release:@frame" lets go
-            if (kind == "hold" && arg.Split(',') is [var hx, var hy]) { Mouse = new Vector2I(int.Parse(hx), int.Parse(hy)); _clickPending = true; _scriptHeld = true; }
+            if (kind == "hold" && arg.Split(',') is [var hx, var hy]) { Mouse = new Vector2I(int.Parse(hx), int.Parse(hy)); _clicks.Press(Mouse.X, Mouse.Y); _scriptHeld = true; }
             if (kind == "release") _scriptHeld = false;
             if (kind == "rclick") _rightPending = true;
             // capture hook: "wheel:up@frame" / "wheel:down@frame", a notch of the mouse wheel
@@ -903,10 +904,13 @@ public partial class Shell : CanvasLayer
         Typed = _typed.ToString();
         if (Typed.Length > 0 && _script.Count > 0) GD.Print($"shell: typed \"{Typed}\"");
         _typed.Clear();
-        Clicked = _clickPending;
+        // the screens read a click at Mouse: this frame that is where the button went down, not where the pointer has got to since
+        var pointer = Mouse;
+        var click = _clicks.Take();
+        Clicked = click is not null;
+        if (click is { } at) Mouse = new Vector2I(at.X, at.Y);
         Wheel = _wheelPending;
         _wheelPending = 0;
-        _clickPending = false;
         RightClicked = _rightPending;
         _rightPending = false;
         // Esc anywhere opens the Options Menu unless an overlay is up
@@ -922,6 +926,8 @@ public partial class Shell : CanvasLayer
         try { ticked?.Tick(); }
         catch (Exception ex) when (_modal is not null && (_modal == ticked || _modal != modal)) { DropModal(ex); }
         catch (Exception ex) { Recover(ex, $"{ticked?.GetType().Name}"); }
+        if (Clicked) Mouse = pointer;
+        if (Current != ticked) _clicks.Clear();
         _keys.Clear();
         // the labels only over the screen that owns them: a pop-up or an overlay shows the sprites beneath
         if (Impact is not null) Impact.Visible = _modal is null && _overlay is null;

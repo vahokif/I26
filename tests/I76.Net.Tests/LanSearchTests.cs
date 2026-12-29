@@ -58,16 +58,20 @@ public class LanSearchTests
         catch (SocketException) { return; }
         using (there)
         {
-            there.Client.ReceiveTimeout = 10000;
             int port = ((IPEndPoint)there.Client.LocalEndPoint!).Port;
             using var browser = new SessionBrowser { Subnets = () => [net] };
             // (the networks are looked up in the background: the searches after it ask them, as the roster's do, one a second; a busy run's thread
             // pool can be seconds late with them)
-            for (int i = 0; i < 1000 && there.Available == 0; i++) { browser.SearchLan(port - 1); Thread.Sleep(20); }   // the second of the ports searched
+            // (on Windows the limited broadcast of a socket on loopback may arrive here too, as LiteNetLib's Broadcast, 12, from the first search
+            // on, before the networks are known: passed over, and the search goes on)
+            byte[] got = [0];
             var from = new IPEndPoint(IPAddress.Loopback, 0);
-            // (on Windows the limited broadcast of a socket on loopback may arrive here too, as LiteNetLib's Broadcast, 12: passed over)
-            var got = there.Receive(ref from);
-            for (int i = 0; i < 4 && (got[0] & 0x1F) != 9; i++) got = there.Receive(ref from);
+            for (int i = 0; i < 1000 && (got[0] & 0x1F) != 9; i++)
+            {
+                browser.SearchLan(port - 1);   // the second of the ports searched
+                Thread.Sleep(20);
+                while (there.Available > 0 && (got[0] & 0x1F) != 9) got = there.Receive(ref from);
+            }
             Assert.Equal(9, got[0] & 0x1F);   // LiteNetLib's UnconnectedMessage
             Assert.True(Discovery.IsQuery(got.AsSpan(1)));
             Assert.Equal(Discovery.Query(), got[1..]);

@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.14.1 (30 December 2026)
+
+A bug-fix release, most of all for the crashes of 0.14.0. It plays network games with 0.14.0 (protocol 36); a host needs 0.14.1 for the fixes to online games to work.
+
+Thanks to @therealjkvalentine for their fixes, and to everyone who sent a crash log or a report.
+
+### Crashes and sound
+- The game no longer crashes when a mission, a round or the first start's preparation ends with Motion Blur on.
+- The game no longer crashes, or hangs the graphics driver, when the window is resized, switched to full screen or its Render Scale changed with smoke in view in the modern look.
+- A possible crash in the modern look when plants, fires or ground marks were made while the game was freeing memory.
+- Engines, the wind and other looped sounds no longer crackle.
+- A mission that fails to load goes back to the menu instead of hanging (thanks @therealjkvalentine).
+
+### Online
+- Your car no longer stands in the arena while your game is still loading, and bots wait for the first player to be ready (#318).
+- Co-op: the last trip mission (T17) no longer fails at its start when a seat is empty, and a co-op campaign plays each mission's closing movie (#289, with @therealjkvalentine).
+- Co-op: Patriot and his friends race round the track again in the fourth trip mission (#292).
+- Maps downloaded by joining a game can be hosted: they are in the AREA OF PLAY list, marked "(downloaded)" (#207, thanks @therealjkvalentine).
+- A gun turret's health bar goes down as it is shot (#282).
+- A helicopter's crash is announced in the chat like any other death (#252), and DESTROYED appears when it hits the ground, not while it is still falling (#253).
+- Reconfigure opens on the car you are driving, your own variants included (#258).
+- No puff of black smoke when a car respawns (#288).
+- When a host's game stops on an error, the players are told at once, and the next host takes over where there is one (with @therealjkvalentine).
+- The LAN search also asks each network's own address, so it can find games it missed (thanks @therealjkvalentine).
+
+### Menus and garage
+- Lists in the menus scroll on every click of their arrows, and the Nitro Pack's list of games scrolls from its arrows (#291).
+- The garage form (3D Garage off) can change the wheels' style (#315).
+- The host form is whole behind the A.I. Cars window, and no lines cross the left edge of Weapon Restrictions (#274, #231).
+- Two stock cars of the same name are numbered in the variant list (#255).
+- Settings written by a newer version are kept when an older one saves (thanks @therealjkvalentine).
+
+### Looks
+- The winter maps have their trees in the modern look (#308).
+- Shadows no longer vanish when what casts them is off the screen (#267).
+- A missile's smoke trail follows it to the end of its flight in the modern look (#171).
+- No pale line along the map's edge in the modern look (#290).
+- The school bus's windshield has its black bands in the modern look (thanks @therealjkvalentine).
+
+### Speed
+- The simulation takes less of the processor and leaves much less memory to clean up, which helps slower computers and dedicated servers most (thanks @therealjkvalentine).
+
 ## 0.14.0 (25 December 2026)
 
 Network games use protocol 36: 0.14.0 does not play with 0.13.0 or earlier, so everyone in a game needs 0.14.0. A bookmark saved in an earlier version still loads, but its mission starts from the beginning.

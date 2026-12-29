@@ -47,6 +47,39 @@ public sealed class HdPackDiscoveryTests : IDisposable
         return path;
     }
 
+    /// <summary>
+    /// The widescreen menu pack is a layout of its own beside tex-menu: as a zip with only tex-menu-wide/ in it (which takes nothing
+    /// from the 4:3 pack), or as a folder read with its layer folders (16x9/...); a renamed folder of it is named back by its wide.json.
+    /// </summary>
+    [Fact]
+    public void TheWideMenuPackIsFoundBesideTheMenuPack()
+    {
+        string[] names = [HdPackDiscovery.Menu, HdPackDiscovery.MenuWide];
+        Pack(Path.Combine(User, "tex-menu"), "tex-menu", "shellbg1.webp");
+        Zip(Path.Combine(User, "i76-hd-menus-wide.zip"), "tex-menu-wide", file: "wide.json", text: "{}");
+        var d = HdPackDiscovery.Scan(User, Program, names);
+        Assert.Equal(Path.Combine(User, "tex-menu"), d.Get(HdPackDiscovery.Menu)!.Path);
+        var wide = d.Get(HdPackDiscovery.MenuWide)!;
+        Assert.Equal(HdPackPlace.Zip, wide.Place);
+        using (var src = wide.Open()) Assert.True(src.Exists("wide.json"));
+        Assert.Empty(d.NotUsed);
+        Assert.Null(HdPackDiscovery.Scan(User, Program).Get(HdPackDiscovery.MenuWide));   // a caller that does not ask for it
+
+        File.Delete(Path.Combine(User, "i76-hd-menus-wide.zip"));
+        Pack(Path.Combine(User, "tex-menu-wide"), "tex-menu-wide", "wide.json", "{}");
+        Directory.CreateDirectory(Path.Combine(User, "tex-menu-wide", "16x9"));
+        File.WriteAllText(Path.Combine(User, "tex-menu-wide", "16x9", "shellbg6.webp"), "px");
+        var folder = HdPackDiscovery.Scan(User, Program, names).Get(HdPackDiscovery.MenuWide)!;
+        Assert.Equal(HdPackPlace.UserFolder, folder.Place);
+        using (var src = folder.Open()) Assert.True(src.Exists("16x9/shellbg6.webp"));
+
+        Directory.Delete(Path.Combine(User, "tex-menu-wide"), true);
+        Directory.CreateDirectory(Path.Combine(User, "wide-backup"));
+        File.WriteAllText(Path.Combine(User, "wide-backup", "pack.json"), Json("Wide", null));
+        File.WriteAllText(Path.Combine(User, "wide-backup", "wide.json"), "{}");
+        Assert.Contains(HdPackDiscovery.Scan(User, Program, names).NotUsed, n => n.Why.Contains("tex-menu-wide"));
+    }
+
     [Fact]
     public void TheReadmesLayoutIsFoundInTheUserFolder()
     {

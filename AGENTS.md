@@ -100,6 +100,12 @@ Every `I76_*` hook is listed in [docs/dev-hooks.md](docs/dev-hooks.md). Check a 
 - **A `Callable` on an object that may be freed first ends an export.** The engine calls it without looking whether the object still
   exists (`Callable::callp` looks only in debug builds, so the editor never shows it): no crash report, nothing in the log. Signals and
   deferred calls are safe; an asynchronous readback's answer is not (`MotionBlur.Drain`). Try scene changes in an export, not only the editor.
+- **Never free or swap a texture that a material or a global shader parameter reads inside a `CompositorEffect` callback.** It frees the
+  materials' uniform sets in the middle of the frame, and an export then draws the rest of the pass with nothing bound (a debug build
+  stops the draw): a hung GPU. Make the new one there, hand it over before the next frame (`FramePreDraw`), free the old one after
+  that (`SmokeLayer.Retired`).
+- **Stress and fault-finding runs of the renderer (`I76_RENDER_CYCLE`, freed resources, Vulkan validation of a suspected fault) go on
+  software Vulkan** (`I76_SHOT_GPU=0`, small sizes): such a run froze a machine's graphics driver and cost a reboot.
 - **Linux pads over Bluetooth:** every rumble call is a blocking force-feedback upload; send rumble only on change,
   rate-limited (`ThrottledRumble`). Pad hot-plug can fire repeatedly; keep it cheap.
 - **Shell habits:** `pkill -f PATTERN` can match your own shell; never leave a command waiting on stdin; long runs

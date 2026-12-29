@@ -72,7 +72,7 @@ public partial class SmokeLayer : Node3D
     private ShaderMaterial? _mat;
     private readonly Texture2Drd _t0 = new(), _t1 = new();
     private static Rid _rid0, _rid1;
-    private static int _version;
+    private static volatile int _version;
     private int _seen;
     private Compositor? _compositor;
     private DirectionalLight3D? _sun;
@@ -93,6 +93,13 @@ public partial class SmokeLayer : Node3D
 
     public override void _ExitTree()
     {
+        if (_enabled && _quad is not null)
+        {
+            RenderingServer.FramePreDraw -= TakeTextures;
+            // the wrappers let go of the layer's textures, which stay for the next scene's: the composite goes with this scene
+            RenderingServer.GlobalShaderParameterSet("i76_smoke", default);
+            _t0.TextureRdRid = default; _t1.TextureRdRid = default;
+        }
         if (!_lampsFollowed) return;
         GetTree().NodeAdded -= LampAdded;
         GetTree().NodeRemoved -= LampRemoved;
@@ -111,6 +118,40 @@ public partial class SmokeLayer : Node3D
         };
         AddChild(_quad);
         _enabled = true;
+        RenderingServer.FramePreDraw += TakeTextures;
+    }
+
+    /// <summary>
+    /// Before a frame is drawn (paused or not): the layer's textures made anew since the last look (the 3D view's size changed) go to the
+    /// composite and to the glares, and only then may the render thread free the ones they had (<see cref="Retired"/>).
+    /// </summary>
+    private void TakeTextures()
+    {
+        int version = _version;
+        if (version == _seen || !_rid0.IsValid || _mat is null) return;
+        _seen = version;
+        _t0.TextureRdRid = _rid0; _t1.TextureRdRid = _rid1;
+        _mat.SetShaderParameter("layer", _t0);
+        RenderingServer.GlobalShaderParameterSet("i76_smoke", _t1);
+        _taken = version;
+        _ready = true;
+        GD.Print($"smoke layer: on, {_size.X}x{_size.Y}, cap {Cap}");
+    }
+
+    /// <summary>
+    /// The layer's textures it has replaced, not yet freed. They are not freed where they are replaced: that is in the middle of a frame
+    /// (after its opaque pass), and the composite, drawn first of that frame's transparent pass, still reads them, as it does in every
+    /// frame until the main thread next looks. Freeing a texture frees the uniform sets that hold it. The engine then draws the composite
+    /// without its material's set, and an exported engine gives that draw up only after it has marked the scene's own sets as bound without
+    /// having bound them (RenderingDevice::draw_list_draw; a debug build looks first): every other draw of the pass ran with nothing bound
+    /// there, which a GPU faults on (it hung one). They go once the composite's wrappers have the new ones (<see cref="_taken"/>).
+    /// </summary>
+    private static readonly RetiredUntil<(Rid T0, Rid T1)> Retired = new();
+    private static volatile int _taken;
+
+    private static void FreeRetired(RenderingDevice rd)
+    {
+        foreach (var (t0, t1) in Retired.Due(_taken)) { rd.FreeRid(t0); rd.FreeRid(t1); }
     }
 
     /// <summary>The layer shown, and its cap given to the scene's shaders, as the puffs submitted now ask (none: hidden; the effects' rehearsal ends so).</summary>
@@ -136,15 +177,6 @@ public partial class SmokeLayer : Node3D
             return;
         }
         if (cam is not null && cam.Compositor != _compositor) cam.Compositor = _compositor;
-        if (_version != _seen)
-        {
-            _seen = _version;
-            _t0.TextureRdRid = _rid0; _t1.TextureRdRid = _rid1;
-            _mat!.SetShaderParameter("layer", _t0);
-            RenderingServer.GlobalShaderParameterSet("i76_smoke", _t1);
-            _ready = true;
-            GD.Print($"smoke layer: on, {_size.X}x{_size.Y}, cap {Cap}");
-        }
         Settle();
         _sun ??= SceneSun.Of(this);
         var toSun = _sun is null ? new Vector3(0.3f, 0.8f, 0.5f) : _sun.GlobalTransform.Basis.Z;
@@ -386,6 +418,7 @@ public partial class SmokeLayer : Node3D
     {
         var rd = RenderingServer.GetRenderingDevice();
         if (rd is null) return;
+        FreeRetired(rd);
         if (renderData.GetRenderSceneBuffers() is not RenderSceneBuffersRD buffers || renderData.GetRenderSceneData() is not RenderSceneDataRD scene) return;
         int count = 0;
         lock (Lock)
@@ -660,8 +693,7 @@ public partial class SmokeLayer : Node3D
     private static void MakeTargets(RenderingDevice rd, Vector2I size)
     {
         if (_fb.IsValid) rd.FreeRid(_fb);
-        if (_t0Rd.IsValid) rd.FreeRid(_t0Rd);
-        if (_t1Rd.IsValid) rd.FreeRid(_t1Rd);
+        if (_t0Rd.IsValid) Retired.Add(_version + 1, (_t0Rd, _t1Rd));   // still the composite's: freed later (Retired)
         if (_distFb.IsValid) rd.FreeRid(_distFb);
         if (_distRd.IsValid) rd.FreeRid(_distRd);
         var fmt = new RDTextureFormat
@@ -715,6 +747,24 @@ public partial class SmokeLayer : Node3D
         _cleared = false;
         _rid0 = _t0Rd; _rid1 = _t1Rd;
         _version++;
+    }
+}
+
+/// <summary>Things replaced by a newer version of them, kept until everyone who reads them has taken that version or a later one.</summary>
+public sealed class RetiredUntil<T>
+{
+    private readonly List<(int By, T Item)> _items = [];
+    public int Count => _items.Count;
+
+    /// <summary><paramref name="item"/> is replaced by version <paramref name="by"/>.</summary>
+    public void Add(int by, T item) => _items.Add((by, item));
+
+    /// <summary>What may go, once: its replacement or a later one has been taken (<paramref name="taken"/>).</summary>
+    public List<T> Due(int taken)
+    {
+        var due = _items.Where(i => i.By <= taken).Select(i => i.Item).ToList();
+        if (due.Count > 0) _items.RemoveAll(i => i.By <= taken);
+        return due;
     }
 }
 

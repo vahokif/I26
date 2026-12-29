@@ -220,6 +220,9 @@ public partial class VegetationNode : Node3D, ICraterAware
     private float _lowLevel;
 
     /// <summary>Off (0) hides and drops everything; Low (1) and High (2) re-place every chunk at their density and reach.</summary>
+    /// <summary>Plant Density as a factor on the level's density (<see cref="VegetationDensity"/>); applied at the next <see cref="SetLevel"/>.</summary>
+    public static float DensityFactor { get; set; } = VegetationDensity.Factor(VegetationDensity.Default);
+
     public void SetLevel(int level)
     {
         Clear();
@@ -228,7 +231,7 @@ public partial class VegetationNode : Node3D, ICraterAware
         _tumble?.SetLevel(level);
         if (level == 0) { _placer = null!; UpdateSward(0, now: true); return; }
         ApplyReach();
-        _placer = new VegetationPlacer(_region.Biome, new VegetationParams { Density = _level.Density * _region.Density, LowLevel = _lowLevel, LowGround = _region.LowGround }, _terrain, _mask, _seed);
+        _placer = new VegetationPlacer(_region.Biome, new VegetationParams { Density = _level.Density * _region.Density * DensityFactor, LowLevel = _lowLevel, LowGround = _region.LowGround }, _terrain, _mask, _seed);
     }
 
     /// <summary>

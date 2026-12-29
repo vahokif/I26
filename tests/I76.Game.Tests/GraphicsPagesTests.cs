@@ -30,6 +30,7 @@ public class GraphicsPagesTests
         GraphicsRow.HdMenuArt => s.HdMenuArt,
         GraphicsRow.HdTextures => s.HdTextures,
         GraphicsRow.Vegetation => s.Vegetation,
+        GraphicsRow.PlantDensity => s.VegetationDensity,
         GraphicsRow.Clouds => s.Clouds,
         GraphicsRow.CloudShadows => s.CloudShadows,
         GraphicsRow.TyreDust => s.TyreDust,
@@ -47,6 +48,7 @@ public class GraphicsPagesTests
     private static ShellSettings Changed()
     {
         var s = new ShellSettings();
+        s.VegetationDensity = 50;
         for (int i = 0; i < 16; i++) s.Graphics[i] = (byte)(ShellSettings.DefaultGraphics[i] + 1);
         s.Resolution = "1280x720"; s.DrawDistance = 1 - GraphicsPages.Defaults().DrawDistance;
         s.Look1997 = true; s.SoftwareRenderer = true; s.RenderScale = 2; s.VSync = false; s.MaxFps = 1;
@@ -94,7 +96,7 @@ public class GraphicsPagesTests
     {
         Assert.Equal([GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt],
             GraphicsPages.Rows[GraphicsPages.Display]);
-        Assert.Equal([GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.TyreDust, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
+        Assert.Equal([GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.PlantDensity, GraphicsRow.TyreDust, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
             GraphicsPages.Rows[GraphicsPages.World]);
         Assert.Equal([GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
             GraphicsPages.Rows[GraphicsPages.CarCockpit]);

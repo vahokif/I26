@@ -5,6 +5,7 @@ public enum GraphicsRow
 {
     Resolution, MonitorBrightness, DrawDistance, TerrainDetail, ShadowDetail, ExtInstruments, RearMirror,
     Look1997, AntiAliasing, RenderScale, VSync, MaxFps, Renderer, LogFile, HdMenuArt,
+    PlantDensity,
     HdTextures, Vegetation, Clouds, CloudShadows, TyreDust,
     FieldOfView, CarInteriors, Garage3D,
     PaletteGrade, CrashBlur, MotionBlur,
@@ -38,7 +39,7 @@ public static class GraphicsPages
     [
         [GraphicsRow.Look1997, GraphicsRow.Quality],
         [GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt],
-        [GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.TyreDust, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
+        [GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.PlantDensity, GraphicsRow.TyreDust, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
         [GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
         [GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur],
     ];
@@ -141,6 +142,7 @@ public static class GraphicsPages
             case GraphicsRow.HdMenuArt: t.HdMenuArt = f.HdMenuArt; break;
             case GraphicsRow.HdTextures: t.HdTextures = f.HdTextures; break;
             case GraphicsRow.Vegetation: t.Vegetation = f.Vegetation; break;
+            case GraphicsRow.PlantDensity: t.VegetationDensity = f.VegetationDensity; break;
             case GraphicsRow.Clouds: t.Clouds = f.Clouds; break;
             case GraphicsRow.CloudShadows: t.CloudShadows = f.CloudShadows; break;
             case GraphicsRow.TyreDust: t.TyreDust = f.TyreDust; break;

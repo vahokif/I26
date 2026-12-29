@@ -637,6 +637,10 @@ public sealed class GraphicsScreen : OverlayScreen
                 Row(line, "HD Textures", () => st.HdTextures ? "On" : "Off", () => ApplyTextures(!st.HdTextures));
                 break;
             // the modern look's plants (docs/modern-vegetation.md)
+            // the scattered plants' cover as a share of the level's (VegetationDensity)
+            case GraphicsRow.PlantDensity:
+                Row(line, I76.Formats.Vegetation.VegetationDensity.Label, () => I76.Formats.Vegetation.VegetationDensity.Names[I76.Formats.Vegetation.VegetationDensity.Index(st.VegetationDensity)], () => st.VegetationDensity = I76.Formats.Vegetation.VegetationDensity.Steps[(I76.Formats.Vegetation.VegetationDensity.Index(st.VegetationDensity) + 1) % I76.Formats.Vegetation.VegetationDensity.Steps.Length]);
+                break;
             case GraphicsRow.Vegetation:
                 string[] veg = ["Off", "Low", "High"];
                 Row(line, "Vegetation", () => veg[Math.Clamp(st.Vegetation, 0, 2)], () => st.Vegetation = (st.Vegetation + 1) % 3);

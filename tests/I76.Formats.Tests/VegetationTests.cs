@@ -612,6 +612,37 @@ public class VegetationTests(ITestOutputHelper output)
         Assert.All(Placer(new Plane(), density: 0.5f).Place(VegLayer.Shrub, 0, 0, 200), x => Assert.Contains(x.Position, hi));
     }
 
+    [Theory]
+    [InlineData(null, 100)]
+    [InlineData("", 100)]
+    [InlineData("junk", 100)]
+    [InlineData("60", 60)]
+    [InlineData("30%", 30)]
+    [InlineData(" 45.4 ", 45)]
+    [InlineData("0", 10)]
+    [InlineData("400", 150)]
+    public void VegetationDensityKeyReadsAPercentage(string? value, int expected)
+    {
+        Assert.Equal(expected, VegetationDensity.Parse(value));
+        Assert.Equal(expected / 100f, VegetationDensity.Factor(VegetationDensity.Parse(value)));
+    }
+
+    [Fact]
+    public void PlantDensityThinsTheLevelsPlantsToASubsetAndIsTheLevelsOwnByDefault()
+    {
+        Assert.Equal(1f, VegetationDensity.Factor(VegetationDensity.Default));
+        Assert.Equal("100 %", VegetationDensity.Names[VegetationDensity.Index(VegetationDensity.Default)]);
+        Assert.Equal("50 %", VegetationDensity.Names[VegetationDensity.Index(60)]);
+        // Low (0.6) as it is, at 50 % and at 25 %: fewer plants each step, every one of them the level's own
+        var all = Placer(new Plane(), density: 0.6f * VegetationDensity.Factor(VegetationDensity.Default)).Place(VegLayer.Shrub, 0, 0, 300);
+        var half = Placer(new Plane(), density: 0.6f * VegetationDensity.Factor(50)).Place(VegLayer.Shrub, 0, 0, 300);
+        var thin = Placer(new Plane(), density: 0.6f * VegetationDensity.Factor(25)).Place(VegLayer.Shrub, 0, 0, 300);
+        Assert.True(half.Count < all.Count && thin.Count < half.Count);
+        var set = all.Select(x => x.Position).ToHashSet();
+        Assert.All(half, x => Assert.Contains(x.Position, set));
+        Assert.All(thin, x => Assert.Contains(x.Position, set));
+    }
+
     [Fact]
     public void MasksKeepPlantsOffRoadsObjectsAndDrivingLines()
     {

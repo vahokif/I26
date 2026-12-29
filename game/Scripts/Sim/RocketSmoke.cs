@@ -20,6 +20,8 @@ public partial class RocketSmoke : Node3D
 
     private const int Cap = 2400;
     private const float Spacing = 0.4f, Life = 1.9f, Start = 0.5f, End = 2.2f;
+    /// <summary>How deep in the view the puffs are drawn, metres: the original's far clip, to which its contrails follow a missile (at 150 m a trail ended a second and a half into the flight, #171).</summary>
+    private const float Reach = 600f;
     private const int MaxPerFrame = 160;   // a stalled frame does not flood the pool
 
     private struct Puff { public bool Live; public double X, Y, Z; public float Vx, Vy, Vz, Age, Life, End, Dens, Seed; }
@@ -138,7 +140,7 @@ public partial class RocketSmoke : Node3D
             if (!p.Live) continue;
             var gp = new Vector3((float)(p.X - org.X), (float)(p.Y - org.Y), -(float)(p.Z - org.Z));
             float depth = -ct.Basis.Z.Dot(gp - ct.Origin);
-            if (depth < cam.Near || depth > 150) continue;
+            if (depth < cam.Near || depth > Reach) continue;
             _key[cnt] = -depth; _idx[cnt++] = i;   // far to near
         }
         Array.Sort(_key, _idx, 0, cnt);

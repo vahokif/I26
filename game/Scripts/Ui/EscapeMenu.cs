@@ -485,6 +485,8 @@ public sealed partial class EscapeMenu : Control
             case GraphicsRow.ShadowDetail: return G(Cycle, "Shadow Detail", 3, offLowHigh, 0x6);
             case GraphicsRow.ExtInstruments: return G(Cycle, "Ext. Instrum. Disp.", 2, offOn, 0xe);
             case GraphicsRow.RearMirror: return G(Cycle, "Rear Mirror", 3, offLowHigh, 0xd);
+            // [port] side_mirrors (SideMirrorRow): the modern look's, live
+            case GraphicsRow.SideMirrors: return Setting(Cycle, I76.Game.Sim.SideMirrorRow.Label, 0, I76.Game.Sim.SideMirrorRow.Names.Length, I76.Game.Sim.SideMirrorRow.Names, I76.Game.Sim.SideMirrorRow.Index, I76.Game.Sim.SideMirrorRow.Put, apply: live);
             // the 1997 look, off, the original's 3D card or its software renderer, applied on resume (as F2)
             case GraphicsRow.Look1997: return Setting(Cycle, "1997 Mode", 0, 3, ["Off", "3D Card", "Software"], s => !s.Look1997 ? 0 : s.SoftwareRenderer ? 2 : 1, (s, v) => { s.Look1997 = v != 0; s.SoftwareRenderer = v == 2; }, live: false);
             case GraphicsRow.AntiAliasing: return G(Cycle, "Anti-Aliasing", I76.Game.Boot.RenderScale.AntiAliasing.Length, I76.Game.Boot.RenderScale.AntiAliasing, 0x8);   // the shell's list, 8x too

@@ -147,8 +147,29 @@ public partial class Voice3D : AudioStreamPlayer3D
     /// the first frame before <see cref="Cull"/> would stop it (measured in the original game: the Nitro Pack loads P19's vexplode.wav for the helicopter
     /// destroyed 1.8 km away and never plays it).
     /// </summary>
+    /// <summary>A helicopter's rotor loop: felt on the bass shaker while it sounds (<see cref="RotorDistances"/>).</summary>
+    public bool Rotor { get; init; }
+
+    /// <summary>The rotor voices made and not yet freed.</summary>
+    private static readonly HashSet<Voice3D> Rotors = [];
+    private float _earDistance = float.PositiveInfinity;
+
+    /// <summary>The distance from the listener of each rotor loop sounding now (not parked, not stopped).</summary>
+    public static void RotorDistances(List<float> into)
+    {
+        Rotors.RemoveWhere(v => !IsInstanceValid(v) || v.IsQueuedForDeletion());
+        foreach (var v in Rotors)
+            if (v.Playing && v.IsInsideTree() && float.IsFinite(v._earDistance)) into.Add(v._earDistance);
+    }
+
+    public override void _ExitTree()
+    {
+        if (Rotor) Rotors.Remove(this);
+    }
+
     public override void _EnterTree()
     {
+        if (Rotor) Rotors.Add(this);
         Cull();
         Attenuate();
     }
@@ -203,6 +224,7 @@ public partial class Voice3D : AudioStreamPlayer3D
         // The player's own car's voices in the cockpit sit at the listener: centred, at full volume
         bool atEar = IsInsideTree() && GetParent() is { } car && PlayerCar?.Invoke() == car && Ds3d.AtListener(true, InCockpit?.Invoke() == true);
         PanningStrength = atEar ? 0 : 1;
+        if (Rotor) _earDistance = atEar ? 0f : ear is not null && IsInsideTree() ? GlobalPosition.DistanceTo(ear.GlobalPosition) : float.PositiveInfinity;
         float db = BaseDb + (ear is null || atEar || !IsInsideTree() ? 0 : Ds3d.AttenuationDb(GlobalPosition.DistanceTo(ear.GlobalPosition), MinDistance));
         // a car at a NaN position (a respawn or a lost snapshot) would set a NaN volume: the engine logs an error for every voice, every frame
         if (!float.IsNaN(db)) VolumeDb = db;

@@ -7,6 +7,7 @@ public enum GraphicsRow
     Look1997, AntiAliasing, RenderScale, VSync, MaxFps, Renderer, LogFile, HdMenuArt,
     HdTextures, Vegetation, Clouds, CloudShadows, TyreDust,
     FieldOfView, CarInteriors, Garage3D,
+    HeadlampThrow,
     PaletteGrade, CrashBlur, MotionBlur,
     /// <summary>The preset over the costly rows (QualityPreset): nothing of its own, read back from the rows.</summary>
     Quality,
@@ -40,7 +41,7 @@ public static class GraphicsPages
         [GraphicsRow.Resolution, GraphicsRow.MonitorBrightness, GraphicsRow.AntiAliasing, GraphicsRow.RenderScale, GraphicsRow.VSync, GraphicsRow.MaxFps, GraphicsRow.Renderer, GraphicsRow.LogFile, GraphicsRow.HdMenuArt],
         [GraphicsRow.DrawDistance, GraphicsRow.TerrainDetail, GraphicsRow.ShadowDetail, GraphicsRow.HdTextures, GraphicsRow.Vegetation, GraphicsRow.TyreDust, GraphicsRow.Clouds, GraphicsRow.CloudShadows],
         [GraphicsRow.FieldOfView, GraphicsRow.ExtInstruments, GraphicsRow.RearMirror, GraphicsRow.CarInteriors, GraphicsRow.Garage3D],
-        [GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur],
+        [GraphicsRow.PaletteGrade, GraphicsRow.CrashBlur, GraphicsRow.MotionBlur, GraphicsRow.HeadlampThrow],
     ];
 
     /// <summary>Rows a page shows only with a pack installed (HD Menu Art with the menu art pack, HD Textures with a texture pack).</summary>
@@ -148,6 +149,7 @@ public static class GraphicsPages
             case GraphicsRow.CarInteriors: t.CarInteriors = f.CarInteriors; break;
             case GraphicsRow.Garage3D: t.Garage3D = f.Garage3D; break;
             case GraphicsRow.PaletteGrade: t.PaletteGrade = f.PaletteGrade; break;
+            case GraphicsRow.HeadlampThrow: t.HeadlampThrow = f.HeadlampThrow; break;
             case GraphicsRow.CrashBlur: t.CrashBlur = f.CrashBlur; break;
             case GraphicsRow.MotionBlur: t.MotionBlur = f.MotionBlur; break;
             // derived from its rows, each copied by its own page (QualityPreset.Copy copies them for the pad's row)

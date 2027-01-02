@@ -665,6 +665,11 @@ public sealed class GraphicsScreen : OverlayScreen
             case GraphicsRow.Garage3D: Row(line, "3D Garage", () => st.Garage3D ? "On" : "Off", () => st.Garage3D = !st.Garage3D); break;
             // the modern look's palette grade (SoftwareLook)
             case GraphicsRow.PaletteGrade: Row(line, "Palette Grade", () => st.PaletteGrade ? "On" : "Off", () => st.PaletteGrade = !st.PaletteGrade); break;
+            // how far the modern look's headlamps reach (Sim/HeadlampThrow.cs), live
+            case GraphicsRow.HeadlampThrow:
+                Row(line, I76.Game.Sim.HeadlampThrow.Label, () => I76.Game.Sim.HeadlampThrow.Names[I76.Game.Sim.HeadlampThrow.Index(st.HeadlampThrow)],
+                    () => { st.HeadlampThrow = I76.Game.Sim.HeadlampThrow.Steps[(I76.Game.Sim.HeadlampThrow.Index(st.HeadlampThrow) + 1) % I76.Game.Sim.HeadlampThrow.Steps.Length]; I76.Game.Sim.HeadlampThrow.Percent = st.HeadlampThrow; });
+                break;
             // the software renderer's double image on a big cockpit hit
             case GraphicsRow.CrashBlur:
                 Row(line, "Crash Blur", () => I76.Sim.Views.CrashBlurMode.Names[Math.Clamp(st.CrashBlur, 0, 1)], () => st.CrashBlur = 1 - Math.Clamp(st.CrashBlur, 0, 1));

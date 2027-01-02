@@ -175,6 +175,13 @@ public partial class Hud : CanvasLayer
         // its pixels kept in both looks; a texture pack's (more texels than the original's 256x128) filtered
         _handset.TextureFilter = tex.GetWidth() > 256 ? CanvasItem.TextureFilterEnum.Linear : CanvasItem.TextureFilterEnum.Nearest;
         var size = GetViewport().GetVisibleRect().Size;
+        // compact instruments: the handset in the strip's reserved place at the right
+        if (_instruments?.CompactHandsetRect(size) is { } compact)
+        {
+            _handset.Size = compact.Size;
+            _handset.Position = compact.Position;
+            return;
+        }
         float k = size.Y / 480f;
         _handset.Size = new Vector2(256, 128) * k;
         _handset.Position = new Vector2(size.X / 2 - 128 * k, size.Y - 128 * k);

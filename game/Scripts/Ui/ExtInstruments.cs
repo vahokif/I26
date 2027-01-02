@@ -39,6 +39,31 @@ public partial class ExtInstruments : Control
     private ChaseHudPosition Pos => InCockpit() || Position is not { } p ? ChaseHudPosition.Original : p();
 
     private static ExtInstruments? _live;
+    private bool Compact => HudPreferences.Compact && !InCockpit();
+    public Rect2? CompactHandsetRect(Vector2 size) => Compact ? CompactRects(size.X, size.Y, HudPreferences.WidthPercent)[^1] : null;
+
+    private static readonly int[] CompactOrder = [0, 7, 6, 2, 3, 4, 5, 1];
+
+    /// <summary>The whole strip, including its reserved handset, fitted to a share of window width (0: legacy compact size).</summary>
+    public static Rect2[] CompactRects(float w, float h, int widthPercent)
+    {
+        const float gap = 6, margin = 8;
+        // Reserve a half-size handset beside the panels, including while it is lowered.
+        float total = HudScale.Slots.Sum(s => s.W) + 128 + gap * HudScale.Slots.Length;
+        float k = widthPercent > 0
+            ? Mathf.Min(w * Math.Clamp(widthPercent, 30, 100) / 100f, w - margin * 2) / total
+            : Mathf.Min(h / 480f * 0.48f, (w - margin * 2) / total);
+        var rects = new Rect2[HudScale.Slots.Length + 1];
+        float x = (w - total * k) / 2;
+        foreach (int i in CompactOrder)
+        {
+            var s = HudScale.Slots[i];
+            rects[i] = new Rect2(x, h - margin - s.H * k, s.W * k, s.H * k);
+            x += (s.W + gap) * k;
+        }
+        rects[^1] = new Rect2(x, h - margin - 64 * k, 128 * k, 64 * k);
+        return rects;
+    }
 
     /// <summary>
     /// The 2D instruments' places in window pixels while they are drawn (the external ones in a chase view, or the 2D dash), or
@@ -48,6 +73,8 @@ public partial class ExtInstruments : Control
     {
         if (_live is not { } l || !l.IsInsideTree() || l.Pit() is not { } pit) return [];
         bool cockpit = l.InCockpit();
+        if (l.Visible && l.Compact)
+            return CompactRects(w, h, HudPreferences.WidthPercent).Select(r => new HudRect(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y)).ToArray();
         if (cockpit && pit.Binoculars) return [];
         // the 3D cockpit's instruments are the car's model at the same places; the 2D dash and the chase view's own set are these panels
         if (cockpit && pit.Dash3D) return HudLayout.TopInstruments(w, h, mirror && pit.MirrorFace is not null, dash3d: true);
@@ -113,6 +140,11 @@ public partial class ExtInstruments : Control
     {
         if (Pit() is not { } pit) return;
         var size = GetViewportRect().Size;
+        if (Compact)
+        {
+            DrawCompact(pit, size);
+            return;
+        }
         float k = size.Y / 480f;
         // panels drawn from a texture pack (more texels than the slot's original pixels) are filtered; the originals nearest
         var filter = pit.Panels.Scale("zsy_.map") > 1 ? TextureFilterEnum.Linear : TextureFilterEnum.Nearest;
@@ -142,5 +174,24 @@ public partial class ExtInstruments : Control
         // the reticles are drawn whatever the head does, the 2D dash only
         if (dash && pit.Reticle() is { } r)
             DrawTextureRect(r.Tex, new Rect2(origin + new Vector2(r.X, r.Y) * k, new Vector2(32, 32) * k), false);
+    }
+    private void DrawCompact(Cockpit pit, Vector2 size)
+    {
+        TextureFilter = pit.Faithful ? TextureFilterEnum.Nearest : TextureFilterEnum.LinearWithMipmapsAnisotropic;
+        var rects = CompactRects(size.X, size.Y, HudPreferences.WidthPercent);
+        for (int i = 0; i < Panels.Length; i++)
+        {
+            var panel = Panels[i];
+            var (_, _, w, h) = HudScale.Slots[i];
+            if ((panel is null ? pit.RadarTexture : pit.Panels.Texture(panel)) is not { } tex) continue;
+            int s = panel is null ? pit.RadarScale : pit.Panels.Scale(panel);
+            var r = rects[i];
+            float k = r.Size.X / w;
+            DrawSetTransformMatrix(new Transform2D(new Vector2(k, 0), new Vector2(0, -k),
+                r.Position + new Vector2(0, r.Size.Y)));
+            DrawTextureRectRegion(tex, new Rect2(0, 0, w, h),
+                new Rect2(0, tex.GetHeight() - h * s, w * s, h * s));
+        }
+        DrawSetTransformMatrix(Transform2D.Identity);
     }
 }
